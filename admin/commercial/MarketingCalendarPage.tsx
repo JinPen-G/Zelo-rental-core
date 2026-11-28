@@ -1,7 +1,6 @@
 /** 正式活动日程消费服务端营业日投影；公共日期/表格组件负责浏览，不在前端重算命中或拖动发布数据。 */
 import { useEffect, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
-import utc from "dayjs/plugin/utc";
 import { useQuery } from "@tanstack/react-query";
 import { CorePage, QueryState } from "@rental-os/platform-admin/core";
 import { Alert, Button, DatePicker, DataTableText, ListSection, ListFilterBar, ListFilterItem, RecordFacts, Select, Table, Tabs } from "@rental-os/platform-admin/ui";
@@ -13,8 +12,6 @@ import { businessDateKey } from "@rental-os/rental-core/business-day";
 import { RentalCommercialPageProvider, useRentalCommercialWorkspaceAccess, type RentalCommercialPageContext } from "./page-context";
 import { marketingDayLabels, marketingStatusLabels } from "./MarketingPlanEditor";
 import { marketingWindowLabels } from "./MarketingQualificationFields";
-
-dayjs.extend(utc);
 
 export function MarketingCalendarPage(context: RentalCommercialPageContext) {
   return <RentalCommercialPageProvider context={context}><CalendarWorkspace key={context.scopeKey} /></RentalCommercialPageProvider>;
@@ -35,7 +32,8 @@ function CalendarWorkspace() {
       if (signal.aborted) throw new DOMException("Aborted", "AbortError"); return value; } });
   useEffect(() => {
     if (!range && canManage && !result.isError && result.data) {
-      const date = dayjs.utc(businessDateKey(openedAt, result.data.timeZone));
+      // 公共日期控件通过本地Date显示日期，因此只传营业日期字段，不传UTC模式时点。
+      const date = dayjs(businessDateKey(openedAt, result.data.timeZone));
       setRange(current => current ?? [date.startOf("month"), date.endOf("month")]);
     }
   }, [range, canManage, result.isError, result.data, openedAt]);
