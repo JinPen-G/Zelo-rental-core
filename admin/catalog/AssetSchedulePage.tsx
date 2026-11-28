@@ -233,6 +233,11 @@ function AssetScheduleBody({ api, scopeKey, currentScopeKey, assetId, clearAsset
           { key: "status", label: t("资产状态"), value: t(statusLabels[selected.asset.status]) }]} />}
         {selected.asset && canOpen(rentalAssetLocation(selected.asset.id)) && <Button
           onClick={() => navigate(rentalAssetLocation(selected.asset!.id), { resource: "asset", action: "view" })}>{t("资产详情")}</Button>}
+        {selected.asset && canOpen({ coreId: "rental", pageId: "asset-controls" }) && <Button onClick={() => {
+          if (!isCurrentSnapshot(selected.snapshot) || !canOpen({ coreId: "rental", pageId: "asset-controls" })) return;
+          const path = resolveCorePageLocation(live.current.host.pages, { coreId: "rental", pageId: "asset-controls" });
+          live.current.host.navigate(`${path}?${new URLSearchParams({ assetId: selected.asset!.id })}`);
+        }}>{t("该资产的人工管控")}</Button>}
         {selected.asset && canOpen(rentalWorkOrderLocation()) && <Button
           onClick={() => navigate(rentalWorkOrderLocation(), { resource: "maintenance", action: "view" }, selected.asset!.id)}>
           {t("该资产的养护工单")}
