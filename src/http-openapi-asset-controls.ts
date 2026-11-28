@@ -12,6 +12,15 @@ const command = { operationId: { type: "string", pattern: "^[A-Za-z0-9_-]{1,128}
 const commandRequired = Object.keys(command);
 const create = { ...command, assetId: text, typeCode: text, startAt: time, plannedEndAt: time, assigneeId: text };
 export const RENTAL_ASSET_CONTROL_SCHEMAS: Record<string, SchemaObject> = {
+  CreateAssetControlEvidenceRequest: objectOf({ idempotencyKey: command.operationId,
+    fileName: { type: "string", pattern: "\\S", maxLength: 180 }, mimeType: { type: "string", enum: ["image/jpeg", "image/png", "image/webp", "application/pdf"] },
+    sizeBytes: { type: "integer", minimum: 1, maximum: 20 * 1024 * 1024 }, contentHash: { type: "string", pattern: "^[a-f0-9]{64}$" } },
+  ["idempotencyKey", "fileName", "mimeType", "sizeBytes", "contentHash"], false),
+  CompleteAssetControlEvidenceRequest: objectOf({ checksum: { type: "string", pattern: "^[a-f0-9]{64}$" } }, ["checksum"], false),
+  AssetControlEvidenceFile: objectOf({ id: text, fileName: text, mimeType: text, sizeBytes: { type: "integer", minimum: 1 }, uploadedBy: text, createdAt: time },
+    ["id", "fileName", "mimeType", "sizeBytes", "createdAt"], false),
+  AssetControlEvidenceObservation: objectOf({ operationId: text, status: { type: "string", enum: ["unknown", "pending_upload", "freeze_pending", "failed", "completed"] },
+    descriptionHash: { type: "string", pattern: "^[a-f0-9]{64}$" }, file: ref("AssetControlEvidenceFile"), retryable: { type: "boolean", enum: [false] } }, ["operationId", "status", "retryable"], false),
   RentalAssetControlType: objectOf({ ...typeFields, revision }, [...typeRequired, "revision"], false),
   RentalAssetControlCommand: objectOf(command, commandRequired, false),
   CreateRentalAssetControlRequest: objectOf(create, [...commandRequired, "assetId", "typeCode"], false),
@@ -37,6 +46,18 @@ export const RENTAL_ASSET_CONTROL_SCHEMAS: Record<string, SchemaObject> = {
 const read = (path: string, operationId: string, summary: string, responseSchema: string | SchemaObject): ContractOperation =>
   ({ method: "get", path: `/api/rental/v1/${path}`, operationId, summary, tag: "RentalCore", permissions: [...ASSET_CONTROL_READ_CODES], responseSchema });
 export const RENTAL_ASSET_CONTROL_OPERATIONS: ContractOperation[] = [
+  read("asset-controls/{controlId}/evidence", "listAssetControlEvidence", "读取本条管控已完成附件；解除后按当前资产范围保留读取", arrayOf("AssetControlEvidenceFile")),
+  read("asset-controls/{controlId}/evidence/operations/{operationId}", "observeAssetControlEvidence", "只读核本人原上传键，不签发PUT；unknown及过期不证明可重发", "AssetControlEvidenceObservation"),
+  read("asset-controls/{controlId}/evidence/{fileId}/download-url", "downloadAssetControlEvidence", "当前管控资产范围和原文件审计后签发短期读取引用", "FileDownloadUrlSummary"),
+  { method: "post", path: "/api/rental/v1/asset-controls/{controlId}/evidence/operations/{operationId}/reconcile", operationId: "reconcileAssetControlEvidence",
+    summary: "仅核验本人原冻结目标并归档已有结果，不生成会话、不派发PUT；须当前管控权限", tag: "RentalCore",
+    permissions: ["rental-core:asset:control:manage"], responseSchema: "AssetControlEvidenceObservation" },
+  ...([
+    ["asset-controls/{controlId}/evidence/uploads", "createAssetControlEvidence", "CreateAssetControlEvidenceRequest", "FileUploadSessionSummary"],
+    ["asset-controls/{controlId}/evidence/uploads/{sessionId}/complete", "completeAssetControlEvidence", "CompleteAssetControlEvidenceRequest", "AssetControlEvidenceFile"]
+  ] as const).map(([path, operationId, requestSchema, responseSchema]) => ({ method: "post" as const, path: `/api/rental/v1/${path}`, operationId,
+    summary: "有效管控沿原文件会话和实际内容冻结保存附件；原上传者、当前权限及同事务对象范围复验", tag: "RentalCore",
+    permissions: ["rental-core:asset:control:manage"], requestSchema, responseSchema })),
   read("asset-control-types", "readRentalAssetControlTypes", "读取当前空间管控类型及原修订", arrayOf("RentalAssetControlType")),
   read("asset-control-options", "readRentalAssetControlOptions", "读取原资产范围和经营时区", "RentalAssetControlOptions"),
   { ...read("asset-control-assignees", "readRentalAssetControlAssignees", "按原受权地点读取处理人", arrayOf(objectOf({ id: text, displayName: text }, ["id", "displayName"], false))),

@@ -17,6 +17,7 @@ import { RENTAL_CATALOG_PAGES, rentalAssetLocation } from "./pages";
 import type { RentalCatalogPageContext } from "./page-context";
 import { createAssetControlRecovery, type AssetControlAction } from "./asset-control-operation";
 import styles from "./AssetSchedulePage.module.css";
+import { AssetControlEvidencePanel } from "./AssetControlEvidencePanel";
 
 interface Values { assetId: string; typeCode: string; startAt?: string; plannedEndAt?: string; assigneeId?: string; reason: string; confirmed?: boolean;
   code: string; name: string; enabled: boolean; blocksRental: boolean; requiresWorkOrder: boolean; releaseRequiresAcceptance: boolean; workOrderType?: RentalWorkOrderType }
@@ -204,6 +205,8 @@ function ControlsBody(context: RentalCatalogPageContext) {
             {conflicts.data?.available ? <Table rowKey="id" dataSource={conflicts.data.orders} pagination={false} columns={[
               { title: t("订单编号"), dataIndex: "orderNo" }, { title: t("操作"), render: (_value, row) => orderAccess && <Button onClick={() => navigate(rentalOrderLocation(row.id))}>{t("进入订单处理")}</Button> }
             ]} /> : <Alert type="warning" title={t("冲突订单读取受限")} />}</QueryState>}
+          <AssetControlEvidencePanel key={`${scopeKey}:${selected.id}:${selected.revision}`} context={context} control={selected}
+            canWrite={() => canWrite("create")} assertRead={assertRead} format={format} />
           <ListSection title={t("操作履历")}><QueryState loading={history.isLoading} error={history.error} onRetry={() => history.refetch({ throwOnError: true })}>
             <Table key={selected.id} rowKey="id" dataSource={!history.isError ? history.data ?? [] : []} pagination={{ pageSize: 10 }}
               expandable={{ expandedRowRender: row => <div className={styles.workspace}>

@@ -565,6 +565,7 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   listAssetControls(tenantId: string, assetId?: string) { return this.controlRepository().list(tenantId, assetId); }
   assetControlHistory(tenantId: string, id: string) { return this.controlRepository().history(tenantId, id); }
   assetControlConflicts(tenantId: string, id: string) { return this.controlRepository().conflicts(tenantId, id); }
+  readFileAssetControl(tenantId: string, id: string, tx: TTransaction) { return this.controlRepository().fileReference(tenantId, id, tx); }
   createAssetControl(tenantId: string, input: CreateRentalAssetControlRequest | EmergencyRentalAssetControlRequest, emergency: boolean, tx: TTransaction) {
     return this.controlRepository().create(tenantId, input, emergency, tx);
   }

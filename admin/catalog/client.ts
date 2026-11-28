@@ -1,5 +1,6 @@
 /** 商品、资产与库存沿原API路径；JSON和图片共用宿主已认证的传输接点。 */
 import type { AdminRequestOptions, AdminRuntime } from "@rental-os/platform-admin/runtime";
+import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-os/platform-contracts/files";
 import type {
   RentalAsset,
   RentalAssetSchedule,
@@ -15,6 +16,7 @@ import type {
   RentalAssetControl, RentalAssetControlType, RentalAssetControlOptions, RentalAssetControlReceipt, RentalAssetControlEvent,
   RentalAssetControlCommand, CreateRentalAssetControlRequest, EmergencyRentalAssetControlRequest,
   ExtendRentalAssetControlRequest, SaveRentalAssetControlTypeRequest, RentalWorkOrderAssignee,
+  CreateAssetControlEvidenceRequest, AssetControlEvidenceFile, AssetControlEvidenceObservation,
 } from "@rental-os/rental-core";
 import { createRentalOrderApi } from "../orders/client";
 import { createRentalLocationApi } from "../locations/client";
@@ -52,6 +54,12 @@ export function createRentalCatalogApi(
       requestImage("/rental/v1/item-groups/" + id + "/images/" + imageId, options),
     assets: (options?: ReadOptions) => request<RentalAsset[]>("/rental/v1/assets", options),
     assetControls: (assetId?: string, options?: ReadOptions) => request<RentalAssetControl[]>("/rental/v1/asset-controls", { params: { assetId }, ...options }),
+    assetControlEvidence: (id: string, options?: ReadOptions) => request<AssetControlEvidenceFile[]>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence`, options),
+    createControlEvidence: (id: string, data: CreateAssetControlEvidenceRequest, options?: ReadOptions) => request<FileUploadSessionSummary>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/uploads`, { method: "post", data, ...options }),
+    completeControlEvidence: (id: string, sessionId: string, checksum: string, options?: ReadOptions) => request<AssetControlEvidenceFile>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/uploads/${encodeURIComponent(sessionId)}/complete`, { method: "post", data: { checksum }, ...options }),
+    observeControlEvidence: (id: string, operationId: string, options?: ReadOptions) => request<AssetControlEvidenceObservation>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/operations/${encodeURIComponent(operationId)}`, options),
+    reconcileControlEvidence: (id: string, operationId: string, options?: ReadOptions) => request<AssetControlEvidenceObservation>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/operations/${encodeURIComponent(operationId)}/reconcile`, { method: "post", ...options }),
+    downloadControlEvidence: (id: string, fileId: string, options?: ReadOptions) => request<FileDownloadUrlSummary>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/${encodeURIComponent(fileId)}/download-url`, options),
     assetControlTypes: (options?: ReadOptions) => request<RentalAssetControlType[]>("/rental/v1/asset-control-types", options),
     assetControlOptions: (options?: ReadOptions) => request<RentalAssetControlOptions>("/rental/v1/asset-control-options", options),
     assetControlAssignees: (locationId: string, options?: ReadOptions) => request<RentalWorkOrderAssignee[]>("/rental/v1/asset-control-assignees", { params: { locationId }, ...options }),

@@ -1,5 +1,18 @@
 /** 排班文案并入原 LocaleProvider，不创建独立语言状态。 */
 export const rentalScheduleMessages = {
+  "管控附件": "Control attachments", "选择管控附件": "Choose a control attachment", "上传附件": "Upload attachment",
+  "核验原冻结结果": "Verify original frozen result",
+  "图片或PDF，最多20 MiB；选择后点击上传，解除管控不会删除已完成附件。": "Images or PDF, up to 20 MiB. Select a file, then upload. Releasing the control keeps completed attachments.",
+  "当前浏览器无法可靠保存附件原操作": "This browser cannot reliably retain the original attachment operation",
+  "另一页面正在处理本条管控附件": "Another page is processing an attachment for this control",
+  "请先核对原附件上传": "Reconcile the original attachment upload first", "核对原附件": "Reconcile original attachment",
+  "未知结果不自动重传；核对仅读取原操作，不签发新的上传地址。": "Unknown uploads are never resent automatically. Reconciliation only reads the original operation and grants no new upload URL.",
+  "原附件引用不可读取": "The original attachment reference cannot be read", "原附件上传状态待核对": "The original attachment upload needs reconciliation",
+  "当前管控不能上传新附件": "This control does not currently allow new attachments", "请选择20 MiB以内的图片或PDF": "Choose an image or PDF up to 20 MiB",
+  "附件操作未完成，请核对原结果": "The attachment operation has not completed. Reconcile the original result.",
+  "尚未观察到原附件": "The original attachment has not been observed", "原附件尚待上传核对": "The original staging upload needs reconciliation",
+  "原附件冻结结果待核对": "The original content freeze needs reconciliation", "原附件已明确失败": "The original attachment failed", "原附件已完成": "The original attachment is complete",
+  "上传者标识": "Uploader ID", "获取下载链接": "Get download link", "下载附件": "Download attachment", "请重新获取下载链接": "Get a new download link",
   "该营业时点不存在或有夏令时歧义，请调整时点": "This business time does not exist or is ambiguous due to daylight saving. Choose another time.",
   "营业时区已变化，请保留输入并重新打开编辑": "The business time zone changed. Preserve your input and reopen the editor.",
   "人工管控": "Manual control", "人工管控中心": "Asset controls", "逾期未解除": "Overdue, not released", "管控峰值": "Control peak",

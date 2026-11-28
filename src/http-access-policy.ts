@@ -29,6 +29,7 @@ import { PaymentOperationsController } from "./http-payment-operations.controlle
 import { PaymentReconciliationController } from "./http-payment-reconciliation.controller";
 import { StaffOfflinePaymentController } from "./http-staff-payments.controller";
 import { FilesController } from "./http-files.controller";
+import { AssetControlEvidenceController } from "./http-asset-control-evidence.controller";
 import { StaffUploadsController } from "./http-staff-uploads.controller";
 import { PaymentWebhookController } from "./http-payment-webhook.controller";
 import { isRentalPaymentCallbackRoute } from "./application-payment-callback-access";
@@ -80,6 +81,7 @@ const client = ClientApiController.prototype;
 const enterprise = EnterpriseWorkflowsController.prototype, merchant = EnterpriseMerchantController.prototype;
 const handoff = EnterpriseRentalHandoffMerchantController.prototype;
 const files = FilesController.prototype, staffFiles = StaffUploadsController.prototype;
+const controlFiles = AssetControlEvidenceController.prototype;
 const staffAuth = StaffAuthController.prototype, authExtensions = RentalAuthExtensionsController.prototype;
 const webhook = PaymentWebhookController.prototype;
 // PCH-R04 history/closeout is a closed original-handler list. In particular confirm,
@@ -152,6 +154,12 @@ function unresolved(controller: Type<unknown>, handlers: readonly Function[], re
 /** Only this bounded set has been traced through its current services. Additional
  * declarations must name actual controller functions and their reviewed boundary. */
 export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[] = Object.freeze([
+  ...reviewed(AssetControlEvidenceController, [controlFiles.list, controlFiles.observe], "buffered-read",
+    "管控附件在原Auth主体租约和同事务Core/空间/资产范围内读取；本人原键观察不签发PUT、不完成上传或产生重发许可"),
+  ...reviewed(AssetControlEvidenceController, [controlFiles.create, controlFiles.complete, controlFiles.reconcile], "transactional-write",
+    "管控附件真实参加者复核当前管控权限、对象、空间及地点；公共文件原会话/冻结/激活保留原键、内容摘要与同事务追加审计"),
+  ...reviewed(AssetControlEvidenceController, [controlFiles.download], "audited-read",
+    "公共下载引用保留原文件快照、当前主体/Core/管控资产范围和同事务审计；解除不删除历史附件"),
   ...reviewed(ClientApiController, [client.contributionContext], "buffered-read",
     "original current client Auth/Guard identity only, minimal session projection and read-only same-identity recheck; no business grant")
     .map(item => ({ ...item, review: { ...item.review, ingress: "platform-identity" as const } })),

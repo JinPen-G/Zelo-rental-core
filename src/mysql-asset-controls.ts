@@ -112,6 +112,21 @@ export class RentalAssetControlRepository<Tx extends RentalCoreFactTransaction> 
     await scope.current();
     return rows.map(row => (typeof row.body === "string" ? JSON.parse(row.body) : row.body) as RentalAssetControlEvent);
   }
+  /** 文件参加者已持有原主体/Tenant租约。按原空间→管控锁序读取，不能再取Tenant S后升级。 */
+  async fileReference(tenantId: string, controlId: string, tx: Tx) {
+    const scope = await this.scope(tenantId, "read", tx);
+    const workspaces = await tx.$queryRaw<Array<{ id: string }>>(sql`SELECT id FROM business_workspaces
+      WHERE tenantId=${tenantId} AND id=${scope.workspaceId} FOR UPDATE`);
+    if (workspaces.length !== 1) throw new NotFoundException("管控经营空间不存在");
+    const rows = await tx.$queryRaw<AssetControlRow[]>(sql`SELECT * FROM rental_asset_controls
+      WHERE tenantId=${tenantId} AND workspaceId=${scope.workspaceId} AND id=${controlId} FOR UPDATE`);
+    if (rows.length !== 1) throw new NotFoundException("管控不存在或不在当前范围");
+    const control = decodeAssetControl(rows[0]);
+    const asset = await tx.rentalAsset.findFirst({ where: { id: control.assetId, tenantId, workspaceId: scope.workspaceId,
+      AND: [await this.dependencies.assetWhere(tx, tenantId, scope.workspaceId, control.assetId)] }, select: { id: true } });
+    if (!asset) throw new NotFoundException("管控关联资产不在当前读取范围");
+    await scope.current(); return control;
+  }
   async conflicts(tenantId: string, controlId: string) {
     const scope = await this.scope(tenantId, "read");
     if (!(await this.list(tenantId)).some(row => row.id === controlId)) throw new NotFoundException("人工管控不可读取");
