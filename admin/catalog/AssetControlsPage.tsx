@@ -73,10 +73,20 @@ function ControlsBody(context: RentalCatalogPageContext) {
   const assignees = useQuery({ queryKey: ["rental-core", "asset-control-assignees", scopeKey, asset?.locationId], enabled: Boolean(create && asset && type?.requiresWorkOrder) && canRead(), retry: false,
     queryFn: async ({ signal }) => { assertRead(); const rows = await api.assetControlAssignees(asset!.locationId, { signal }); assertRead(); return rows; } });
   const refresh = async () => {
-    assertRead(); await query.refetch({ throwOnError: true }); assertRead();
-    await Promise.all(["asset-schedule", "asset-detail", "asset-work-orders", "work-orders", "asset-control-history", "asset-control-conflicts"].map(key =>
-      client.invalidateQueries({ predicate: query => query.queryKey.includes(key) && query.queryKey.includes(scopeKey) })));
     assertRead();
+    // 管控可能已提交或被并发事实拒绝；主列表读取失败也必须使同范围的原库存、工单与排班失效。
+    // 等待全部读取结束后再报告失败，避免尚在返回的旧结果影响后续编辑。
+    const results = await Promise.allSettled([
+      query.refetch({ throwOnError: true }),
+      client.invalidateQueries({ queryKey: ["rental-core", "asset-controls"], refetchType: "none",
+        predicate: query => query.queryKey.includes(scopeKey) }),
+      ...["asset-schedule", "asset-detail", "asset-work-orders", "work-orders", "work-order-history", "work-order-assets",
+        "assets", "stocks", "asset-control-history", "asset-control-conflicts"].map(key =>
+        client.invalidateQueries({ queryKey: ["rental-core", key], predicate: query => query.queryKey.includes(scopeKey) }, { throwOnError: true }))
+    ]);
+    assertRead();
+    const failure = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failure) throw failure.reason;
   };
   const navigate = (target: CorePageLocation, params?: Record<string, string>) => {
     assertRead(); const page = live.current.host.pages.get(corePageKey(target.coreId, target.pageId));
@@ -112,10 +122,15 @@ function ControlsBody(context: RentalCatalogPageContext) {
           return action === "emergency" ? api.emergencyAssetControl({ ...input, confirmed: true }) : api.createAssetControl(input);
         }
         return api.changeAssetControl(target, action, action === "extend" ? { ...command, plannedEndAt: plannedEndAt! } : command);
-      }).catch(error => {
+      }).catch(async error => {
         assertRead();
         const response = (error as { response?: { data?: { code?: string; conflicts?: typeof writeConflicts } } })?.response?.data;
         if (response?.code === "rental_asset_control_write_rejected" && response.conflicts) setWriteConflicts(response.conflicts);
+        // 只重读原事实，保留草稿、冻结修订和原操作引用；未知结果仍由恢复驱动核对，不能重发。
+        try { await refresh(); } catch {
+          assertRead(); message.warning(t("管控相关资料刷新失败，请重新读取"));
+        }
+        assertRead();
         throw error;
       });
       assertRead(); setEditor(undefined); if (result.status === "committed" && action !== "save_type") setDetailId(result.objectId);

@@ -74,6 +74,8 @@
 
 普通命令在原资产锁内核原分配和预约峰值。冲突只投影当前有权读取的订单编号、标识与状态，进入原订单处理。紧急停租必须显式拥有 `rental-core:asset:control:emergency` 并确认原因；管理员标志或通配权限不能替代此码。不自动取消订单、退款或调车。页面读权由 `page.asset-controls/view` 映射原资产、养护或管控权限；写入另核 `asset.control/manage|configure|emergency`。[唯一权限映射](../../src/permissions.ts)
 
+管控提交成功或失败后，页面等待当前范围的原管控、库存、工单履历和排班读取完成；主列表读取失败也会使相关查询失效，其他资产筛选下的管控缓存同样更新。冲突或未知结果保留原输入、冻结修订及恢复引用，只重读事实，不重发命令；附属读取失败单独提示，仍保留原提交错误。卸载、撤权或范围变化后停止原页面反馈。
+
 HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-control-assignees`、`asset-controls` 及管控的 `history/conflicts`，均位于 `/rental/v1`。写口使用 `operationId/expectedRevision/reason`；`GET asset-control-operations/:operationId?action=...&targetId=...` 读取本人原账，targetId在创建时是资产、类型保存时是code、其他动作是管控ID。收据确认原修订，当前状态另读；unknown不代表可以重发。原Core停用准入未放宽。[HTTP合同](../../src/http-openapi-asset-controls.ts) · [原账适配](../../src/asset-control-application.ts)
 
 宿主通过 `operationScopeKey` 提供已验证的租户/空间/账号稳定引用，查询代次继续使用 `scopeKey/currentScopeKey`。[恢复驱动](asset-control-operation.ts)在发送前保存原键、动作、目标和修订，不保存原因或凭据；Web Locks隔离多页面。未知结果、损坏引用、浏览器存储或协调能力不可用时阻止新命令。可解释的业务拒绝先回滚本命令保存点，再把 `rejected` 结论提交到原幂等账；只有 `committed/rejected` 原收据或已确认拒绝响应才清除引用。查无收据、关闭、刷新、认证失败或提交不明不会自动重做，历史拒绝不重复返回原时点的订单字段。

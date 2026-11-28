@@ -4,6 +4,7 @@ export const rentalScheduleMessages = {
   "营业时区已变化，请保留输入并重新打开编辑": "The business time zone changed. Preserve your input and reopen the editor.",
   "人工管控": "Manual control", "人工管控中心": "Asset controls", "逾期未解除": "Overdue, not released", "管控峰值": "Control peak",
   "管控与原订单冲突，请先处理后重新读取": "This control conflicts with existing orders. Resolve them and reload.",
+  "管控相关资料刷新失败，请重新读取": "Related control records could not be refreshed. Reload them.",
   "新建管控": "Create control", "紧急停租": "Emergency hold", "延期管控": "Extend control", "取消未来管控": "Cancel future control",
   "解除管控": "Release control", "配置管控类型": "Configure control type", "未解除": "Not released", "已解除": "Released",
   "当前管控页面已失效": "This control page is no longer current", "管控读取受限": "Control access is restricted",
