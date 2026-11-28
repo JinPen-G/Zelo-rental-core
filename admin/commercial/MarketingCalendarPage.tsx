@@ -1,6 +1,7 @@
 /** 正式活动日程消费服务端营业日投影；公共日期/表格组件负责浏览，不在前端重算命中或拖动发布数据。 */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
+import utc from "dayjs/plugin/utc";
 import { useQuery } from "@tanstack/react-query";
 import { CorePage, QueryState } from "@rental-os/platform-admin/core";
 import { Alert, Button, DatePicker, DataTableText, ListSection, ListFilterBar, ListFilterItem, RecordFacts, Select, Table, Tabs } from "@rental-os/platform-admin/ui";
@@ -8,9 +9,12 @@ import { useLocale } from "@rental-os/platform-admin/locale";
 import { resolveCorePageLocation } from "@rental-os/core-contracts";
 import type { RentalMarketingSchedule, RentalMarketingScheduleQuery } from "@rental-os/rental-core";
 import { rentalPagePermissions } from "@rental-os/rental-core/permissions";
+import { businessDateKey } from "@rental-os/rental-core/business-day";
 import { RentalCommercialPageProvider, useRentalCommercialWorkspaceAccess, type RentalCommercialPageContext } from "./page-context";
 import { marketingDayLabels, marketingStatusLabels } from "./MarketingPlanEditor";
 import { marketingWindowLabels } from "./MarketingQualificationFields";
+
+dayjs.extend(utc);
 
 export function MarketingCalendarPage(context: RentalCommercialPageContext) {
   return <RentalCommercialPageProvider context={context}><CalendarWorkspace key={context.scopeKey} /></RentalCommercialPageProvider>;
@@ -18,15 +22,24 @@ export function MarketingCalendarPage(context: RentalCommercialPageContext) {
 function CalendarWorkspace() {
   const { t, locale } = useLocale();
   const { api, scope, host, canManage, assertManage } = useRentalCommercialWorkspaceAccess(rentalPagePermissions("marketing-calendar"));
-  const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs().startOf("month"), dayjs().endOf("month")]);
+  const [openedAt] = useState(() => new Date().toISOString());
+  const [range, setRange] = useState<[Dayjs, Dayjs]>();
   const [status, setStatus] = useState<RentalMarketingScheduleQuery["status"]>();
   const [dayType, setDayType] = useState<RentalMarketingScheduleQuery["dayType"]>();
   const [windowKind, setWindowKind] = useState<NonNullable<RentalMarketingScheduleQuery["windowKind"]>>("rental");
-  const query = { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD"), status, dayType, windowKind };
+  // 先用原日程读口取得营业时区，再定位当月；浏览器日期不能决定另一时区的初始月份。
+  const initialDate = businessDateKey(openedAt, "UTC");
+  const query = { from: range?.[0].format("YYYY-MM-DD") ?? initialDate, to: range?.[1].format("YYYY-MM-DD") ?? initialDate, status, dayType, windowKind };
   const result = useQuery({ queryKey: [scope, "marketing-schedule", query], enabled: Boolean(scope) && canManage,
     queryFn: async ({ signal }) => { assertManage(); const value = await api.marketingSchedule(query, { signal }); assertManage();
       if (signal.aborted) throw new DOMException("Aborted", "AbortError"); return value; } });
-  const data = canManage && !result.isError ? result.data : undefined;
+  useEffect(() => {
+    if (!range && canManage && !result.isError && result.data) {
+      const date = dayjs.utc(businessDateKey(openedAt, result.data.timeZone));
+      setRange(current => current ?? [date.startOf("month"), date.endOf("month")]);
+    }
+  }, [range, canManage, result.isError, result.data, openedAt]);
+  const data = range && canManage && !result.isError && result.data?.from === query.from && result.data.to === query.to ? result.data : undefined;
   const days = new Map<string, RentalMarketingSchedule["rows"]>();
   for (const row of data?.rows ?? []) { const group = days.get(row.date) ?? []; group.push(row); days.set(row.date, group); }
   const time = (value?: string) => value && data ? new Intl.DateTimeFormat(locale, { timeZone: data.timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : t("未设置");
@@ -40,14 +53,14 @@ function CalendarWorkspace() {
     <Tabs activeKey={windowKind} onChange={value => setWindowKind(value as typeof windowKind)}
       items={Object.entries(marketingWindowLabels).map(([key, label]) => ({ key, label: t(label) }))} />
     <ListSection title={t("活动区间")} controls={<ListFilterBar>
-      <ListFilterItem label={t("营业日期范围")} width="dateRange"><DatePicker.RangePicker allowClear={false} value={range}
+      <ListFilterItem label={t("营业日期范围")} width="dateRange"><DatePicker.RangePicker allowClear={false} value={range ?? null} disabled={!range}
         onChange={value => { if (value?.[0] && value[1]) setRange([value[0], value[1]]); }} /></ListFilterItem>
       <ListFilterItem label={t("状态")}><Select allowClear value={status} onChange={setStatus} placeholder={t("全部")}
         options={Object.entries(marketingStatusLabels).map(([value, label]) => ({ value, label: t(label) }))} /></ListFilterItem>
       <ListFilterItem label={t("适用日类型")}><Select allowClear value={dayType} onChange={setDayType} placeholder={t("全部")}
         options={Object.entries(marketingDayLabels).map(([value, label]) => ({ value, label: t(label) }))} /></ListFilterItem>
     </ListFilterBar>}>
-      <QueryState loading={result.isPending} error={result.error} onRetry={result.refetch} transitionKey={JSON.stringify(query)}>
+      <QueryState loading={result.isPending || !result.error && !range} error={result.error} onRetry={result.refetch} transitionKey={JSON.stringify(query)}>
         {data && <>
           <RecordFacts items={[{ key: "zone", label: "营业时区", value: data.timeZone },
             { key: "window", label: "时间范围", value: t(marketingWindowLabels[windowKind]) },
