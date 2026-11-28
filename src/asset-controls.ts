@@ -29,7 +29,10 @@ export interface RentalAssetControl {
   plannedEndAt?: string;
   endedAt?: string;
   workOrderId?: string;
+  /** 创建时选择的负责人；有工单时后继派工仍沿原工单，指派本身不授予对象权限。 */
   assigneeId?: string;
+  /** 无工单管控的创建时姓名快照，旧记录缺失时不查当前姓名补齐。 */
+  assigneeName?: string;
   reason: string;
   emergency: boolean;
   /** 只说明存在待原业务处理的冲突；订单资料另经当前原订单读权投影。 */

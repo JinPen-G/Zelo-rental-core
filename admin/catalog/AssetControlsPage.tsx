@@ -70,7 +70,7 @@ function ControlsBody(context: RentalCatalogPageContext) {
   const chosenAsset = Form.useWatch("assetId", form), chosenType = Form.useWatch("typeCode", form), requiresWork = Form.useWatch("requiresWorkOrder", form);
   const create = editor && ["create", "emergency"].includes(editor.action), asset = data?.options.assets.find(row => row.id === chosenAsset);
   const type = data?.types.find(row => row.code === chosenType);
-  const assignees = useQuery({ queryKey: ["rental-core", "asset-control-assignees", scopeKey, asset?.locationId], enabled: Boolean(create && asset && type?.requiresWorkOrder) && canRead(), retry: false,
+  const assignees = useQuery({ queryKey: ["rental-core", "asset-control-assignees", scopeKey, asset?.locationId], enabled: Boolean(create && asset && type) && canRead(), retry: false,
     queryFn: async ({ signal }) => { assertRead(); const rows = await api.assetControlAssignees(asset!.locationId, { signal }); assertRead(); return rows; } });
   const refresh = async () => {
     assertRead();
@@ -117,8 +117,8 @@ function ControlsBody(context: RentalCatalogPageContext) {
           blocksRental: values.blocksRental, requiresWorkOrder: values.requiresWorkOrder, releaseRequiresAcceptance: values.releaseRequiresAcceptance,
           ...(values.requiresWorkOrder ? { workOrderType: values.workOrderType } : {}) } });
         if (action === "create" || action === "emergency") {
-          const input = { ...command, assetId: values.assetId, typeCode: values.typeCode, plannedEndAt,
-            ...(action === "create" ? { startAt } : {}), ...(type?.requiresWorkOrder ? { assigneeId: values.assigneeId } : {}) };
+          const input = { ...command, assetId: values.assetId, typeCode: values.typeCode, plannedEndAt, assigneeId: values.assigneeId,
+            ...(action === "create" ? { startAt } : {}) };
           return action === "emergency" ? api.emergencyAssetControl({ ...input, confirmed: true }) : api.createAssetControl(input);
         }
         return api.changeAssetControl(target, action, action === "extend" ? { ...command, plannedEndAt: plannedEndAt! } : command);
@@ -156,6 +156,7 @@ function ControlsBody(context: RentalCatalogPageContext) {
     { key: "start", label: t("开始时间"), value: historyTime(snapshot.startAt) },
     { key: "plannedEnd", label: t("计划结束"), value: snapshot.plannedEndAt ? historyTime(snapshot.plannedEndAt) : t("结束未定") },
     { key: "ended", label: t("实际结束"), value: snapshot.endedAt ? historyTime(snapshot.endedAt) : snapshot.status === "active" ? t("未解除") : t("原履历未记录") },
+    { key: "assignee", label: t("创建时负责人"), value: snapshot.assigneeName || snapshot.assigneeId || t("未指定") },
     ...(["blocksRental", "requiresWorkOrder", "releaseRequiresAcceptance"] as const).map((key, index) => ({ key,
       label: t(["阻止出租", "需要工单", "解除须验收"][index]),
       value: typeof snapshot.policy?.[key] === "boolean" ? t(snapshot.policy[key] ? "是" : "否") : t("原履历未记录") }))
@@ -176,6 +177,7 @@ function ControlsBody(context: RentalCatalogPageContext) {
         </ListFilterBar><Table rowKey="id" dataSource={controls} pagination={{ pageSize: 20 }} columns={[
           { title: t("车辆或资产"), render: (_value, row) => { const asset = data.options.assets.find(asset => asset.id === row.assetId); return <DataTableText primary={asset?.assetNo ?? row.assetId} secondary={asset?.itemGroupName} />; } },
           { title: t("管控类型"), render: (_value, row) => <DataTableText primary={t(row.policy.name)} secondary={row.reason} /> },
+          { title: t("创建时负责人"), render: (_value, row) => row.assigneeName || row.assigneeId || t("未指定") },
           { title: t("状态"), render: (_value, row) => <DataTableStatus tone={row.status === "active" ? "warning" : "neutral"}>{t(row.status === "active" && Date.parse(row.startAt) > Date.now() ? "待生效" : statuses[row.status])}</DataTableStatus> },
           { title: t("开始时间"), render: (_value, row) => format(row.startAt) }, { title: t("计划结束"), render: (_value, row) => format(row.plannedEndAt) },
           { title: t("订单冲突"), render: (_value, row) => row.conflictsPending ? t("待原订单处理") : "—" }, { title: t("操作"), render: (_value, row) => rowActions(row) }
@@ -189,6 +191,7 @@ function ControlsBody(context: RentalCatalogPageContext) {
       <Drawer open={Boolean(selected)} onClose={() => setDetailId(undefined)} title={t("管控详情")}>
         {selected && <div className={styles.workspace}><RecordFacts items={[
           { key: "type", label: t("管控类型"), value: t(selected.policy.name) }, { key: "reason", label: t("原因"), value: selected.reason },
+          { key: "assignee", label: t("创建时负责人"), value: selected.assigneeName || selected.assigneeId || t("未指定") },
           { key: "start", label: t("开始时间"), value: format(selected.startAt) }, { key: "plan", label: t("计划结束"), value: format(selected.plannedEndAt) },
           { key: "end", label: t("实际结束"), value: format(selected.endedAt) }, { key: "policy", label: t("解除须验收"), value: t(selected.policy.releaseRequiresAcceptance ? "是" : "否") }
         ]} /><Alert type="info" showIcon title={t("计划结束不会自动解除管控；工单验收后仍须按本条冻结条件解除。")} />
@@ -236,8 +239,9 @@ function ControlsBody(context: RentalCatalogPageContext) {
               <Form.Item name="typeCode" label={t("管控类型")} rules={[{ required: true }]}><Select options={data?.types.filter(row => row.enabled && (editor.action !== "emergency" || row.blocksRental)).map(row => ({ value: row.code, label: t(row.name) }))} onChange={() => form.setFieldValue("assigneeId", undefined)} /></Form.Item>
               {editor.action === "create" && <Form.Item name="startAt" label={t("未来开始时间")} extra={t("留空由服务端立即开始")}
                 {...businessDateBinding(editor.timeZone)} rules={[{ validator: validateTime }]}><DatePicker needConfirm showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" showNow={false} /></Form.Item>}
-              {type?.requiresWorkOrder && <Form.Item name="assigneeId" label={t("处理人")}><Select allowClear loading={assignees.isFetching} options={!assignees.isError ? assignees.data?.map(row => ({ value: row.id, label: row.displayName })) : []} /></Form.Item>}
-              {assignees.isError && <Alert type="warning" title={t("处理人读取失败，可留空稍后沿工单派工")} />}
+              <Form.Item name="assigneeId" label={t(type?.requiresWorkOrder ? "处理人" : "负责人")}><Select allowClear disabled={!asset || !type || assignees.isFetching} loading={assignees.isFetching} options={!assignees.isError ? assignees.data?.map(row => ({ value: row.id, label: row.displayName })) : []} /></Form.Item>
+              {assignees.isError && <Alert type="warning" title={t(type?.requiresWorkOrder ? "处理人读取失败，可留空稍后沿工单派工" : "负责人读取失败，可重试或留空")}
+                action={<ActionButton label={t("重试")} onAction={() => assignees.refetch({ throwOnError: true })} />} />}
             </>}
             {(create || editor?.action === "extend") && <Form.Item name="plannedEndAt" label={t("计划结束")}
               {...businessDateBinding(editor?.timeZone, editor?.control?.plannedEndAt)} rules={[{ required: editor?.action === "extend" }, { validator: validateTime }]}

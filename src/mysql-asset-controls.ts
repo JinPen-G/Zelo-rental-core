@@ -146,9 +146,10 @@ export class RentalAssetControlRepository<Tx extends RentalCoreFactTransaction> 
       throw new ConflictException("当前车辆状态不能新建普通管控");
     const conflicts = await this.admission(tx, control, emergency, scope.current);
     control.conflictsPending = conflicts.length > 0;
+    // 两类管控都沿原受权成员/地点候选，在同一提交事务复核。独立负责人不改变原资产或工单读权。
+    const assignee = input.assigneeId ? (await this.dependencies.assignees(tenantId, asset.locationId, tx)).find(row => row.id === input.assigneeId) : undefined;
+    if (input.assigneeId && !assignee) throw new ConflictException(policy.requiresWorkOrder ? "工单处理人已不在当前受权范围" : "管控负责人已不在当前受权范围");
     if (policy.requiresWorkOrder) {
-      const assignee = input.assigneeId ? (await this.dependencies.assignees(tenantId, asset.locationId, tx)).find(row => row.id === input.assigneeId) : undefined;
-      if (input.assigneeId && !assignee) throw new ConflictException("工单处理人已不在当前受权范围");
       control.workOrderId = `work_${randomUUID()}`;
       // 先在同事务登记关联，原工单仓储才可验证本条受控来源；失败一并回滚。
       await this.insert(tx, control, conflicts);
@@ -157,7 +158,10 @@ export class RentalAssetControlRepository<Tx extends RentalCoreFactTransaction> 
         type: policy.workOrderType!, status: "pending", assetId: asset.id, itemGroupId: asset.itemGroupId,
         locationId: asset.locationId, quantity: 1, assigneeId: assignee?.id, assigneeName: assignee?.displayName,
         reason: control.reason, attachments: [], createdBy: scope.actor, createdAt: at, updatedAt: at }, tx, control.id);
-    } else await this.insert(tx, control, conflicts);
+    } else {
+      if (assignee) control.assigneeName = assignee.displayName;
+      await this.insert(tx, control, conflicts);
+    }
     await this.event(tx, control, undefined, emergency ? "emergency" : "create", input, scope.actor);
     await scope.current(); return control;
   }

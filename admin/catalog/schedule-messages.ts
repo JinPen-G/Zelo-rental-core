@@ -25,6 +25,8 @@ export const rentalScheduleMessages = {
   "计划结束不会自动解除管控；工单验收后仍须按本条冻结条件解除。": "The planned end does not release this control. After work-order acceptance, release it under its frozen conditions.",
   "所有时间按营业时区填写": "Enter times in the business timezone", "类型编码": "Type code", "类型修改不改变既有管控的冻结恢复条件。": "Changing a type preserves the frozen release conditions of existing controls.",
   "未来开始时间": "Future start", "留空由服务端立即开始": "Leave blank to start immediately on the server", "处理人读取失败，可留空稍后沿工单派工": "Assignees could not be read. Leave blank and assign through the work order later.",
+  "创建时负责人": "Initial assignee", "未指定": "Unassigned", "负责人读取失败，可重试或留空": "Assignees could not be read. Retry or leave unassigned.",
+  "管控负责人已不在当前受权范围": "The control assignee is no longer within the authorized scope.",
   "预计结束不自动释放库存": "The planned end never releases inventory automatically",
   "确认车辆已不可用；原订单由后续业务动作处理，不自动取消、退款或调车。": "Confirm the vehicle is unavailable. Resolve orders through their workflows; no automatic cancellation, refund or reallocation.",
   "仅解除本条管控，其他限制及订单占用继续有效。": "Only this control is released. Other restrictions and order reservations remain effective.",

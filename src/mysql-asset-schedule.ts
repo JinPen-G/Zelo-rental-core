@@ -141,7 +141,7 @@ export async function readRentalAssetSchedule<Tx extends RentalCoreFactTransacti
       const workOrder = workOrders.find(work => work.id === control.workOrderId && work.assetId === asset.id);
       entries.push({ id: `control-${control.id}`, kind: "manual_control", source: "asset_control", sourceId: control.id,
         sourceNo: control.policy.name, startAt: control.startAt, endAt: control.endedAt ?? null, plannedEndAt: control.plannedEndAt,
-        status: control.status, assigneeName: workOrder?.assigneeName ?? undefined,
+        status: control.status, assigneeName: control.workOrderId ? workOrder?.assigneeName ?? undefined : control.assigneeName,
         overdue: control.status === "active" && Boolean(control.plannedEndAt && Date.parse(control.plannedEndAt) < now.getTime()) });
     }
     for (const work of workOrders.filter(work => work.assetId === asset.id && !controls.some(control => control.workOrderId === work.id))) {

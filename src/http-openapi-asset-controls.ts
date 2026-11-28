@@ -20,7 +20,7 @@ export const RENTAL_ASSET_CONTROL_SCHEMAS: Record<string, SchemaObject> = {
   SaveRentalAssetControlTypeRequest: objectOf({ ...command, type: objectOf(typeFields, typeRequired, false) }, [...commandRequired, "type"], false),
   RentalAssetControl: objectOf({ id: text, tenantId: text, workspaceId: text, assetId: text, itemGroupId: text, locationId: text,
     policy: ref("RentalAssetControlType"), status: { type: "string", enum: ["active", "cancelled", "released"] }, startAt: time, plannedEndAt: time,
-    endedAt: time, workOrderId: text, assigneeId: text, reason: text, emergency: flag, conflictsPending: flag, revision,
+    endedAt: time, workOrderId: text, assigneeId: text, assigneeName: text, reason: text, emergency: flag, conflictsPending: flag, revision,
     createdBy: text, createdAt: time, updatedAt: time }, ["id", "tenantId", "workspaceId", "assetId", "itemGroupId", "locationId", "policy", "status",
     "startAt", "reason", "emergency", "conflictsPending", "revision", "createdBy", "createdAt", "updatedAt"], false),
   RentalAssetControlReceipt: { oneOf: [objectOf({ status: { type: "string", enum: ["unknown"] } }, ["status"], false),

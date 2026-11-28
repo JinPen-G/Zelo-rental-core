@@ -39,7 +39,6 @@ export function prepareAssetControl(input: CreateRentalAssetControlRequest, poli
   if (emergency && (!policy.blocksRental || startAt !== at)) throw new BadRequestException("紧急停租必须立即生效并阻止出租");
   const plannedEndAt = input.plannedEndAt ? instant(input.plannedEndAt, "计划结束") : undefined;
   if (plannedEndAt && Date.parse(plannedEndAt) <= Date.parse(startAt)) throw new BadRequestException("计划结束须晚于开始时间");
-  if (!policy.requiresWorkOrder && input.assigneeId) throw new BadRequestException("无工单管控不能指定工单处理人");
   return { ...source, policy: structuredClone(policy), status: "active", startAt, plannedEndAt,
     assigneeId: input.assigneeId, reason: input.reason.trim(), emergency, conflictsPending: false,
     revision: 1, createdAt: at, updatedAt: at };
