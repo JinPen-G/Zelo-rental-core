@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { CoreDataContractSchema, type CoreDataContract } from "@rental-os/core-contracts";
 import { corePrismaMigrationName } from "@rental-os/core-contracts/deployment";
 
-export const RENTAL_DATA_VERSION = "0.1.5";
+export const RENTAL_DATA_VERSION = "0.1.6";
 // 原绑定仍记录 0.1.0；新表就绪由物理版本和完整迁移链核定。
 export const RENTAL_DATA_READABLE = { minInclusive: "0.1.0", maxExclusive: "0.2.0" } as const;
 /** 与本版数据计划一起发行；宿主从同一固定包取模型，不回读作者工作区。 */
@@ -44,6 +44,11 @@ export const RENTAL_DATA_MIGRATIONS = [{
   file: "prisma/migrations/20261129010000_rental_asset_transfers/migration.sql",
   name: "20261129010000_rental_asset_transfers",
   sha256: "aabb1ca84423a6a415b9eac62d6fdd5f7daf62584940b6b37a42ecb4dda99299"
+}, {
+  id: "rental.20261129020000-asset-operating-profiles",
+  file: "prisma/migrations/20261129020000_rental_asset_operating_profiles/migration.sql",
+  name: "20261129020000_rental_asset_operating_profiles",
+  sha256: "2a3b12e21ed5341f32a4576a0c421896a18a0d02ed790737a0ac2a578c0ae3a6"
 }] as const;
 
 export interface RentalMigrationArtifact {

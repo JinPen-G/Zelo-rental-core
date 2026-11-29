@@ -1,0 +1,112 @@
+/** 经营资料独立版本链；沿原资产可见性和 Tenant/空间/资产锁提交，历史不会由当前资料回填。 */
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
+import { sqltag as sql } from "@prisma/client/runtime/library";
+import { isDeepStrictEqual } from "node:util";
+import type { RequestIdentity } from "@rental-os/platform-server/request-identity";
+import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
+import { lockRentalBusinessTenant } from "./mysql-business-fence";
+import { ASSET_PROFILE_READ_CODES, AssetOperatingProfileSchema, AssetOperatingProfileEventSchema,
+  SaveAssetOperatingProfileSchema, assetProfileId, type RentalAssetOperatingProfile,
+  type RentalAssetOperatingProfileView, type SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
+
+export function assertAssetProfileAuthority(identity: Partial<RequestIdentity> | undefined, tenantId: string, workspaceId: string, write = false) {
+  const codes: readonly string[] = write ? ["rental-core:asset:profile:manage"] : ASSET_PROFILE_READ_CODES;
+  if (!identity?.userId || identity.tenantId !== tenantId || identity.workspaceId !== workspaceId || !workspaceId
+    || identity.isSaasAdmin || !["operator", "staff"].includes(identity.audience ?? "") || !Array.isArray(identity.permissions)
+    || !codes.some(code => identity.permissions!.includes(code)) && !identity.permissions.includes("*"))
+    throw new ForbiddenException("当前身份缺少资产经营档案权限");
+  return identity.userId;
+}
+type Row = { tenantId: string; workspaceId: string; assetId: string; revision: number; body: unknown };
+const decode = (body: unknown) => typeof body === "string" ? JSON.parse(body) as unknown : body;
+export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTransaction> {
+  constructor(private readonly store: RentalCoreFactStorage<Tx>, private readonly contacts: RentalCoreFactContacts<Tx>,
+    private readonly assetWhere: (tx: Tx, tenantId: string, workspaceId: string, assetId: string) => Promise<Prisma.RentalAssetWhereInput>) {}
+  private async scope(tx: Tx, tenantId: string, assetId: string, write: boolean) {
+    if (!assetProfileId.safeParse(assetId).success) throw new BadRequestException("资产引用无效");
+    const identity = structuredClone(this.contacts.getRequestIdentity()) as Partial<RequestIdentity> | undefined;
+    const workspaceId = this.contacts.getRequestWorkspaceId() ?? "", locations = structuredClone(this.contacts.getRequestLocationIds());
+    const actor = assertAssetProfileAuthority(identity, tenantId, workspaceId, write);
+    const current = async () => {
+      assertAssetProfileAuthority(this.contacts.getRequestIdentity() as Partial<RequestIdentity>, tenantId, workspaceId, write);
+      if (!isDeepStrictEqual(identity, this.contacts.getRequestIdentity()) || !isDeepStrictEqual(locations, this.contacts.getRequestLocationIds())
+        || await this.contacts.resolveWorkspaceId(tx, tenantId) !== workspaceId) throw new ForbiddenException("资产经营档案身份或范围已变化");
+    };
+    await current(); return { workspaceId, actor, current };
+  }
+  private async asset(tx: Tx, tenantId: string, workspaceId: string, assetId: string) {
+    const asset = await tx.rentalAsset.findFirst({ where: { id: assetId, tenantId, workspaceId,
+      AND: [await this.assetWhere(tx, tenantId, workspaceId, assetId)] },
+      include: { itemGroup: { select: { inventoryMode: true } }, location: { select: { name: true } } } });
+    if (!asset || asset.id !== assetId || asset.tenantId !== tenantId || asset.workspaceId !== workspaceId) throw new NotFoundException("资产不在当前经营档案范围");
+    if (asset.itemGroup.inventoryMode !== "SERIALIZED") throw new ConflictException("经营档案当前仅支持有单件身份的资产，批次来源尚未接入");
+    return asset;
+  }
+  private profile(row: Row, tenantId: string, workspaceId: string, assetId: string) {
+    const result = AssetOperatingProfileSchema.safeParse(decode(row.body));
+    if (!result.success || row.tenantId !== tenantId || row.workspaceId !== workspaceId || row.assetId !== assetId
+      || result.data.tenantId !== tenantId || result.data.workspaceId !== workspaceId || result.data.assetId !== assetId
+      || result.data.revision !== row.revision) throw new ServiceUnavailableException("经营档案原事实不完整");
+    return result.data;
+  }
+  async read(tenantId: string, assetId: string): Promise<Omit<RentalAssetOperatingProfileView, "timeZone">> {
+    return this.store.$transaction(async tx => {
+      const scope = await this.scope(tx, tenantId, assetId, false), workspaceId = scope.workspaceId;
+      const asset = await this.asset(tx, tenantId, workspaceId, assetId);
+      const rows = await tx.$queryRaw<Row[]>(sql`SELECT tenantId,workspaceId,assetId,revision,body FROM rental_asset_operating_profiles
+        WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND assetId=${assetId}`);
+      if (rows.length > 1) throw new ServiceUnavailableException("经营档案原事实不唯一");
+      const profile = rows[0] ? this.profile(rows[0], tenantId, workspaceId, assetId) : null;
+      const events = await tx.$queryRaw<Row[]>(sql`SELECT tenantId,workspaceId,assetId,revision,body FROM rental_asset_operating_profile_events
+        WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND assetId=${assetId} ORDER BY revision DESC LIMIT 201`);
+      const history = events.slice(0, 200).map((row, index) => {
+        const parsed = AssetOperatingProfileEventSchema.safeParse(decode(row.body));
+        if (!parsed.success) throw new ServiceUnavailableException("经营档案履历不完整");
+        const event = parsed.data;
+        this.profile({ ...row, body: event.after }, tenantId, workspaceId, assetId);
+        if (!profile || event.after.revision !== profile.revision - index
+          || index === 0 && !isDeepStrictEqual(event.after, profile)
+          || (event.after.revision === 1 ? event.before !== null : !event.before
+            || event.before.assetId !== assetId || event.before.tenantId !== tenantId || event.before.workspaceId !== workspaceId
+            || event.before.revision !== event.after.revision - 1)) throw new ServiceUnavailableException("经营档案修订链不一致");
+        return event;
+      });
+      if (profile && history.length !== Math.min(profile.revision, 200)) throw new ServiceUnavailableException("经营档案缺少原修订记录");
+      for (let i = 1; i < history.length; i++) if (!isDeepStrictEqual(history[i - 1].before, history[i].after))
+        throw new ServiceUnavailableException("经营档案修订前像不一致");
+      await scope.current();
+      return { assetId, profile, custody: { locationId: asset.locationId, locationName: asset.location.name }, history, historyTruncated: events.length > 200 };
+    }, { isolationLevel: "RepeatableRead" });
+  }
+  async save(tenantId: string, assetId: string, value: SaveRentalAssetOperatingProfile, tx: Tx) {
+    const parsed = SaveAssetOperatingProfileSchema.safeParse(structuredClone(value));
+    if (!parsed.success) throw new BadRequestException("经营档案字段或时间关系无效");
+    const input = parsed.data, scope = await this.scope(tx, tenantId, assetId, true), workspaceId = scope.workspaceId;
+    await lockRentalBusinessTenant(tx, tenantId);
+    const workspace = await tx.$queryRaw<Array<{ id: string }>>(sql`SELECT id FROM business_workspaces WHERE tenantId=${tenantId} AND id=${workspaceId} FOR UPDATE`);
+    if (workspace.length !== 1) throw new ConflictException("经营空间已变化");
+    await tx.$queryRaw(sql`SELECT id FROM rental_assets WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND id=${assetId} FOR UPDATE`);
+    await this.asset(tx, tenantId, workspaceId, assetId);
+    const rows = await tx.$queryRaw<Row[]>(sql`SELECT tenantId,workspaceId,assetId,revision,body FROM rental_asset_operating_profiles
+      WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND assetId=${assetId} FOR UPDATE`);
+    const before = rows[0] ? this.profile(rows[0], tenantId, workspaceId, assetId) : null;
+    if (rows.length > 1 || input.expectedRevision !== (before?.revision ?? 0)) throw new ConflictException("经营档案已修订，请重新读取后编辑");
+    const recordedAt = new Date().toISOString();
+    if ([input.effectiveFrom, input.acquiredAt, input.activatedAt].some(value => value && Date.parse(value) > Date.parse(recordedAt)))
+      throw new BadRequestException("取得、启用和生效时间须为已发生事实，不能登记未来计划");
+    const { operationId, expectedRevision, reason, confirmed: _confirmed, ...fields } = input;
+    const after: RentalAssetOperatingProfile = { ...fields, tenantId, workspaceId, assetId, revision: expectedRevision + 1,
+      recordedAt, recordedBy: scope.actor };
+    await scope.current();
+    if (before) {
+      const count = await tx.$executeRaw(sql`UPDATE rental_asset_operating_profiles SET revision=${after.revision},body=${JSON.stringify(after)},updatedAt=${new Date(recordedAt)}
+        WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND assetId=${assetId} AND revision=${before.revision}`);
+      if (count !== 1) throw new ConflictException("经营档案已被其他操作修订");
+    } else await tx.$executeRaw(sql`INSERT INTO rental_asset_operating_profiles (tenantId,workspaceId,assetId,revision,body,updatedAt)
+      VALUES (${tenantId},${workspaceId},${assetId},1,${JSON.stringify(after)},${new Date(recordedAt)})`);
+    await tx.$executeRaw(sql`INSERT INTO rental_asset_operating_profile_events (tenantId,workspaceId,assetId,revision,body,createdAt)
+      VALUES (${tenantId},${workspaceId},${assetId},${after.revision},${JSON.stringify({ operationId, reason, before, after })},${new Date(recordedAt)})`);
+    await scope.current(); return after;
+  }
+}

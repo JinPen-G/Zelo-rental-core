@@ -54,6 +54,8 @@ import { readRentalFulfillmentAdmission } from "./mysql-fulfillment-admission";
 import { bufferedRentalPeriod, peakReservedQuantity, reservedRentalPeriod } from "./occupancy";
 import type { RentalAssetSchedule, RentalAssetScheduleQuery } from "./asset-schedule";
 import { readRentalAssetSchedule } from "./mysql-asset-schedule";
+import { RentalAssetOperatingProfileRepository } from "./mysql-asset-operating-profile";
+import type { SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
 import { RentalAssetTransferRepository } from "./mysql-asset-transfers";
 import { readAssetTransfers } from "./mysql-asset-transfer-read";
 import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
@@ -315,6 +317,8 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   lockInventoryTargets(tenantId: string, locationId: string, targets: InventoryLockTarget[], tx: TTransaction): Promise<void>;
   activeReservations(tenantId: string, tx?: TTransaction): Promise<ActiveReservationRow[]>;
   readAssetSchedule?: RentalCoreFactRepository<TTransaction>["readAssetSchedule"];
+  assetOperatingProfile?: RentalCoreFactRepository<TTransaction>["assetOperatingProfile"];
+  saveAssetOperatingProfile?: RentalCoreFactRepository<TTransaction>["saveAssetOperatingProfile"];
   assetTransferOptions?: RentalCoreFactRepository<TTransaction>["assetTransferOptions"];
   listAssetTransfers?: RentalCoreFactRepository<TTransaction>["listAssetTransfers"];
   assetTransferHistory?: RentalCoreFactRepository<TTransaction>["assetTransferHistory"];
@@ -557,6 +561,15 @@ function toWorkOrder(row: Prisma.RentalWorkOrderGetPayload<{}>): RentalWorkOrder
 export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransaction = RentalCoreFactTransaction> implements RentalCoreFactStore<TTransaction> {
   constructor(private readonly store: RentalCoreFactStorage<TTransaction>,
     private readonly contacts: RentalCoreFactContacts<TTransaction>) {}
+
+  private operatingProfileRepository() {
+    return new RentalAssetOperatingProfileRepository(this.store, this.contacts,
+      (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId));
+  }
+  assetOperatingProfile(tenantId: string, assetId: string) { return this.operatingProfileRepository().read(tenantId, assetId); }
+  saveAssetOperatingProfile(tenantId: string, assetId: string, input: SaveRentalAssetOperatingProfile, tx: TTransaction) {
+    return this.operatingProfileRepository().save(tenantId, assetId, input, tx);
+  }
 
   private transferRepository() {
     return new RentalAssetTransferRepository(this.store, this.contacts, {

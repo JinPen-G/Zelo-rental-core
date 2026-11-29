@@ -57,6 +57,8 @@ export function rentalAiExtensionPrerequisites(release: CorePlatformDataCapabili
     rental: { ...prerequisites.rental, minInclusive: "0.1.4", maxExclusive: "0.1.5" } } as const;
   if (rentalDataVersion === "0.1.5") return { ...prerequisites,
     rental: { ...prerequisites.rental, minInclusive: "0.1.5", maxExclusive: "0.1.6" } } as const;
+  if (rentalDataVersion === "0.1.6") return { ...prerequisites,
+    rental: { ...prerequisites.rental, minInclusive: "0.1.6", maxExclusive: "0.1.7" } } as const;
   throw new Error("Rental AI 扩展不支持该 Rental 数据版本");
 }
 

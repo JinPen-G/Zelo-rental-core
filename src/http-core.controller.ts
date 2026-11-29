@@ -103,6 +103,7 @@ import { exchangePickupInspectionRequirements } from "./exchange-inspection";
 import { PlatformOperationLogService } from "@rental-os/platform-server/operation-log";
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { rentalNativeResponse } from "./http-native-response";
+import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
 import { RentalAssetTransferApplication } from "./asset-transfer-application";
 import type { AssetTransferAction } from "./asset-transfers";
 import { AssetTransferCommandDto, DispatchAssetTransferDto } from "./asset-transfer.dto";
@@ -966,6 +967,17 @@ export class RentalCoreController {
   @Post("stock-dispositions/:dispositionId/restore") restoreDisposition(@Req() req: AuthenticatedRequest, @Param("dispositionId") dispositionId: string) { return this.factResponse(this.service.restoreStockDisposition(req.user.tenantId, dispositionId, req.user.displayName)); }
   @Post("stock-dispositions/:dispositionId/write-off") writeOffDisposition(@Req() req: AuthenticatedRequest, @Param("dispositionId") dispositionId: string, @Body() body: WriteOffRentalStockDispositionDto) { return this.factResponse(this.service.writeOffStockDisposition(req.user.tenantId, dispositionId, body.reason, req.user.displayName)); }
   @Put("stock-balances") saveStock(@Req() req: AuthenticatedRequest, @Body() body: SaveRentalStockBalanceDto) { return this.committed(req.user.tenantId, this.service.saveStockBalance(req.user.tenantId, body)); }
+  @Get("assets/:assetId/operating-profile") assetOperatingProfile(@Req() req: AuthenticatedRequest, @Param("assetId") assetId: string) {
+    return this.service.assetOperatingProfile(req.user.tenantId, assetId);
+  }
+  @Post("assets/:assetId/operating-profile") saveAssetOperatingProfile(@Req() req: AuthenticatedRequest, @Param("assetId") assetId: string, @Body() body: unknown) {
+    return new RentalAssetOperatingProfileApplication(this.service, this.idempotent).save(req.user.tenantId, req.user.id, assetId, body);
+  }
+  @Get("assets/:assetId/operating-profile/operations/:operationId") assetOperatingProfileReceipt(@Req() req: AuthenticatedRequest,
+    @Param("assetId") assetId: string, @Param("operationId") operationId: string) {
+    return new RentalAssetOperatingProfileApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, assetId, operationId);
+  }
+
   private assetTransferApplication() { return new RentalAssetTransferApplication(this.service, this.idempotent); }
   @Get("asset-transfer-options") assetTransferOptions(@Req() req: AuthenticatedRequest) { return this.service.assetTransferOptions(req.user.tenantId); }
   @Get("asset-transfers") assetTransfers(@Req() req: AuthenticatedRequest, @Query("assetId") assetId?: string) {

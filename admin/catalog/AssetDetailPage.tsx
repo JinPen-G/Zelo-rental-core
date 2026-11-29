@@ -11,6 +11,7 @@ import { ActionButton, Alert, ArrowLeftOutlined, Button, DataTableStatus, DataTa
 import type { RentalAssetControl, RentalAssetStatusHistory, RentalWorkOrder, RentalWorkOrderType } from "@rental-os/rental-core";
 import type { RentalCatalogPageContext } from "./page-context";
 import { rentalAssetLocation, RENTAL_CATALOG_PAGES } from "./pages";
+import { AssetOperatingProfilePanel } from "./AssetOperatingProfilePanel";
 import { rentalWorkOrderLocation } from "../work-orders/pages";
 
 const statusLabels: Record<string, string> = { available: "可用", reserved: "已预占", rented: "租赁中",
@@ -30,7 +31,7 @@ export function AssetDetailPage(context: RentalCatalogPageContext) {
   return <AssetDetailBody key={JSON.stringify([context.scopeKey, assetId])} {...context} assetId={assetId} />;
 }
 
-function AssetDetailBody({ api, scopeKey, currentScopeKey, assetId }: RentalCatalogPageContext & { assetId: string }) {
+function AssetDetailBody({ api, scopeKey, currentScopeKey, operationScopeKey, assetId }: RentalCatalogPageContext & { assetId: string }) {
   const host = useCorePageHost(), { t } = useLocale();
   const [tab, setTab] = useState("history");
   const active = useRef(false), live = useRef({ host, scopeKey, assetId });
@@ -129,6 +130,8 @@ function AssetDetailBody({ api, scopeKey, currentScopeKey, assetId }: RentalCata
             description={t("未来管控从开始时点影响库存；计划结束不自动释放，请查看各条管控的出租限制。")}
             action={<Button onClick={() => { assertRead(); setTab("controls"); }}>{t("查看管控记录")}</Button>} />}
         <Tabs aria-label={t("资产详情")} activeKey={tab} onChange={setTab} items={[
+          { key: "operating", label: t("经营档案"), children: tab === "operating" && <AssetOperatingProfilePanel key={`${scopeKey}:${assetId}`} api={api} scopeKey={scopeKey}
+            currentScopeKey={currentScopeKey} operationScopeKey={operationScopeKey} assetId={assetId} /> },
           { key: "controls", label: t("人工管控"), children: <ListSection>
             <QueryState loading={controlQuery.isLoading} error={controlQuery.error} onRetry={refreshControls}>
               <Table<RentalAssetControl> rowKey="id" dataSource={controlRows} pagination={{ pageSize: 10 }}

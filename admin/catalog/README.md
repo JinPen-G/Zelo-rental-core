@@ -102,3 +102,16 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 调出使用`asset.transfer:dispatch`，签收/确认返源使用`asset.transfer:receive`；服务端同时核原资产数据范围和两端当前地点权。调出仅接当前可用单件资产，拒绝既有分配、管控、未完工单/处置或来源地点未来预约峰值不足。在途无自动到期，实际到达必须确认；签收才迁移地点，确认返源只结束本条。其他限制、订单和金额保持原权威。
 
 动作先保存本账号/空间的原操作引用；失败保留输入，未知结果用`asset-transfer-operations/:operationId?action=...&targetId=...`只读核对，不能通过关闭/刷新或换键重发。该读口继续要求当前Core准入与两端/资产读取范围，未新增Core停用善后许可。业务事实和原收据在同一事务，提交后等待资产、库存、排班、工单候选和管控相关读取刷新。新数据要求见[六份迁移与升级边界](../../prisma/README.md#单件资产调拨开发数据)。
+
+
+## 单件资产经营档案
+
+[资产详情的经营档案](AssetOperatingProfilePanel.tsx)消费原资产身份与当前保管地点，登记自购/托管/租入/其他/待核来源、所有权人类别与名称、取得/启用/资料生效时间、可空币种、来源依据编号和说明。未知值明确为null，不自动设成自有、零成本或当前时间。单件资产不限品类；数量型库存尚无真实批次来源时不提供经营档案，不虚构单件或批次利润。
+
+资产页仍需原`asset:view|manage`，档案另核`asset.profile:view|manage`；HTTP沿当前租户、空间、地点及本人资产可见性。普通资产查看不开放权属登记内容，管理权不含成本、利润、资金、出租或出售授权。页面以服务端营业时区录入与展示，缺失/失败/受限分开；历史补录保存实际登记时间及声明生效时间，不生成历史库存事件。来源依据当前为人工引用，未验证为采购凭证或法律权属，文件与金额随后沿取得凭证接入。
+
+正式HTTP为`GET/POST /api/rental/v1/assets/:assetId/operating-profile`和`GET /api/rental/v1/assets/:assetId/operating-profile/operations/:operationId`，规范Core路径由原宿主映射。请求使用公开[领域schema](../../src/asset-operating-profile.ts)，POST显式提交所有可空字段、operationId、expectedRevision、原因与确认；响应为committed/rejected/unknown原收据。最近200次修订按同一读快照给出前像和后像，超限显式标记，更早原记录不删除。[HTTP文档](../../src/http-openapi-asset-operating-profile.ts)
+
+[仓储](../../src/mysql-asset-operating-profile.ts)只写经营档案及逐修订事件；[应用](../../src/asset-operating-profile-application.ts)复用原幂等账、当前授权和同一事务，版本冲突保存明确拒绝收据，失败不留下半份档案。相同原键异参拒绝。原收据按本人账号/空间/资产核对，不因后继修订失效；没有新增Core停用善后许可。页面[恢复驱动](asset-profile-operation.ts)只保存原引用，不保存权属内容，存储/跨页锁不可用不派发，unknown保留且不自动重试。确认成功后刷新失败应重读资料，不重发原修订。
+
+数据版本与追加迁移见[经营档案数据说明](../../prisma/README.md#单件资产经营档案开发数据)。当前切片不包含采购凭证确认、成本、收益、折旧、退出、真实批次与合作授权，不能以档案保存当作这些链路完成。真实登录浏览器及业务数据库并发、旧库升级需单独授权验收。

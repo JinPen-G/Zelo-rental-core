@@ -19,6 +19,7 @@ import { selectDamageWaiver } from "./damage-waiver";
 import { inspectionClosureError } from "./inspection-customer-response";
 import { readFrozenInspectionTemplates, snapshotInspectionTemplate } from "./inspection-template-snapshot";
 import { hasRentalBusinessTenantFence } from "./mysql-business-fence";
+import type { SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
 import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
 import type { CreateRentalAssetControlRequest, EmergencyRentalAssetControlRequest, ExtendRentalAssetControlRequest,
   RentalAssetControlCommand, SaveRentalAssetControlTypeRequest } from "./asset-controls";
@@ -1910,6 +1911,23 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (requestFingerprint(getRequestIdentity()) !== identity) throw new ForbiddenException("调拨选项读取期间身份变化");
     return { ...options, timeZone };
   }
+  async assetOperatingProfile(tenantId: string, assetId: string) {
+    const workspaceId = this.workspaceOf(tenantId), identity = requestFingerprint(getRequestIdentity());
+    if (!this.factStore.assetOperatingProfile || !this.configStore.readReadinessConfiguration) throw new ServiceUnavailableException("资产经营档案原事实未装配");
+    const view = await this.factStore.assetOperatingProfile(tenantId, assetId);
+    const config = await this.configStore.readReadinessConfiguration(tenantId, workspaceId);
+    const timeZone = config.businessSettings?.calendar.timeZone;
+    if (!timeZone || !isValidTimeZone(timeZone) || config.tenantId !== tenantId || config.workspaceId !== workspaceId)
+      throw new ConflictException("经营档案营业时区缺失或无效");
+    if (requestFingerprint(getRequestIdentity()) !== identity) throw new ForbiddenException("经营档案读取期间身份变化");
+    return { ...view, timeZone };
+  }
+  saveAssetOperatingProfile(tenantId: string, assetId: string, input: SaveRentalAssetOperatingProfile, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.saveAssetOperatingProfile || !tx) throw new ServiceUnavailableException("资产经营档案原事务未装配");
+    return this.factStore.saveAssetOperatingProfile(tenantId, assetId, input, tx);
+  }
+
   listAssetTransfers(tenantId: string, assetId?: string) {
     this.workspaceOf(tenantId);
     if (!this.factStore.listAssetTransfers) throw new ServiceUnavailableException("车辆调拨原事实读写未装配");
