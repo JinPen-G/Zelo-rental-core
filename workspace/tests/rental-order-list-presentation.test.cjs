@@ -665,20 +665,18 @@ function renderedCell(markup, id) {
 const ordinaryAlignedOrder = { ...data, status: 'cancelled', membershipSnapshot: { personalCustomerName: '李宁', personalCustomerId: 'member-1' }, lines: [{ id: 'i1', itemGroupName: '相机', quantity: 1 }] };
 for (const animated of [false, true]) {
   const markup = renderAlignedOrder(ordinaryAlignedOrder, animated);
-  for (const id of ['orderNo', 'customerName', 'startAt', 'payableAmount', 'status', 'actions']) {
-    assert.match(renderedCell(markup, id), /data-cell-align="middle"/, `${id} centers in the complete row even through the unchanged motion renderer`);
+  for (const id of ['orderNo', 'customerName', 'items', 'startAt', 'endAt', 'payableAmount', 'status', 'actions']) {
+    assert.match(renderedCell(markup, id), /data-cell-align="top"/, `${id} aligns its primary leading row uniformly across the row regardless of secondary notes`);
   }
-  assert.match(renderedCell(markup, 'items'), /data-cell-align="top"/, 'name plus quantity remains a top-aligned multi-line group');
-  assert.doesNotMatch(renderedCell(markup, 'endAt'), /data-cell-align="middle"/, 'return time plus duration keeps its internal top alignment');
   assert.match(renderedCell(markup, 'actions'), /position:sticky/, 'vertical alignment must not remove the pinned action column');
 }
 const detailedAlignedOrder = { ...ordinaryAlignedOrder, status: 'ready_for_pickup', membershipSnapshot: { ...ordinaryAlignedOrder.membershipSnapshot, corporateCustomerName: '山海影业' }, assignment: { issue: 'allocation_conflict' }, feeReviews: [{ status: 'pending' }] };
 const detailedAlignedMarkup = renderAlignedOrder(detailedAlignedOrder, true);
-for (const id of ['customerName', 'startAt', 'status']) assert.match(renderedCell(detailedAlignedMarkup, id), /data-cell-align="top"/, `${id} with real secondary information remains top-aligned`);
+for (const id of ['customerName', 'items', 'startAt', 'endAt', 'status']) assert.match(renderedCell(detailedAlignedMarkup, id), /data-cell-align="top"/, `${id} keeps primary data locked to the same top leading centerline when secondary annotations appear`);
 assert.match(renderedCell(detailedAlignedMarkup, 'status'), /待人工处理/);
 assert.match(renderedCell(detailedAlignedMarkup, 'status'), /待裁定费用/);
 assert.match(renderedCell(detailedAlignedMarkup, 'startAt'), /到时未取/);
-assert.match(renderedCell(renderAlignedOrder({ ...ordinaryAlignedOrder, membershipSnapshot: undefined }), 'customerName'), /data-cell-align="top"/, 'legacy customer notes are not mistaken for single-name cells');
+assert.match(renderedCell(renderAlignedOrder({ ...ordinaryAlignedOrder, membershipSnapshot: undefined }), 'customerName'), /data-cell-align="top"/, 'legacy customer notes keep the same leading-row alignment');
 const defaultAlignmentTable = createTable({ ...options, columns: [{ id: 'id', accessorKey: 'id' }] });
 const defaultAlignmentMarkup = renderToStaticMarkup(React.createElement(DataTable, { table: defaultAlignmentTable, caption: '其他页面', empty: '无记录' }));
 assert.doesNotMatch(defaultAlignmentMarkup, /data-cell-align=/, 'other consumers retain the default until they explicitly opt in');

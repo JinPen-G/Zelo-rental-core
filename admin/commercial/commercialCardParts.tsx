@@ -11,28 +11,60 @@ export interface BoardRate {
   unit: string;
   label: string;
   amount: string;
+  securityHint?: string;
 }
 
-/** Price board after UIArc Pro Pricing calculator: unit tabs swap the saved base price with a rolling transition. */
+/** 克制中性嵌入式价目面板：展示当前生效基本价，并在多计价单位间平滑切换。 */
 export function PriceBoard({
   rates,
   initial,
   label,
   emptyText,
+  tierCountLabel,
+  inactive,
 }: {
   rates: BoardRate[];
   initial?: string;
   label: string;
   emptyText: string;
+  tierCountLabel?: string;
+  inactive?: boolean;
 }) {
   const [unit, setUnit] = useState(initial ?? rates[0]?.unit),
     reduced = useReducedMotion();
-  const current = rates.find((rate) => rate.unit === unit),
+  const current = rates.find((rate) => rate.unit === unit) ?? rates[0],
     index = current ? rates.indexOf(current) : -1;
   const [direction, setDirection] = useState(1);
   return (
-    <div className={styles.board} data-empty={current ? undefined : ""}>
-      <span className={styles.boardLabel}>{label}</span>
+    <div
+      className={styles.board}
+      data-empty={current ? undefined : ""}
+      data-inactive={inactive ? "true" : undefined}
+    >
+      <div className={styles.boardTop}>
+        <span className={styles.boardLabel}>{label}</span>
+        {rates.length > 1 ? (
+          <div className={styles.units} role="group" aria-label={label}>
+            {rates.map((rate, position) => (
+              <button
+                key={rate.unit}
+                type="button"
+                aria-pressed={rate === current}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setDirection(position >= index ? 1 : -1);
+                  setUnit(rate.unit);
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                {rate.label}
+              </button>
+            ))}
+          </div>
+        ) : tierCountLabel ? (
+          <span className={styles.boardTierNote}>{tierCountLabel}</span>
+        ) : null}
+      </div>
       {current ? (
         <div className={styles.boardPrice} aria-live="polite">
           <AnimatePresence mode="popLayout" initial={false} custom={direction}>
@@ -41,10 +73,10 @@ export function PriceBoard({
               className={styles.boardValue}
               custom={direction}
               initial={
-                reduced ? { opacity: 0 } : { opacity: 0, y: `${40 * direction}%`, filter: "blur(4px)" }
+                reduced ? { opacity: 0 } : { opacity: 0, y: `${35 * direction}%`, filter: "blur(3px)" }
               }
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, y: `${-40 * direction}%`, filter: "blur(4px)" }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, y: `${-35 * direction}%`, filter: "blur(3px)" }}
               transition={{ type: "spring", stiffness: 420, damping: 34 }}
             >
               {current.amount}
@@ -55,25 +87,7 @@ export function PriceBoard({
       ) : (
         <span className={styles.boardEmpty}>{emptyText}</span>
       )}
-      {(rates.length > 1 || (!current && rates.length > 0)) && (
-        <div className={styles.units} role="group" aria-label={label}>
-          {rates.map((rate, position) => (
-            <button
-              key={rate.unit}
-              type="button"
-              aria-pressed={rate === current}
-              onClick={(event) => {
-                event.stopPropagation();
-                setDirection(position >= index ? 1 : -1);
-                setUnit(rate.unit);
-              }}
-              onKeyDown={(event) => event.stopPropagation()}
-            >
-              {rate.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {current?.securityHint ? <div className={styles.boardSecurity}>{current.securityHint}</div> : null}
     </div>
   );
 }
@@ -104,6 +118,75 @@ function ModelThumb({ member, model }: { member: { id: string; name: string }; m
   return (
     <span className={`${groupStyles.avatar} ${styles.modelThumb}`} role="img" aria-label={member.name}>
       {url ? <img src={url} alt="" /> : <span aria-hidden="true">{member.name.trim().slice(0, 1)}</span>}
+    </span>
+  );
+}
+
+/** 可读型号芯片列表：展示微型缩略图与真实型号名称，超出 2 个折叠为 +N 计数，便于卡片正面直接识别成员型号。 */
+export function ModelTagList({
+  members,
+  models,
+  label,
+  emptyText,
+}: {
+  members: Array<{ id: string; name: string }>;
+  models: RentalItemGroup[];
+  label: string;
+  emptyText: string;
+}) {
+  if (!members.length) {
+    return <span className={styles.modelEmpty}>{emptyText}</span>;
+  }
+  const visible = members.slice(0, 2);
+  const overflow = members.length - visible.length;
+  return (
+    <ul className={styles.modelChipList} aria-label={label}>
+      {visible.map((member) => (
+        <li key={member.id} className={styles.modelChip} title={member.name}>
+          <ModelMiniThumb member={member} model={models.find((item) => item.id === member.id)} />
+          <span className={styles.modelChipName}>{member.name}</span>
+        </li>
+      ))}
+      {overflow > 0 ? (
+        <li className={styles.modelChipMore} aria-label={`+${overflow}`}>
+          +{overflow}
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+function ModelMiniThumb({
+  member,
+  model,
+}: {
+  member: { id: string; name: string };
+  model?: RentalItemGroup;
+}) {
+  const { api: rentalCoreApi, scopeKey } = useRentalCommercialPageContext();
+  const image = model?.images?.find((item) => item.isCover) ?? model?.images?.[0];
+  const photo = useQuery({
+    queryKey: ["rental-core", "item-group-image", member.id, image?.id, scopeKey],
+    enabled: Boolean(scopeKey && image),
+    queryFn: ({ signal }) => rentalCoreApi.itemGroupImageBlob(member.id, image!.id, { signal }),
+    staleTime: 5 * 60_000,
+  });
+  const identity = JSON.stringify([scopeKey, member.id, image?.id]);
+  const [loadedPhoto, setLoadedPhoto] = useState<{ identity: string; data: Blob; url: string }>();
+  const url =
+    loadedPhoto?.identity === identity && loadedPhoto.data === photo.data ? loadedPhoto.url : undefined;
+  useEffect(() => {
+    if (!photo.data) {
+      setLoadedPhoto(undefined);
+      return;
+    }
+    const next = URL.createObjectURL(photo.data);
+    setLoadedPhoto({ identity, data: photo.data, url: next });
+    return () => URL.revokeObjectURL(next);
+  }, [photo.data, identity]);
+  return (
+    <span className={styles.modelMiniThumb} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : member.name.trim().slice(0, 1)}
     </span>
   );
 }

@@ -1,3 +1,136 @@
+/* 定价分组页排版：顶部 4 列中性连通概览条（无顶部蓝线）+ 抽屉表单费率行布局。 */
+
+.pageScope {
+  container-type: inline-size;
+  container-name: pricing-groups;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+.overviewBar {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.2fr) repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  min-width: 0;
+}
+
+@container pricing-groups (max-width: 860px) {
+  .overviewBar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container pricing-groups (max-width: 520px) {
+  .overviewBar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.overviewCell {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 16px;
+  min-width: 0;
+  border-block: 0;
+  border-inline-end: 0;
+  border-inline-start: 1px solid var(--rental-content-divider);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.overviewCell:first-child {
+  border-inline-start: 0;
+}
+
+@container pricing-groups (max-width: 860px) {
+  .overviewCell:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .overviewCell:nth-child(n + 3) {
+    border-top: 1px solid var(--rental-content-divider);
+  }
+}
+
+@container pricing-groups (max-width: 520px) {
+  .overviewCell {
+    border-inline-start: 0;
+    border-top: 1px solid var(--rental-content-divider);
+  }
+
+  .overviewCell:first-child {
+    border-top: 0;
+  }
+}
+
+.overviewCell:hover {
+  background: var(--rental-content-hover, color-mix(in oklab, var(--foreground) 2.5%, transparent));
+}
+
+.overviewCell[data-active="true"] {
+  background: var(--surface-muted);
+}
+
+.overviewCell[data-active="true"] .overviewLabel {
+  color: var(--rental-content-primary);
+  font-weight: 600;
+}
+
+.overviewCell:focus-visible {
+  outline: 2px solid var(--accent-strong, var(--accent));
+  outline-offset: -2px;
+}
+
+.overviewLabel {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.overviewMetricRow {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.overviewValue {
+  color: var(--rental-content-primary);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.overviewUnit {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.overviewHint {
+  margin: 0;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 抽屉表单费率行布局 */
 .rates { display: grid; gap: var(--space-4); }
 .rate { display: grid; gap: var(--space-4); width: 100%; min-width: 0; }
 .rate + .rate { border-top: 1px solid var(--border); padding-top: var(--space-4); }

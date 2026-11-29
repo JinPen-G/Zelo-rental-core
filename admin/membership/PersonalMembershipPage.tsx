@@ -33,7 +33,7 @@ import { Form } from "@rental-os/platform-admin/ui";
 import { Alert, Table } from "@rental-os/platform-admin/ui";
 import { Input } from "@rental-os/platform-admin/ui";
 import { Button, DataTableRowActions, Select, Tooltip } from "@rental-os/platform-admin/ui";
-import { BadgeCheck, FileCheck, KeyRound, ShieldCheck, UserPlus } from "lucide-react";
+import { BadgeCheck, FileCheck, KeyRound, ShieldCheck, TrendingUp, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { personalImport } from "./list-capabilities";
 import { useLocale } from "@rental-os/platform-admin/locale";
@@ -48,7 +48,7 @@ import {
 } from "./MemberNameEntry";
 import { QualificationTypesEditor } from "./QualificationTypesPage";
 import { MembershipBenefitScopeSummary } from "./MembershipPlanPage";
-import { MemberListInsights } from "./MemberListInsights";
+import { MemberGrowthPanel } from "./MemberListInsights";
 import { InsightMetrics } from "./MembershipInsights";
 import { RecordFacts } from "@rental-os/platform-admin/ui";
 import dayjs from "dayjs";
@@ -157,6 +157,7 @@ function PersonalMembershipWorkspace({ scope }: { scope: string }) {
   const [statusTarget, setStatusTarget] = useState<PersonalMembershipMember>();
   const [statusScope, setStatusScope] = useState<"account" | "membership">();
   const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [growthOpen, setGrowthOpen] = useState(false);
   const [registrationMode, setRegistrationMode] = useState<"manual" | "automatic">();
   const [editorTab, setEditorTab] = useState("edit");
   const [nameReviewTarget, setNameReviewTarget] = useState<MemberNameEntryReference>();
@@ -580,6 +581,14 @@ function PersonalMembershipWorkspace({ scope }: { scope: string }) {
             }
             actions={[
               {
+                id: "member-growth-trend",
+                kind: "open",
+                slot: "tools",
+                icon: <TrendingUp size={15} />,
+                label: t("增长趋势"),
+                open: () => setGrowthOpen(true),
+              },
+              {
                 id: "registration-settings",
                 kind: "open",
                 slot: "tools",
@@ -817,7 +826,6 @@ function PersonalMembershipWorkspace({ scope }: { scope: string }) {
               ]}
             />
           </ListSection>
-          <MemberListInsights rows={memberFilter.rows} />
         </>
       )}
       {customerId && (
@@ -887,6 +895,17 @@ function PersonalMembershipWorkspace({ scope }: { scope: string }) {
         onClose={nameReviewDialog.dismiss}
         afterClose={nameReviewDialog.afterClose}
       />
+      <Modal
+        presentation="side"
+        width={560}
+        title={t("个人会员增长趋势")}
+        open={growthOpen}
+        destroyOnHidden
+        onCancel={() => setGrowthOpen(false)}
+        footer={null}
+      >
+        <MemberGrowthPanel rows={memberFilter.rows} unitLabel={t("位")} />
+      </Modal>
       <Modal
         title={t("注册设置")}
         open={registrationOpen}

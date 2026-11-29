@@ -1,2 +1,46 @@
-.adjustmentRow { padding-block: var(--space-4); border-bottom: 1px solid var(--rental-content-divider); }
-.adjustmentRow:first-child { padding-top: 0; }
+/* 调价计划表单内的价格行布局：紧凑网格对齐，区分原价与调后价输入 */
+.adjustmentList {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.adjustmentHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) 120px minmax(180px, 1fr);
+  gap: 12px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--rental-content-divider);
+  background: color-mix(in oklab, var(--background) 55%, var(--surface));
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+}
+
+.adjustmentRow {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--rental-content-divider);
+}
+
+.adjustmentRow:last-child {
+  border-bottom: 0;
+}
+
+.adjustmentOriginal {
+  color: var(--rental-content-primary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 680px) {
+  .adjustmentHeader {
+    display: none;
+  }
+}

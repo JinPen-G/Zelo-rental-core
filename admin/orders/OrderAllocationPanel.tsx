@@ -2,12 +2,13 @@ import { useRentalOrderContext, rentalOrderSessionIdentity } from "./page-contex
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Card, InputNumber, Space, Tag, Timeline } from "antd";
-import { ListSection, App } from "@rental-os/platform-admin/ui";
+import { Card, InputNumber, Space, Timeline } from "antd";
+import { ListSection, App, DataTableStatus } from "@rental-os/platform-admin/ui";
 import { Alert, Table } from "@rental-os/platform-admin/ui";
 import { Input } from "@rental-os/platform-admin/ui";
 import { Select } from "@rental-os/platform-admin/ui";
 import { Button, Drawer } from "@rental-os/platform-admin/ui";
+import detailStyles from "./OrderDetail.module.css";
 import {
   RentalInventoryMode,
   rentalAllocationProgress,
@@ -184,8 +185,8 @@ export function OrderAllocationPanel({ order }: { order: RentalOrder }) {
   };
   const locked = Boolean(order.assignment?.operationLock);
   return (
-    <>
-      {(editable || active.length > 0 || order.assignment?.issue) && <ListSection title={t("预约商品与实际分配")} extra={
+    <div className={detailStyles.stack}>
+      {(editable || active.length > 0 || order.assignment?.issue) && <div className={detailStyles.panelCard}><div className={detailStyles.panelBody}><ListSection title={t("预约商品与实际分配")} extra={
           editable &&
           canOperate && (
             <Space wrap>
@@ -295,10 +296,13 @@ export function OrderAllocationPanel({ order }: { order: RentalOrder }) {
             {
               title: t("分配状态"),
               render: (_, a) => (
-                <Space orientation="vertical" size={0}>
-                  <Tag color={a.status === "pre_assigned" ? "orange" : "blue"}>
+                <Space orientation="vertical" size={2}>
+                  <DataTableStatus
+                    variant="soft"
+                    tone={a.status === "pre_assigned" ? "warning" : "info"}
+                  >
                     {t(labels[a.status] ?? a.status)}
-                  </Tag>
+                  </DataTableStatus>
                   {a.metadata?.protected && (
                     <span className="muted">{t("人工保护")}</span>
                   )}
@@ -351,10 +355,12 @@ export function OrderAllocationPanel({ order }: { order: RentalOrder }) {
             },
           ]}
         />
-      </ListSection>}
+      </ListSection></div></div>}
       {!!order.assignment?.history.length && (
-        <ListSection
-          title={`${t("分配与办理记录")} (${order.assignment.history.length})`}
+        <div className={detailStyles.panelCard}>
+          <div className={detailStyles.panelBody}>
+            <ListSection
+              title={`${t("分配与办理记录")} (${order.assignment.history.length})`}
           extra={
             <Button type="text" onClick={() => setHistoryOpen((v) => !v)}>
               {historyOpen ? t("收起记录") : t("展开记录")}
@@ -410,7 +416,9 @@ export function OrderAllocationPanel({ order }: { order: RentalOrder }) {
               }))}
             />
           )}
-        </ListSection>
+            </ListSection>
+          </div>
+        </div>
       )}
       <Drawer
         title={
@@ -526,6 +534,6 @@ export function OrderAllocationPanel({ order }: { order: RentalOrder }) {
           rows={3}
         />
       </Drawer>
-    </>
+    </div>
   );
 }

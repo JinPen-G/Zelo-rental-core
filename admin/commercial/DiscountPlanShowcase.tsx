@@ -1,24 +1,35 @@
 /**
- * 负责：优惠方案的 Spotlight 规则卡、原地详情和本地演示操作。
+ * 负责：优惠方案的等高企业卡片目录、列表视图与侧滑详情抽屉（本地演示数据态）。
  * 不负责：任何服务端写入；发布/停用只改当前页面内存，刷新后恢复。
  * 接入后端时保留本组件的 rows 结构，替换数据来源和按钮回调即可。
  */
-import { useEffect, useMemo, useState } from "react";
-import { App, Typography } from "antd";
-import { motion } from "motion/react";
-import { ArrowRight, CalendarRange, History, PencilLine, Power, Send, ShieldCheck } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  ArrowRight,
+  CalendarRange,
+  History,
+  Info,
+  LayoutGrid,
+  List,
+  PencilLine,
+  Power,
+  Send,
+  ShieldCheck,
+} from "lucide-react";
 import { useLocale } from "@rental-os/platform-admin/locale";
 import {
   Accordion,
-  ListFilterBar,
-  ListFilters,
-  ListSection,
-  useListFilter,
+  App,
+  Button,
+  DataTableStatus,
+  DataTableText,
+  Drawer,
+  EmptyScene,
+  SearchField,
+  Segmented,
+  Table,
+  type DataTableStatusTone,
 } from "@rental-os/platform-admin/ui";
-import { usePrefersReducedMotion } from "@rental-os/platform-admin/motion";
-import { Button } from "@rental-os/platform-admin/native-ui";
-import { SpotlightGrid } from "./archive/spotlight-grid/original";
-import "./archive/spotlight-grid/original.css";
 import {
   DISCOUNT_PLAN_DEMO_ROWS,
   type DiscountPlanRow,
@@ -30,15 +41,17 @@ import styles from "./discountPlanShowcase.module.css";
 
 type Translate = ReturnType<typeof useLocale>["t"];
 type Money = (value: number | undefined) => string;
-type PlanCard = DiscountPlanRow & { title: string; blurb: string; wide?: boolean };
+type DiscountFilterStatus = "all" | DiscountPlanStatus;
+type DiscountDisplayMode = "cards" | "table";
 
-const RULE_STEP_MS = 2400;
-const STATUS_LABELS: Record<DiscountPlanStatus, string> = {
-  draft: "草稿",
-  enabled: "已启用",
-  disabled: "已停用",
+const STATUS_META: Record<
+  DiscountPlanStatus,
+  { label: string; tone: DataTableStatusTone; variant: "soft" | "outline" }
+> = {
+  enabled: { label: "已启用", tone: "success", variant: "soft" },
+  draft: { label: "草稿", tone: "warning", variant: "soft" },
+  disabled: { label: "已停用", tone: "neutral", variant: "outline" },
 };
-const VISIBLE_CONDITIONS = 3;
 
 function rateLabel(rate: number, english: boolean, t: Translate) {
   if (english) return `${100 - rate}% off`;
@@ -50,6 +63,13 @@ function pricingHeadline(pricing: DiscountRulePricing, money: Money, english: bo
   if (pricing.mode === "minus") return `${t("减")} ${money(pricing.amount)}`;
   if (pricing.mode === "fixed") return t("{price}/天", { price: money(pricing.dailyPrice) });
   return `${t("平日")} ${rateLabel(pricing.weekdayRate, english, t)} · ${t("假日")} ${rateLabel(pricing.holidayRate, english, t)}`;
+}
+
+function pricingModeLabel(pricing: DiscountRulePricing, t: Translate) {
+  if (pricing.mode === "discount") return t("折扣");
+  if (pricing.mode === "minus") return t("直减");
+  if (pricing.mode === "fixed") return t("一口价");
+  return t("平假分开");
 }
 
 function rentalDaysLabel(days: DiscountPlanRule["rentalDays"], t: Translate) {
@@ -113,6 +133,16 @@ function ruleConditions(rule: DiscountPlanRule, t: Translate) {
   ].map((item) => ({ ...item, value: item.value || unlimited }));
 }
 
+function ruleBriefLine(rule: DiscountPlanRule, money: Money, t: Translate) {
+  const chips = ruleConditions(rule, t).flatMap((item) => (item.chip ? [item.chip] : []));
+  const cap =
+    (rule.pricing.mode === "discount" || rule.pricing.mode === "split") &&
+    rule.pricing.maximumDiscount !== undefined
+      ? `${t("抵扣上限")} ${money(rule.pricing.maximumDiscount)}`
+      : undefined;
+  return [rule.name, ...chips.slice(0, 2), ...(cap ? [cap] : [])].join(" · ");
+}
+
 function pricingDetail(pricing: DiscountRulePricing, money: Money, english: boolean, t: Translate) {
   const cap = pricing.mode === "discount" || pricing.mode === "split" ? pricing.maximumDiscount : undefined;
   const capRow = cap === undefined ? [] : [{ label: t("抵扣上限"), value: money(cap) }];
@@ -147,234 +177,164 @@ function pricingDetail(pricing: DiscountRulePricing, money: Money, english: bool
   ];
 }
 
-function StatusMark({ status, t }: { status: DiscountPlanStatus; t: Translate }) {
+function compactPeriod(from: string, to: string) {
+  const short = (value: string) => (value.length >= 10 ? value.slice(5, 10).replace("-", "/") : value);
+  return `${short(from)} ~ ${short(to)}`;
+}
+
+function DiscountStatusBadge({ status, t }: { status: DiscountPlanStatus; t: Translate }) {
+  const meta = STATUS_META[status];
   return (
-    <span className={styles.status} data-status={status}>
-      <i aria-hidden="true" />
-      {t(STATUS_LABELS[status])}
-    </span>
+    <DataTableStatus tone={meta.tone} variant={meta.variant}>
+      {t(meta.label)}
+    </DataTableStatus>
   );
 }
 
-function RuleTicker({
+function DiscountPlanCard({
   plan,
-  active,
   money,
   english,
   t,
+  onInspect,
+  onStatus,
 }: {
-  plan: PlanCard;
-  active: boolean;
+  plan: DiscountPlanRow;
   money: Money;
   english: boolean;
   t: Translate;
+  onInspect: (plan: DiscountPlanRow) => void;
+  onStatus: (plan: DiscountPlanRow, status: DiscountPlanStatus) => void;
 }) {
-  const reduced = usePrefersReducedMotion();
-  const [step, setStep] = useState(0);
-  const cycling = active && !reduced && plan.rules.length > 1;
-  const current = cycling ? step % plan.rules.length : 0;
-
-  useEffect(() => {
-    if (!cycling) return;
-    const timer = window.setInterval(() => setStep((value) => value + 1), RULE_STEP_MS);
-    return () => {
-      window.clearInterval(timer);
-      setStep(0);
-    };
-  }, [cycling]);
+  const [ruleIndex, setRuleIndex] = useState(0);
+  const currentRule = plan.rules[ruleIndex] ?? plan.rules[0];
+  const latestVersion = plan.versions[0]?.version;
+  const muted = plan.status === "disabled";
+  const nextStatus: DiscountPlanStatus = plan.status === "enabled" ? "disabled" : "enabled";
+  const toggleLabel =
+    plan.status === "enabled" ? t("停用") : plan.status === "draft" ? t("发布") : t("重新启用");
 
   return (
-    <div className={styles.mini} data-wide={plan.wide || undefined} data-status={plan.status}>
-      <div className={styles.miniHead}>
-        <StatusMark status={plan.status} t={t} />
-        <span className={styles.miniMeta}>{t("优先级 {value}", { value: plan.priority })}</span>
-      </div>
-      <div className={styles.ticker}>
-        {plan.rules.map((rule, index) => {
-          const conditions = ruleConditions(rule, t).flatMap((item) => (item.chip ? [item.chip] : []));
-          const shown = index === current;
-          return (
-            <motion.div
-              key={rule.id}
-              className={styles.rule}
-              initial={false}
-              animate={{ opacity: shown ? 1 : 0, y: shown ? 0 : index > current ? 10 : -10 }}
-              transition={reduced ? { duration: 0 } : { type: "spring", visualDuration: 0.42, bounce: 0 }}
+    <article className={styles.card} data-muted={muted ? "true" : undefined}>
+      <div className={styles.cardBody}>
+        <div className={styles.cardHeader}>
+          <div className={styles.cardTitleGroup}>
+            <button
+              type="button"
+              className={styles.cardTitleButton}
+              onClick={() => onInspect(plan)}
             >
-              <div className={styles.ruleConditions}>
-                <span className={styles.ruleName}>{rule.name}</span>
-                <span className={styles.chips}>
-                  {conditions.slice(0, VISIBLE_CONDITIONS).map((item) => (
-                    <span key={item}>{item}</span>
-                  ))}
-                  {conditions.length > VISIBLE_CONDITIONS ? (
-                    <span>+{conditions.length - VISIBLE_CONDITIONS}</span>
-                  ) : null}
+              {plan.name}
+            </button>
+            <div className={styles.cardSubtitle}>
+              <span>{plan.displayName}</span>
+              <span>·</span>
+              <span className={styles.cardCode}>{plan.code}</span>
+              {latestVersion ? (
+                <>
+                  <span>·</span>
+                  <span>{latestVersion}</span>
+                </>
+              ) : null}
+            </div>
+          </div>
+          <DiscountStatusBadge status={plan.status} t={t} />
+        </div>
+
+        {currentRule ? (
+          <div className={styles.offerPanel}>
+            <div className={styles.offerTop}>
+              <div className={styles.offerValueBlock}>
+                <strong
+                  className={styles.offerHeadline}
+                  data-split={currentRule.pricing.mode === "split" ? "true" : undefined}
+                >
+                  {pricingHeadline(currentRule.pricing, money, english, t)}
+                </strong>
+                <span className={styles.offerRuleDesc} title={ruleBriefLine(currentRule, money, t)}>
+                  {ruleBriefLine(currentRule, money, t)}
                 </span>
               </div>
-              <ArrowRight className={styles.ruleArrow} size={18} strokeWidth={1.5} aria-hidden="true" />
-              <strong className={styles.ruleValue} data-split={rule.pricing.mode === "split" || undefined}>
-                {pricingHeadline(rule.pricing, money, english, t)}
-              </strong>
-            </motion.div>
-          );
-        })}
-      </div>
-      <div className={styles.progress} aria-hidden="true">
-        {plan.rules.map((rule, index) => (
-          <span key={rule.id}>
-            <motion.i
-              initial={false}
-              animate={{ scaleX: index <= current ? 1 : 0 }}
-              transition={
-                reduced
-                  ? { duration: 0 }
-                  : cycling && index === current
-                    ? { duration: 0.32, ease: "easeOut" }
-                    : { duration: 0.16 }
-              }
-            />
-          </span>
-        ))}
-        <em>{t("共 {count} 条规则", { count: plan.rules.length })}</em>
-      </div>
-    </div>
-  );
-}
+              <span className={styles.offerRuleBadge}>{pricingModeLabel(currentRule.pricing, t)}</span>
+            </div>
 
-function Facts({ items }: { items: Array<{ label: string; value: string }> }) {
-  return (
-    <dl className={styles.facts}>
-      {items.map((item) => (
-        <div key={item.label}>
-          <dt>{item.label}</dt>
-          <dd>{item.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function PlanDetail({
-  plan,
-  money,
-  english,
-  t,
-  onStatus,
-  onEdit,
-}: {
-  plan: PlanCard;
-  money: Money;
-  english: boolean;
-  t: Translate;
-  onStatus: (plan: PlanCard, status: DiscountPlanStatus) => void;
-  onEdit: () => void;
-}) {
-  const statusAction =
-    plan.status === "enabled"
-      ? {
-          label: t("停用"),
-          icon: <Power size={15} aria-hidden="true" />,
-          next: "disabled" as const,
-          variant: "secondary" as const,
-        }
-      : {
-          label: t(plan.status === "draft" ? "发布" : "重新启用"),
-          icon: <Send size={15} aria-hidden="true" />,
-          next: "enabled" as const,
-          variant: "primary" as const,
-        };
-  return (
-    <div className={styles.detail}>
-      <div className={styles.detailBar}>
-        <StatusMark status={plan.status} t={t} />
-        <span className={styles.detailVersion}>
-          {plan.code} · {plan.versions[0]?.version}
-        </span>
-        <span className={styles.detailActions}>
-          <Button variant="secondary" size="sm" onClick={onEdit}>
-            <PencilLine size={15} aria-hidden="true" />
-            {t("编辑")}
-          </Button>
-          <Button variant={statusAction.variant} size="sm" onClick={() => onStatus(plan, statusAction.next)}>
-            {statusAction.icon}
-            {statusAction.label}
-          </Button>
-        </span>
-      </div>
-      <Facts
-        items={[
-          { label: t("展示名称"), value: plan.displayName },
-          { label: t("有效期"), value: `${plan.validFrom} ~ ${plan.validTo}` },
-          { label: t("优先级"), value: String(plan.priority) },
-          { label: t("业务线"), value: plan.businessLines.join("、") },
-          { label: t("客户群体"), value: plan.customerGroups.join("、") },
-          { label: t("支付卡种"), value: plan.cardSchemes.join("、") },
-        ]}
-      />
-      {plan.onsiteVerification ? (
-        <p className={styles.verification}>
-          <ShieldCheck size={16} aria-hidden="true" />
-          {t("取车时需现场核验：{qualification}（{proof}）", plan.onsiteVerification)}
-        </p>
-      ) : null}
-      <section className={styles.detailSection}>
-        <h4>
-          {t("规则明细")}
-          <span>{plan.rules.length}</span>
-        </h4>
-        <Accordion
-          defaultOpen={0}
-          items={plan.rules.map((rule, index) => ({
-            key: rule.id,
-            title: (
-              <span className={styles.accordionTitle}>
-                <em>{t("规则 {index}", { index: index + 1 })}</em>
-                <span>{rule.name}</span>
-                <strong>{pricingHeadline(rule.pricing, money, english, t)}</strong>
-              </span>
-            ),
-            content: (
-              <div className={styles.ruleBody}>
-                <div>
-                  <h5>{t("触发条件")}</h5>
-                  <Facts
-                    items={ruleConditions(rule, t).map((item) => ({ label: item.label, value: item.value }))}
-                  />
-                </div>
-                <div className={styles.ruleOutcome}>
-                  <h5>{t("优惠动作")}</h5>
-                  <Facts items={pricingDetail(rule.pricing, money, english, t)} />
-                </div>
+            {plan.rules.length > 1 ? (
+              <div className={styles.ruleTabs} role="group" aria-label={t("规则明细")}>
+                {plan.rules.map((rule, index) => (
+                  <button
+                    key={rule.id}
+                    type="button"
+                    className={styles.ruleTabBtn}
+                    aria-pressed={index === ruleIndex}
+                    onClick={() => setRuleIndex(index)}
+                  >
+                    {rule.name}
+                  </button>
+                ))}
               </div>
-            ),
-          }))}
-        />
-      </section>
-      <section className={styles.detailSection}>
-        <h4>
-          <History size={15} aria-hidden="true" />
-          {t("历史版本")}
-          <span>{plan.versions.length}</span>
-        </h4>
-        <ol className={styles.versions}>
-          {plan.versions.map((version) => (
-            <li key={version.version}>
-              <strong>{version.version}</strong>
-              <span>{version.note}</span>
-              {version.current ? <em>{t("当前")}</em> : null}
-              <time>
-                <CalendarRange size={13} aria-hidden="true" />
-                {version.savedAt} · {version.savedBy}
-              </time>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <p className={styles.matchNote}>
-        {t("默认不叠加：按优先级匹配，相同优先级取优惠力度最大的方案，客户可手动改选。")}
-      </p>
-    </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className={styles.factsGrid}>
+          <div className={styles.factCell}>
+            <span className={styles.factLabel}>{t("有效期")}</span>
+            <span className={styles.factValue} title={`${plan.validFrom} ~ ${plan.validTo}`}>
+              {compactPeriod(plan.validFrom, plan.validTo)}
+            </span>
+          </div>
+          <div className={styles.factCell}>
+            <span className={styles.factLabel}>{t("优先级")}</span>
+            <span className={styles.factValue}>
+              P{plan.priority} · {t("共 {count} 条规则", { count: plan.rules.length })}
+            </span>
+          </div>
+          <div className={styles.factCell}>
+            <span className={styles.factLabel}>{t("客户群体")}</span>
+            <span className={styles.factValue} title={plan.customerGroups.join("、")}>
+              {plan.customerGroups.join("、")}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.cardFooter}>
+        <span
+          className={styles.footerNote}
+          data-verify={plan.onsiteVerification ? "true" : undefined}
+          title={
+            plan.onsiteVerification
+              ? t("取车时需现场核验：{qualification}（{proof}）", plan.onsiteVerification)
+              : plan.businessLines.join("、")
+          }
+        >
+          {plan.onsiteVerification ? (
+            <>
+              <ShieldCheck size={13} aria-hidden="true" />
+              {t("需现场核验")} · {plan.onsiteVerification.qualification}
+            </>
+          ) : (
+            plan.businessLines.join(" · ")
+          )}
+        </span>
+        <div className={styles.footerActions}>
+          <Button
+            type="text"
+            size="small"
+            className={styles.subtleBtn}
+            onClick={() => onStatus(plan, nextStatus)}
+          >
+            {toggleLabel}
+          </Button>
+          <Button size="small" onClick={() => onInspect(plan)}>
+            <span className={styles.btnInline}>
+              {t("查看详情")}
+              <ArrowRight size={13} aria-hidden="true" />
+            </span>
+          </Button>
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -382,73 +342,433 @@ export function DiscountPlanShowcase({ money }: { money: Money }) {
   const { locale, t } = useLocale();
   const { message } = App.useApp();
   const [rows, setRows] = useState(DISCOUNT_PLAN_DEMO_ROWS);
-  const filter = useListFilter(rows, {
-    fields: (row) => [row.name, row.displayName, row.code],
-    status: (row) => row.status,
-  });
+  const [keyword, setKeyword] = useState("");
+  const [statusFilter, setStatusFilter] = useState<DiscountFilterStatus>("all");
+  const [displayMode, setDisplayMode] = useState<DiscountDisplayMode>("cards");
+  const [selectedId, setSelectedId] = useState<string>();
   const english = locale === "en-US";
-  const filtered = filter.rows;
-  const cards = useMemo<PlanCard[]>(
-    () =>
-      filtered.map((row, index) => ({
-        ...row,
-        title: row.name,
-        blurb: `${row.displayName} · ${row.validFrom} ~ ${row.validTo} · ${row.businessLines.join("、")}`,
-        wide: index % 4 === 0 || index % 4 === 3,
-      })),
-    [filtered],
+
+  const counts = useMemo(() => {
+    const enabled = rows.filter((row) => row.status === "enabled").length;
+    const draft = rows.filter((row) => row.status === "draft").length;
+    const disabled = rows.filter((row) => row.status === "disabled").length;
+    const totalRules = rows.reduce((sum, row) => sum + row.rules.length, 0);
+    return { all: rows.length, enabled, draft, disabled, totalRules };
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    const query = keyword.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (statusFilter !== "all" && row.status !== statusFilter) return false;
+      if (!query) return true;
+      return `${row.name} ${row.displayName} ${row.code}`.toLowerCase().includes(query);
+    });
+  }, [rows, keyword, statusFilter]);
+
+  const selectedPlan = useMemo(
+    () => rows.find((row) => row.id === selectedId),
+    [rows, selectedId],
   );
 
   const showEditNotice = () => message.info(t("演示版：多规则编辑待后端接入，未保存任何内容"));
-  const changeStatus = (plan: PlanCard, status: DiscountPlanStatus) => {
+  const changeStatus = (plan: DiscountPlanRow, status: DiscountPlanStatus) => {
     setRows((current) => current.map((row) => (row.id === plan.id ? { ...row, status } : row)));
     message.info(t("演示状态已切换，未写入服务端，刷新后恢复"));
   };
 
   return (
-    <ListSection>
+    <div className={styles.root}>
+      <div className={styles.overviewBar} role="group" aria-label={t("优惠方案")}>
+        <button
+          type="button"
+          className={styles.overviewCell}
+          data-active={statusFilter === "all" ? "true" : undefined}
+          onClick={() => setStatusFilter("all")}
+        >
+          <span className={styles.overviewLabel}>{t("全部方案")}</span>
+          <div className={styles.overviewMetricRow}>
+            <span className={styles.overviewValue}>{counts.all}</span>
+            <span className={styles.overviewUnit}>{t("个")}</span>
+          </div>
+          <p className={styles.overviewHint}>
+            {t("共 {count} 条规则", { count: counts.totalRules })}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          className={styles.overviewCell}
+          data-active={statusFilter === "enabled" ? "true" : undefined}
+          onClick={() => setStatusFilter("enabled")}
+        >
+          <span className={styles.overviewLabel}>{t("已启用")}</span>
+          <div className={styles.overviewMetricRow}>
+            <span className={styles.overviewValue}>{counts.enabled}</span>
+            <span className={styles.overviewUnit}>{t("个")}</span>
+          </div>
+          <p className={styles.overviewHint}>{t("参与报价自动匹配")}</p>
+        </button>
+
+        <button
+          type="button"
+          className={styles.overviewCell}
+          data-active={statusFilter === "draft" ? "true" : undefined}
+          onClick={() => setStatusFilter("draft")}
+        >
+          <span className={styles.overviewLabel}>{t("草稿")}</span>
+          <div className={styles.overviewMetricRow}>
+            <span className={styles.overviewValue}>{counts.draft}</span>
+            <span className={styles.overviewUnit}>{t("个")}</span>
+          </div>
+          <p className={styles.overviewHint}>{t("待确认后发布生效")}</p>
+        </button>
+
+        <button
+          type="button"
+          className={styles.overviewCell}
+          data-active={statusFilter === "disabled" ? "true" : undefined}
+          onClick={() => setStatusFilter("disabled")}
+        >
+          <span className={styles.overviewLabel}>{t("已停用")}</span>
+          <div className={styles.overviewMetricRow}>
+            <span className={styles.overviewValue}>{counts.disabled}</span>
+            <span className={styles.overviewUnit}>{t("个")}</span>
+          </div>
+          <p className={styles.overviewHint}>{t("已归档或活动结束")}</p>
+        </button>
+      </div>
+
       <div className={styles.toolbar}>
-        <div className={styles.filters}>
-          <ListFilterBar>
-            <ListFilters
-              filter={filter}
-              placeholder="优惠名称或编码"
-              options={[
-                { value: "draft", label: "草稿" },
-                { value: "enabled", label: "已启用" },
-                { value: "disabled", label: "已停用" },
+        <div className={styles.toolbarLeft}>
+          <div className={styles.searchWrap}>
+            <SearchField
+              value={keyword}
+              onValueChange={setKeyword}
+              placeholder={t("优惠名称或编码")}
+            />
+          </div>
+          <Segmented<DiscountFilterStatus>
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: "all", label: `${t("全部")} ${counts.all}` },
+              { value: "enabled", label: `${t("已启用")} ${counts.enabled}` },
+              { value: "draft", label: `${t("草稿")} ${counts.draft}` },
+              { value: "disabled", label: `${t("已停用")} ${counts.disabled}` },
+            ]}
+          />
+        </div>
+        <div className={styles.toolbarRight}>
+          <span className={styles.demoPill}>
+            <Info size={13} aria-hidden="true" />
+            {t("演示数据，未接入后端")}
+          </span>
+          <div className={styles.viewSwitch} role="group" aria-label={t("显示方式")}>
+            <button
+              type="button"
+              className={styles.viewSwitchBtn}
+              aria-pressed={displayMode === "cards"}
+              title={t("卡片视图")}
+              onClick={() => setDisplayMode("cards")}
+            >
+              <LayoutGrid size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={styles.viewSwitchBtn}
+              aria-pressed={displayMode === "table"}
+              title={t("列表视图")}
+              onClick={() => setDisplayMode("table")}
+            >
+              <List size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {!filtered.length ? (
+        <div className={styles.emptyCard}>
+          <EmptyScene
+            scene="search"
+            compact
+            title={t("没有符合条件的优惠方案")}
+            description={t("可清空关键词或切换顶部状态筛选查看其他方案。")}
+            action={
+              keyword || statusFilter !== "all" ? (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setKeyword("");
+                    setStatusFilter("all");
+                  }}
+                >
+                  {t("重置筛选")}
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : displayMode === "cards" ? (
+        <div className={styles.cardGrid}>
+          {filtered.map((plan) => (
+            <DiscountPlanCard
+              key={plan.id}
+              plan={plan}
+              money={money}
+              english={english}
+              t={t}
+              onInspect={(row) => setSelectedId(row.id)}
+              onStatus={changeStatus}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className={styles.panelCard}>
+          <div className={styles.tableWrap}>
+            <Table<DiscountPlanRow>
+              rowKey="id"
+              pagination={false}
+              dataSource={filtered}
+              columns={[
+                {
+                  title: t("方案"),
+                  dataIndex: "name",
+                  render: (_, row) => (
+                    <DataTableText
+                      primary={row.name}
+                      secondary={`${row.displayName} · ${row.code} · ${row.versions[0]?.version ?? "—"}`}
+                    />
+                  ),
+                },
+                {
+                  title: t("主规则优惠"),
+                  render: (_, row) => {
+                    const first = row.rules[0];
+                    return first ? (
+                      <DataTableText
+                        primary={pricingHeadline(first.pricing, money, english, t)}
+                        secondary={t("共 {count} 条规则", { count: row.rules.length })}
+                      />
+                    ) : (
+                      "—"
+                    );
+                  },
+                },
+                {
+                  title: t("有效期"),
+                  render: (_, row) => (
+                    <span className={styles.tableSubtle}>
+                      {row.validFrom} ~ {row.validTo}
+                    </span>
+                  ),
+                },
+                {
+                  title: t("适用范围"),
+                  render: (_, row) => (
+                    <DataTableText
+                      primary={row.customerGroups.join("、")}
+                      secondary={row.businessLines.join("、")}
+                    />
+                  ),
+                },
+                {
+                  title: t("优先级"),
+                  dataIndex: "priority",
+                  align: "right",
+                  render: (value: number) => `P${value}`,
+                },
+                {
+                  title: t("状态"),
+                  dataIndex: "status",
+                  render: (value: DiscountPlanStatus) => <DiscountStatusBadge status={value} t={t} />,
+                },
+                {
+                  title: t("操作"),
+                  render: (_, row) => (
+                    <div className={styles.inlineActions}>
+                      <Button type="link" size="small" onClick={() => setSelectedId(row.id)}>
+                        {t("查看详情")}
+                      </Button>
+                      <Button
+                        type="link"
+                        size="small"
+                        onClick={() =>
+                          changeStatus(row, row.status === "enabled" ? "disabled" : "enabled")
+                        }
+                      >
+                        {row.status === "enabled"
+                          ? t("停用")
+                          : row.status === "draft"
+                            ? t("发布")
+                            : t("重新启用")}
+                      </Button>
+                    </div>
+                  ),
+                },
               ]}
             />
-          </ListFilterBar>
+          </div>
         </div>
-        <Typography.Text type="secondary" className={styles.demoNote}>
-          {t("演示数据，未接入后端")}
-        </Typography.Text>
-      </div>
-      <div className={styles.host}>
-        {cards.length ? (
-          <SpotlightGrid
-            cards={cards}
-            label={t("优惠方案")}
-            closeLabel={t("关闭")}
-            renderMini={(plan, active) => (
-              <RuleTicker plan={plan} active={active} money={money} english={english} t={t} />
-            )}
-            renderDetail={(plan) => (
-              <PlanDetail
-                plan={plan}
-                money={money}
-                english={english}
-                t={t}
-                onStatus={changeStatus}
-                onEdit={showEditNotice}
+      )}
+
+      <Drawer
+        title={selectedPlan ? `${selectedPlan.name} · ${selectedPlan.displayName}` : t("优惠方案")}
+        size={640}
+        open={Boolean(selectedPlan)}
+        destroyOnHidden
+        onClose={() => setSelectedId(undefined)}
+      >
+        {selectedPlan ? (
+          <div className={styles.drawerBody}>
+            <div className={styles.drawerMetaBar}>
+              <div className={styles.drawerMetaLeft}>
+                <DiscountStatusBadge status={selectedPlan.status} t={t} />
+                <span className={styles.drawerCode}>
+                  {selectedPlan.code} · {selectedPlan.versions[0]?.version}
+                </span>
+              </div>
+              <div className={styles.drawerActions}>
+                <Button size="small" onClick={showEditNotice}>
+                  <span className={styles.btnInline}>
+                    <PencilLine size={14} aria-hidden="true" />
+                    {t("编辑")}
+                  </span>
+                </Button>
+                <Button
+                  size="small"
+                  type={selectedPlan.status === "enabled" ? "default" : "primary"}
+                  onClick={() =>
+                    changeStatus(
+                      selectedPlan,
+                      selectedPlan.status === "enabled" ? "disabled" : "enabled",
+                    )
+                  }
+                >
+                  <span className={styles.btnInline}>
+                    {selectedPlan.status === "enabled" ? (
+                      <Power size={14} aria-hidden="true" />
+                    ) : (
+                      <Send size={14} aria-hidden="true" />
+                    )}
+                    {selectedPlan.status === "enabled"
+                      ? t("停用")
+                      : selectedPlan.status === "draft"
+                        ? t("发布")
+                        : t("重新启用")}
+                  </span>
+                </Button>
+              </div>
+            </div>
+
+            <dl className={styles.facts}>
+              <div>
+                <dt>{t("展示名称")}</dt>
+                <dd>{selectedPlan.displayName}</dd>
+              </div>
+              <div>
+                <dt>{t("有效期")}</dt>
+                <dd>
+                  {selectedPlan.validFrom} ~ {selectedPlan.validTo}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("优先级")}</dt>
+                <dd>P{selectedPlan.priority}</dd>
+              </div>
+              <div>
+                <dt>{t("业务线")}</dt>
+                <dd>{selectedPlan.businessLines.join("、")}</dd>
+              </div>
+              <div>
+                <dt>{t("客户群体")}</dt>
+                <dd>{selectedPlan.customerGroups.join("、")}</dd>
+              </div>
+              <div>
+                <dt>{t("支付卡种")}</dt>
+                <dd>{selectedPlan.cardSchemes.join("、")}</dd>
+              </div>
+            </dl>
+
+            {selectedPlan.onsiteVerification ? (
+              <p className={styles.verification}>
+                <ShieldCheck size={16} aria-hidden="true" />
+                {t("取车时需现场核验：{qualification}（{proof}）", selectedPlan.onsiteVerification)}
+              </p>
+            ) : null}
+
+            <section className={styles.detailSection}>
+              <h4>
+                {t("规则明细")}
+                <span>{selectedPlan.rules.length}</span>
+              </h4>
+              <Accordion
+                defaultOpen={0}
+                items={selectedPlan.rules.map((rule, index) => ({
+                  key: rule.id,
+                  title: (
+                    <span className={styles.accordionTitle}>
+                      <em>{t("规则 {index}", { index: index + 1 })}</em>
+                      <span>{rule.name}</span>
+                      <strong>{pricingHeadline(rule.pricing, money, english, t)}</strong>
+                    </span>
+                  ),
+                  content: (
+                    <div className={styles.ruleBody}>
+                      <div>
+                        <h5>{t("触发条件")}</h5>
+                        <dl className={styles.ruleConditionGrid}>
+                          {ruleConditions(rule, t).map((item) => (
+                            <div key={item.key}>
+                              <dt>{item.label}</dt>
+                              <dd>{item.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                      <div className={styles.ruleOutcome}>
+                        <h5>{t("优惠动作")}</h5>
+                        <dl className={styles.ruleConditionGrid}>
+                          {pricingDetail(rule.pricing, money, english, t).map((item) => (
+                            <div key={item.label}>
+                              <dt>{item.label}</dt>
+                              <dd>{item.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    </div>
+                  ),
+                }))}
               />
-            )}
-          />
-        ) : (
-          <Typography.Text type="secondary">{t("没有符合条件的优惠方案")}</Typography.Text>
-        )}
-      </div>
-    </ListSection>
+            </section>
+
+            <section className={styles.detailSection}>
+              <h4>
+                <History size={14} aria-hidden="true" />
+                {t("历史版本")}
+                <span>{selectedPlan.versions.length}</span>
+              </h4>
+              <ol className={styles.versions}>
+                {selectedPlan.versions.map((version) => (
+                  <li key={version.version}>
+                    <strong>{version.version}</strong>
+                    <span>{version.note}</span>
+                    {version.current ? <em>{t("当前")}</em> : null}
+                    <time>
+                      <CalendarRange size={12} aria-hidden="true" />
+                      {version.savedAt} · {version.savedBy}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <p className={styles.matchNote}>
+              {t("默认不叠加：按优先级匹配，相同优先级取优惠力度最大的方案，客户可手动改选。")}
+            </p>
+          </div>
+        ) : null}
+      </Drawer>
+    </div>
   );
 }

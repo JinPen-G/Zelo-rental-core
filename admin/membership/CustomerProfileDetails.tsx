@@ -22,7 +22,7 @@ import {
   formatRentalMoney,
 } from "@rental-os/rental-core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Card, Col, Descriptions, Row, Space, Tag } from "antd";
+import { Col, Row, Space } from "antd";
 import { App, Empty } from "@rental-os/platform-admin/ui";
 import { Checkbox } from "@rental-os/platform-admin/ui";
 import { Form } from "@rental-os/platform-admin/ui";
@@ -31,11 +31,10 @@ import { Input } from "@rental-os/platform-admin/ui";
 import { Select } from "@rental-os/platform-admin/ui";
 import { Button, ConfirmAction, DataTableStatus, Modal, Tabs } from "@rental-os/platform-admin/ui";
 import { detailStatusLabels } from "../orders/orderDetailPresentation";
-import { orderStatusTagColor } from "../orders/orderStatusSemantics";
 import type { UploadFile, UploadProps } from "antd";
 import type { ReactNode } from "react";
 import { RecordDetailLayout, RecordFacts } from "@rental-os/platform-admin/ui";
-import profileStyles from "@rental-os/platform-admin/record-detail.module.css";
+import styles from "./MembershipInsights.module.css";
 import { useEffect, useState } from "react";
 import { useLocale } from "@rental-os/platform-admin/locale";
 import { isTransientRefreshError } from "@rental-os/platform-admin/runtime";
@@ -103,16 +102,14 @@ const statusLabel: Record<string, string> = {
   rejected: "已驳回",
   pending: "待审核",
 };
-const statusColor = (value: string) =>
-  Object.hasOwn(detailStatusLabels, value)
-    ? orderStatusTagColor(value)
-    : ["approved", "active", "granted", "claimed"].includes(value)
-      ? "success"
-      : ["rejected", "risk_restricted"].includes(value)
-        ? "error"
-        : ["pending", "pending_activation", "suspended", "expired"].includes(value)
-          ? "warning"
-          : "default";
+const statusTone = (value: string): "success" | "error" | "warning" | "info" | "neutral" => {
+  if (["completed", "approved", "active", "granted", "claimed"].includes(value)) return "success";
+  if (["renting", "ready_for_pickup"].includes(value)) return "info";
+  if (["rejected", "risk_restricted"].includes(value)) return "error";
+  if (["pending", "pending_activation", "suspended", "expired", "pickup_overdue", "no_show", "settling"].includes(value))
+    return "warning";
+  return "neutral";
+};
 const relationLabel: Record<string, string> = {
   customer: "订单客户",
   contract_subject: "签约主体",
@@ -126,46 +123,55 @@ function ProfileSummary({ overview }: { overview: CustomerProfileOverview }) {
   const { dateTime, dateOnly } = useProfileDates();
   const profile = overview.profile;
   return (
-    <>
-      <RecordFacts
-        items={[
-          { key: "email", label: "邮箱", value: profile.email || "—", wide: true },
-          { key: "identity", label: "证件号", value: profile.identityNoMasked || "—" },
-          {
-            key: "gender",
-            label: "性别",
-            value: profile.gender
-              ? t(
-                  (
-                    { male: "男", female: "女", other: "其他", unknown: "未填写" } as Record<
-                      string,
-                      string
-                    >
-                  )[profile.gender] ?? profile.gender,
-                )
-              : "—",
-          },
-          { key: "birthday", label: "生日", value: profile.birthday || "—" },
-          { key: "region", label: "常住地区", value: profile.region || "—" },
-          {
-            key: "source",
-            label: "来源渠道",
-            value: profile.sourceChannel
-              ? t(
-                  (
-                    {
-                      ...CUSTOMER_SOURCE_CHANNEL_LABELS,
-                      app: "APP",
-                      web: "官网",
-                      admin: "后台",
-                      miniprogram: "小程序",
-                    } as Record<string, string>
-                  )[profile.sourceChannel] ?? profile.sourceChannel,
-                )
-              : "—",
-          },
-        ]}
-      />
+    <div className={styles.detailStack}>
+      <section className={styles.detailPanel}>
+        <header className={styles.detailPanelHeader}>
+          <div className={styles.detailPanelTitleGroup}>
+            <h3 className={styles.detailPanelTitle}>{t("基础档案资料")}</h3>
+          </div>
+        </header>
+        <div className={styles.detailPanelBody}>
+          <RecordFacts
+            items={[
+              { key: "email", label: "邮箱", value: profile.email || "—", wide: true },
+              { key: "identity", label: "证件号", value: profile.identityNoMasked || "—" },
+              {
+                key: "gender",
+                label: "性别",
+                value: profile.gender
+                  ? t(
+                      (
+                        { male: "男", female: "女", other: "其他", unknown: "未填写" } as Record<
+                          string,
+                          string
+                        >
+                      )[profile.gender] ?? profile.gender,
+                    )
+                  : "—",
+              },
+              { key: "birthday", label: "生日", value: profile.birthday || "—" },
+              { key: "region", label: "常住地区", value: profile.region || "—" },
+              {
+                key: "source",
+                label: "来源渠道",
+                value: profile.sourceChannel
+                  ? t(
+                      (
+                        {
+                          ...CUSTOMER_SOURCE_CHANNEL_LABELS,
+                          app: "APP",
+                          web: "官网",
+                          admin: "后台",
+                          miniprogram: "小程序",
+                        } as Record<string, string>
+                      )[profile.sourceChannel] ?? profile.sourceChannel,
+                    )
+                  : "—",
+              },
+            ]}
+          />
+        </div>
+      </section>
       <RecordDisclosure key={profile.id} title={t("建档信息")}>
         <RecordFacts
           items={[
@@ -176,82 +182,97 @@ function ProfileSummary({ overview }: { overview: CustomerProfileOverview }) {
         />
       </RecordDisclosure>
       {profile.customerType === "corporate" && (
-        <Card size="small" title={t("企业基础资料")} style={{ marginTop: 16 }}>
-          <Descriptions
-            size="small"
-            column={{ xs: 1, sm: 2 }}
-            items={[
-              {
-                key: "corporateName",
-                label: t("企业名称"),
-                children: profile.corporateName || profile.name || "—",
-              },
-              {
-                key: "taxNo",
-                label: t("统一社会信用代码"),
-                children: profile.corporateTaxNo || "—",
-              },
-            ]}
-          />
-        </Card>
+        <section className={styles.detailPanel}>
+          <header className={styles.detailPanelHeader}>
+            <h3 className={styles.detailPanelTitle}>{t("企业基础资料")}</h3>
+          </header>
+          <div className={styles.detailPanelBody}>
+            <RecordFacts
+              items={[
+                {
+                  key: "corporateName",
+                  label: "企业名称",
+                  value: profile.corporateName || profile.name || "—",
+                  wide: true,
+                },
+                {
+                  key: "taxNo",
+                  label: "统一社会信用代码",
+                  value: profile.corporateTaxNo || "—",
+                  wide: true,
+                },
+              ]}
+            />
+          </div>
+        </section>
       )}
       {Boolean(profile.contacts?.length) && (
-        <ListSection title={t("联系人")} style={{ marginTop: "var(--rental-layout-section-gap)" }}>
-          <Table
-            size="small"
-            rowKey="id"
-            pagination={false}
-            dataSource={profile.contacts}
-            columns={[
-              { title: t("姓名"), dataIndex: "name" },
-              { title: t("类型"), dataIndex: "kind" },
-              { title: t("关系"), dataIndex: "relation", render: (value) => value || "—" },
-              { title: t("电话"), dataIndex: "phoneMasked" },
-              {
-                title: t("主联系人"),
-                dataIndex: "isPrimary",
-                render: (value) => (value ? <Tag color="processing">{t("是")}</Tag> : "—"),
-              },
-              {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (value) => (
-                  <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
-                ),
-              },
-            ]}
-          />
-        </ListSection>
+        <div className={styles.detailPanel}>
+          <div className={styles.detailPanelBody}>
+            <ListSection title={t("联系人")}>
+              <Table
+                size="small"
+                rowKey="id"
+                pagination={false}
+                dataSource={profile.contacts}
+                columns={[
+                  { title: t("姓名"), dataIndex: "name" },
+                  { title: t("类型"), dataIndex: "kind" },
+                  { title: t("关系"), dataIndex: "relation", render: (value) => value || "—" },
+                  { title: t("电话"), dataIndex: "phoneMasked" },
+                  {
+                    title: t("主联系人"),
+                    dataIndex: "isPrimary",
+                    render: (value) =>
+                      value ? <span className={styles.neutralChip}>{t("主联系人")}</span> : "—",
+                  },
+                  {
+                    title: t("状态"),
+                    dataIndex: "status",
+                    render: (value) => (
+                      <DataTableStatus variant="soft" tone={statusTone(value)}>
+                        {t(statusLabel[value] ?? value)}
+                      </DataTableStatus>
+                    ),
+                  },
+                ]}
+              />
+            </ListSection>
+          </div>
+        </div>
       )}
       {Boolean(overview.profile.authorizedAgents?.length) && (
-        <ListSection
-          title={t("授权经办人")}
-          style={{ marginTop: "var(--rental-layout-section-gap)" }}
-        >
-          <Table
-            size="small"
-            rowKey="id"
-            pagination={false}
-            dataSource={overview.profile.authorizedAgents}
-            columns={[
-              { title: t("姓名"), dataIndex: "agentName" },
-              { title: t("电话"), dataIndex: "agentPhoneMasked" },
-              {
-                title: t("有效期"),
-                render: (_, row) => `${dateOnly(row.validFrom)} ~ ${dateOnly(row.validTo)}`,
-              },
-              {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (value) => (
-                  <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
-                ),
-              },
-            ]}
-          />
-        </ListSection>
+        <div className={styles.detailPanel}>
+          <div className={styles.detailPanelBody}>
+            <ListSection title={t("授权经办人")}>
+              <Table
+                size="small"
+                rowKey="id"
+                pagination={false}
+                dataSource={overview.profile.authorizedAgents}
+                columns={[
+                  { title: t("姓名"), dataIndex: "agentName" },
+                  { title: t("电话"), dataIndex: "agentPhoneMasked" },
+                  {
+                    title: t("有效期"),
+                    render: (_, row) => `${dateOnly(row.validFrom)} ~ ${dateOnly(row.validTo)}`,
+                  },
+                  {
+                    title: t("状态"),
+                    dataIndex: "status",
+                    render: (value) => (
+                      <DataTableStatus variant="soft" tone={statusTone(value)}>
+                        {t(statusLabel[value] ?? value)}
+                      </DataTableStatus>
+                    ),
+                  },
+                ]}
+              />
+            </ListSection>
+          </div>
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -271,59 +292,65 @@ function AddressTab({
   const { t } = useLocale();
   const { dateTime } = useProfileDates();
   return (
-    <>
-      <Space style={{ marginBottom: 12 }}>
+    <section className={styles.detailPanel}>
+      <header className={styles.detailPanelHeader}>
+        <div className={styles.detailPanelTitleGroup}>
+          <h3 className={styles.detailPanelTitle}>{t("配送地址簿")}</h3>
+          <p className={styles.detailPanelDesc}>
+            {t("历史订单使用的是下单时地址快照，不会随这里修改。")}
+          </p>
+        </div>
         <Button type="primary" onClick={onAdd} disabled={!canManage}>
           {t("新增地址")}
         </Button>
-        <span style={{ color: "var(--text-secondary)" }}>
-          {t("历史订单使用的是下单时地址快照，不会随这里修改。")}
-        </span>
-      </Space>
-      {addresses.length ? (
-        <Table<CustomerProfileAddress>
-          size="small"
-          rowKey="id"
-          dataSource={addresses}
-          pagination={false}
-          scroll={{ x: 760 }}
-          columns={[
-            { title: t("收件人"), dataIndex: "recipient" },
-            { title: t("电话"), dataIndex: "phoneMasked" },
-            {
-              title: t("地区"),
-              render: (_, row) =>
-                [row.province, row.city, row.district].filter(Boolean).join(" / "),
-            },
-            { title: t("详细地址"), dataIndex: "detail" },
-            {
-              title: t("默认"),
-              dataIndex: "isDefault",
-              render: (value) => (value ? <Tag color="processing">{t("默认")}</Tag> : "—"),
-            },
-            { title: t("更新于"), dataIndex: "updatedAt", render: dateTime },
-            {
-              title: t("操作"),
-              render: (_, row) => (
-                <Space>
-                  <Button type="link" disabled={!canManage} onClick={() => onEdit(row)}>
-                    {t("编辑")}
-                  </Button>
-                  <ConfirmAction
-                    label={t("删除")}
-                    prompt={t("确认删除这个地址？")}
-                    onConfirm={() => onRemove(row)}
-                    disabled={!canManage}
-                  />
-                </Space>
-              ),
-            },
-          ]}
-        />
-      ) : (
-        <Empty description={t("暂无配送地址")} />
-      )}
-    </>
+      </header>
+      <div className={styles.detailPanelBody}>
+        {addresses.length ? (
+          <Table<CustomerProfileAddress>
+            size="small"
+            rowKey="id"
+            dataSource={addresses}
+            pagination={false}
+            scroll={{ x: 760 }}
+            columns={[
+              { title: t("收件人"), dataIndex: "recipient" },
+              { title: t("电话"), dataIndex: "phoneMasked" },
+              {
+                title: t("地区"),
+                render: (_, row) =>
+                  [row.province, row.city, row.district].filter(Boolean).join(" / "),
+              },
+              { title: t("详细地址"), dataIndex: "detail" },
+              {
+                title: t("默认"),
+                dataIndex: "isDefault",
+                render: (value) =>
+                  value ? <span className={styles.neutralChip}>{t("默认")}</span> : "—",
+              },
+              { title: t("更新于"), dataIndex: "updatedAt", render: dateTime },
+              {
+                title: t("操作"),
+                render: (_, row) => (
+                  <Space>
+                    <Button type="link" disabled={!canManage} onClick={() => onEdit(row)}>
+                      {t("编辑")}
+                    </Button>
+                    <ConfirmAction
+                      label={t("删除")}
+                      prompt={t("确认删除这个地址？")}
+                      onConfirm={() => onRemove(row)}
+                      disabled={!canManage}
+                    />
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          <Empty description={t("暂无配送地址")} />
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -333,122 +360,139 @@ function AccountTab({ overview }: { overview: CustomerProfileOverview }) {
   const account = overview.profile.accountSummary;
   const membership = overview.profile.membership;
   return (
-    <>
-      <Descriptions
-        size="small"
-        column={{ xs: 1, sm: 2 }}
-        items={[
-          {
-            key: "account",
-            label: t("登录账号"),
-            children: account?.provisioned ? (
-              <Tag color={statusColor(account.status ?? "active")}>
-                {t(statusLabel[account.status ?? "active"] ?? account.status ?? "")}
-              </Tag>
-            ) : (
-              <Tag>{t("未开通")}</Tag>
-            ),
-          },
-          { key: "login", label: t("登录手机号"), children: account?.loginPhoneMasked || "—" },
-          {
-            key: "membership",
-            label: t("会员状态"),
-            children: membership ? (
-              <Tag color={statusColor(membership.status)}>
-                {t(statusLabel[membership.status] ?? membership.status)}
-              </Tag>
-            ) : (
-              t("未开通会员")
-            ),
-          },
-          { key: "level", label: t("会员等级"), children: membership?.levelName || "—" },
-          { key: "firstOrder", label: t("首单时间"), children: dateTime(membership?.firstOrderAt) },
-          { key: "joined", label: t("会员创建时间"), children: dateTime(membership?.createdAt) },
-        ]}
-      />
-      {Boolean(overview.membershipPlanAssignments.length) && (
-        <ListSection
-          title={t("会员方案授予")}
-          style={{ marginTop: "var(--rental-layout-section-gap)" }}
-        >
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={overview.membershipPlanAssignments}
-            pagination={false}
-            scroll={{ x: 820 }}
-            columns={[
-              { title: t("方案"), dataIndex: "planName" },
-              { title: t("来源"), dataIndex: "source" },
+    <div className={styles.detailStack}>
+      <section className={styles.detailPanel}>
+        <header className={styles.detailPanelHeader}>
+          <h3 className={styles.detailPanelTitle}>{t("账号与会员状态")}</h3>
+        </header>
+        <div className={styles.detailPanelBody}>
+          <RecordFacts
+            items={[
               {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (value) => (
-                  <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
+                key: "account",
+                label: "登录账号",
+                value: account?.provisioned ? (
+                  <DataTableStatus variant="soft" tone={statusTone(account.status ?? "active")}>
+                    {t(statusLabel[account.status ?? "active"] ?? account.status ?? "")}
+                  </DataTableStatus>
+                ) : (
+                  <DataTableStatus variant="soft" tone="neutral">
+                    {t("未开通")}
+                  </DataTableStatus>
                 ),
               },
+              { key: "login", label: "登录手机号", value: account?.loginPhoneMasked || "—" },
               {
-                title: t("有效期"),
-                render: (_, row) => `${dateTime(row.effectiveFrom)} ~ ${dateTime(row.effectiveTo)}`,
+                key: "membership",
+                label: "会员状态",
+                value: membership ? (
+                  <DataTableStatus variant="soft" tone={statusTone(membership.status)}>
+                    {t(statusLabel[membership.status] ?? membership.status)}
+                  </DataTableStatus>
+                ) : (
+                  t("未开通会员")
+                ),
               },
-              { title: t("原因"), dataIndex: "reason", render: (value) => value || "—" },
-              { title: t("撤销原因"), dataIndex: "revokeReason", render: (value) => value || "—" },
+              { key: "level", label: "会员等级", value: membership?.levelName || "—" },
+              { key: "firstOrder", label: "首单时间", value: dateTime(membership?.firstOrderAt), wide: true },
+              { key: "joined", label: "会员创建时间", value: dateTime(membership?.createdAt), wide: true },
             ]}
           />
-        </ListSection>
+        </div>
+      </section>
+      {Boolean(overview.membershipPlanAssignments.length) && (
+        <div className={styles.detailPanel}>
+          <div className={styles.detailPanelBody}>
+            <ListSection title={t("会员方案授予")}>
+              <Table
+                size="small"
+                rowKey="id"
+                dataSource={overview.membershipPlanAssignments}
+                pagination={false}
+                scroll={{ x: 820 }}
+                columns={[
+                  { title: t("方案"), dataIndex: "planName" },
+                  { title: t("来源"), dataIndex: "source" },
+                  {
+                    title: t("状态"),
+                    dataIndex: "status",
+                    render: (value) => (
+                      <DataTableStatus variant="soft" tone={statusTone(value)}>
+                        {t(statusLabel[value] ?? value)}
+                      </DataTableStatus>
+                    ),
+                  },
+                  {
+                    title: t("有效期"),
+                    render: (_, row) => `${dateTime(row.effectiveFrom)} ~ ${dateTime(row.effectiveTo)}`,
+                  },
+                  { title: t("原因"), dataIndex: "reason", render: (value) => value || "—" },
+                  { title: t("撤销原因"), dataIndex: "revokeReason", render: (value) => value || "—" },
+                ]}
+              />
+            </ListSection>
+          </div>
+        </div>
       )}
       {Boolean(overview.corporateRelations.length) && (
-        <ListSection
-          title={t("企业关系")}
-          style={{ marginTop: "var(--rental-layout-section-gap)" }}
-        >
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={overview.corporateRelations}
-            pagination={false}
-            columns={[
-              {
-                title: t("企业"),
-                dataIndex: "corporateName",
-                render: (_, row) => (
-                  <CustomerPreview
-                    customerId={row.corporateCustomerId}
-                    name={row.corporateName}
-                    type="corporate"
-                  />
-                ),
-              },
-              {
-                title: t("个人会员"),
-                dataIndex: "personalCustomerName",
-                render: (_, row) => (
-                  <CustomerPreview
-                    customerId={row.personalCustomerId}
-                    name={row.personalCustomerName}
-                    type="personal"
-                  />
-                ),
-              },
-              {
-                title: t("角色"),
-                dataIndex: "role",
-                render: (value) => (value === "admin" ? t("企业管理员") : t("员工")),
-              },
-              { title: t("部门"), dataIndex: "department", render: (value) => value || "—" },
-              { title: t("工号"), dataIndex: "employeeNo", render: (value) => value || "—" },
-              {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (value) => (
-                  <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
-                ),
-              },
-            ]}
-          />
-        </ListSection>
+        <div className={styles.detailPanel}>
+          <div className={styles.detailPanelBody}>
+            <ListSection title={t("企业关系")}>
+              <Table
+                size="small"
+                rowKey="id"
+                dataSource={overview.corporateRelations}
+                pagination={false}
+                columns={[
+                  {
+                    title: t("企业"),
+                    dataIndex: "corporateName",
+                    render: (_, row) => (
+                      <CustomerPreview
+                        customerId={row.corporateCustomerId}
+                        name={row.corporateName}
+                        type="corporate"
+                      />
+                    ),
+                  },
+                  {
+                    title: t("个人会员"),
+                    dataIndex: "personalCustomerName",
+                    render: (_, row) => (
+                      <CustomerPreview
+                        customerId={row.personalCustomerId}
+                        name={row.personalCustomerName}
+                        type="personal"
+                      />
+                    ),
+                  },
+                  {
+                    title: t("角色"),
+                    dataIndex: "role",
+                    render: (value) => (
+                      <span className={styles.neutralChip}>
+                        {value === "admin" ? t("企业管理员") : t("员工")}
+                      </span>
+                    ),
+                  },
+                  { title: t("部门"), dataIndex: "department", render: (value) => value || "—" },
+                  { title: t("工号"), dataIndex: "employeeNo", render: (value) => value || "—" },
+                  {
+                    title: t("状态"),
+                    dataIndex: "status",
+                    render: (value) => (
+                      <DataTableStatus variant="soft" tone={statusTone(value)}>
+                        {t(statusLabel[value] ?? value)}
+                      </DataTableStatus>
+                    ),
+                  },
+                ]}
+              />
+            </ListSection>
+          </div>
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -464,61 +508,70 @@ function QualificationTab({
   const { t } = useLocale();
   const { dateTime, dateOnly } = useProfileDates();
   return (
-    <>
-      <Space style={{ marginBottom: 12 }}>
+    <section className={styles.detailPanel}>
+      <header className={styles.detailPanelHeader}>
+        <div className={styles.detailPanelTitleGroup}>
+          <h3 className={styles.detailPanelTitle}>{t("品类资质档案")}</h3>
+          <p className={styles.detailPanelDesc}>
+            {t("证件适用范围按提交时经营空间固化，历史审核记录只追加不覆盖。")}
+          </p>
+        </div>
         <Button type="primary" disabled={!canManage} onClick={onQualification}>
           {t("提交/补充资质")}
         </Button>
-        <span style={{ color: "var(--text-secondary)" }}>
-          {t("证件适用范围按提交时经营空间固化，历史审核记录只追加不覆盖。")}
-        </span>
-      </Space>
-      {revisions.length ? (
-        <Table<CustomerQualificationRevision>
-          size="small"
-          rowKey="id"
-          dataSource={revisions}
-          pagination={{ defaultPageSize: 20 }}
-          scroll={{ x: 980 }}
-          columns={[
-            { title: t("证件类型"), dataIndex: "qualificationType" },
-            {
-              title: t("证件编号"),
-              dataIndex: "referenceNoMasked",
-              render: (value) => value || "—",
-            },
-            {
-              title: t("品类"),
-              dataIndex: "categoryCode",
-              render: (value) => t(categoryLabel(value)),
-            },
-            { title: t("提交空间"), dataIndex: "workspaceId" },
-            {
-              title: t("证件状态"),
-              dataIndex: "qualificationStatus",
-              render: (value) => (
-                <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
-              ),
-            },
-            {
-              title: t("审核状态"),
-              dataIndex: "reviewStatus",
-              render: (value) => (
-                <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
-              ),
-            },
-            {
-              title: t("有效期"),
-              render: (_, row) => `${dateOnly(row.issuedAt)} ~ ${dateOnly(row.expiresAt)}`,
-            },
-            { title: t("提交时间"), dataIndex: "submittedAt", render: dateTime },
-            { title: t("审核意见"), dataIndex: "reviewReason", render: (value) => value || "—" },
-          ]}
-        />
-      ) : (
-        <Empty description={t("暂无资质提交记录")} />
-      )}
-    </>
+      </header>
+      <div className={styles.detailPanelBody}>
+        {revisions.length ? (
+          <Table<CustomerQualificationRevision>
+            size="small"
+            rowKey="id"
+            dataSource={revisions}
+            pagination={{ defaultPageSize: 20 }}
+            scroll={{ x: 980 }}
+            columns={[
+              { title: t("证件类型"), dataIndex: "qualificationType" },
+              {
+                title: t("证件编号"),
+                dataIndex: "referenceNoMasked",
+                render: (value) => value || "—",
+              },
+              {
+                title: t("品类"),
+                dataIndex: "categoryCode",
+                render: (value) => <span className={styles.neutralChip}>{t(categoryLabel(value))}</span>,
+              },
+              { title: t("提交空间"), dataIndex: "workspaceId" },
+              {
+                title: t("证件状态"),
+                dataIndex: "qualificationStatus",
+                render: (value) => (
+                  <DataTableStatus variant="soft" tone={statusTone(value)}>
+                    {t(statusLabel[value] ?? value)}
+                  </DataTableStatus>
+                ),
+              },
+              {
+                title: t("审核状态"),
+                dataIndex: "reviewStatus",
+                render: (value) => (
+                  <DataTableStatus variant="soft" tone={statusTone(value)}>
+                    {t(statusLabel[value] ?? value)}
+                  </DataTableStatus>
+                ),
+              },
+              {
+                title: t("有效期"),
+                render: (_, row) => `${dateOnly(row.issuedAt)} ~ ${dateOnly(row.expiresAt)}`,
+              },
+              { title: t("提交时间"), dataIndex: "submittedAt", render: dateTime },
+              { title: t("审核意见"), dataIndex: "reviewReason", render: (value) => value || "—" },
+            ]}
+          />
+        ) : (
+          <Empty description={t("暂无资质提交记录")} />
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -539,98 +592,115 @@ function BenefitsTab({ overview }: { overview: CustomerProfileOverview }) {
     !overview.benefits.rewards.length &&
     !overview.benefits.coupons.length
   )
-    return <Empty description={t("暂无积分与权益记录")} />;
+    return (
+      <div className={styles.detailPanel}>
+        <div className={styles.detailPanelBody}>
+          <Empty description={t("暂无积分与权益记录")} />
+        </div>
+      </div>
+    );
   return (
-    <>
+    <div className={styles.detailStack}>
       {overview.benefits.accounts.map((account: CustomerProfileBenefitAccount) => (
-        <section key={account.workspaceId}>
-          <h2 className={profileStyles.sectionTitle}>
-            {account.workspaceName} <Tag>{t(categoryLabel(account.categoryCode))}</Tag>
-          </h2>
-          <RecordFacts
-            items={[
-              { key: "points", label: "积分", value: account.pointsBalance },
-              { key: "balance", label: "营销余额", value: account.marketingBalance.toFixed(2) },
-              { key: "coupons", label: "奖励券", value: account.availableRewardCouponCount },
-              { key: "updated", label: "更新于", value: dateTime(account.updatedAt) },
-            ]}
-          />
+        <section key={account.workspaceId} className={styles.detailPanel}>
+          <header className={styles.detailPanelHeader}>
+            <div className={styles.detailPanelTitleRow}>
+              <h3 className={styles.detailPanelTitle}>{account.workspaceName}</h3>
+              <span className={styles.neutralChip}>{t(categoryLabel(account.categoryCode))}</span>
+            </div>
+          </header>
+          <div className={styles.detailPanelBody}>
+            <RecordFacts
+              items={[
+                { key: "points", label: "积分", value: account.pointsBalance },
+                { key: "balance", label: "营销余额", value: account.marketingBalance.toFixed(2) },
+                { key: "coupons", label: "奖励券", value: account.availableRewardCouponCount },
+                { key: "updated", label: "更新于", value: dateTime(account.updatedAt) },
+              ]}
+            />
+          </div>
         </section>
       ))}
 
       {Boolean(overview.benefits.rewards.length) && (
-        <ListSection
-          title={t("积分与奖励流水")}
-          style={{ marginTop: "var(--rental-layout-section-gap)" }}
-        >
-          <Table<CustomerProfileRewardEntry>
-            size="small"
-            rowKey="id"
-            dataSource={overview.benefits.rewards}
-            pagination={{ defaultPageSize: 20 }}
-            scroll={{ x: 820 }}
-            columns={[
-              { title: t("空间"), render: (_, row) => row.workspaceName },
-              {
-                title: t("类型"),
-                dataIndex: "rewardType",
-                render: (value) =>
-                  value === "points"
-                    ? t("积分")
-                    : value === "balance"
-                      ? t("营销余额")
-                      : value === "coupon"
-                        ? t("奖励券")
-                        : t(value),
-              },
-              { title: t("变动"), dataIndex: "amount" },
-              { title: t("触发来源"), dataIndex: "triggerType" },
-              {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (value) => (
-                  <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
-                ),
-              },
-              { title: t("原因"), dataIndex: "reason" },
-              { title: t("时间"), dataIndex: "createdAt", render: dateTime },
-            ]}
-          />
-        </ListSection>
+        <div className={styles.detailPanel}>
+          <div className={styles.detailPanelBody}>
+            <ListSection title={t("积分与奖励流水")}>
+              <Table<CustomerProfileRewardEntry>
+                size="small"
+                rowKey="id"
+                dataSource={overview.benefits.rewards}
+                pagination={{ defaultPageSize: 20 }}
+                scroll={{ x: 820 }}
+                columns={[
+                  { title: t("空间"), render: (_, row) => row.workspaceName },
+                  {
+                    title: t("类型"),
+                    dataIndex: "rewardType",
+                    render: (value) =>
+                      value === "points"
+                        ? t("积分")
+                        : value === "balance"
+                          ? t("营销余额")
+                          : value === "coupon"
+                            ? t("奖励券")
+                            : t(value),
+                  },
+                  { title: t("变动"), dataIndex: "amount", align: "right" },
+                  { title: t("触发来源"), dataIndex: "triggerType" },
+                  {
+                    title: t("状态"),
+                    dataIndex: "status",
+                    render: (value) => (
+                      <DataTableStatus variant="soft" tone={statusTone(value)}>
+                        {t(statusLabel[value] ?? value)}
+                      </DataTableStatus>
+                    ),
+                  },
+                  { title: t("原因"), dataIndex: "reason" },
+                  { title: t("时间"), dataIndex: "createdAt", render: dateTime },
+                ]}
+              />
+            </ListSection>
+          </div>
+        </div>
       )}
       {Boolean(overview.benefits.coupons.length) && (
-        <ListSection
-          title={t("客户优惠券")}
-          style={{ marginTop: "var(--rental-layout-section-gap)" }}
-        >
-          <Table<CustomerProfileCouponEntry>
-            size="small"
-            rowKey="id"
-            dataSource={overview.benefits.coupons}
-            pagination={{ defaultPageSize: 20 }}
-            scroll={{ x: 920 }}
-            columns={[
-              { title: t("空间"), dataIndex: "workspaceName" },
-              { title: t("优惠券"), dataIndex: "templateName" },
-              { title: t("版本"), dataIndex: "templateVersion" },
-              { title: t("面值"), render: (_, row) => `${row.discountType} ${row.discountValue}` },
-              {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (value) => (
-                  <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>
-                ),
-              },
-              {
-                title: t("有效期"),
-                render: (_, row) => `${dateOnly(row.effectiveFrom)} ~ ${dateOnly(row.effectiveTo)}`,
-              },
-              { title: t("发放原因"), dataIndex: "grantReason" },
-            ]}
-          />
-        </ListSection>
+        <div className={styles.detailPanel}>
+          <div className={styles.detailPanelBody}>
+            <ListSection title={t("客户优惠券")}>
+              <Table<CustomerProfileCouponEntry>
+                size="small"
+                rowKey="id"
+                dataSource={overview.benefits.coupons}
+                pagination={{ defaultPageSize: 20 }}
+                scroll={{ x: 920 }}
+                columns={[
+                  { title: t("空间"), dataIndex: "workspaceName" },
+                  { title: t("优惠券"), dataIndex: "templateName" },
+                  { title: t("版本"), dataIndex: "templateVersion" },
+                  { title: t("面值"), render: (_, row) => `${row.discountType} ${row.discountValue}` },
+                  {
+                    title: t("状态"),
+                    dataIndex: "status",
+                    render: (value) => (
+                      <DataTableStatus variant="soft" tone={statusTone(value)}>
+                        {t(statusLabel[value] ?? value)}
+                      </DataTableStatus>
+                    ),
+                  },
+                  {
+                    title: t("有效期"),
+                    render: (_, row) => `${dateOnly(row.effectiveFrom)} ~ ${dateOnly(row.effectiveTo)}`,
+                  },
+                  { title: t("发放原因"), dataIndex: "grantReason" },
+                ]}
+              />
+            </ListSection>
+          </div>
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -657,72 +727,81 @@ function OrdersTab({
       />
     );
   return (
-    <Table<CustomerProfileOrder>
-      size="small"
-      rowKey="id"
-      dataSource={overview.orders.items}
-      scroll={{ x: 980 }}
-      pagination={{
-        current: overview.orders.page,
-        pageSize: overview.orders.pageSize,
-        total: overview.orders.total,
-        showSizeChanger: true,
-        onChange: onPageChange,
-      }}
-      columns={[
-        { title: t("订单号"), dataIndex: "orderNo" },
-        { title: t("经营空间"), dataIndex: "workspaceName" },
-        {
-          title: t("品类"),
-          dataIndex: "categoryCode",
-          render: (value: string) => t(categoryLabel(value)),
-        },
-        {
-          title: t("关联身份"),
-          render: (_, row) => (
-            <Space wrap>
-              {row.relation.map((item) => (
-                <Tag key={item}>{t(relationLabel[item] ?? item)}</Tag>
-              ))}
-            </Space>
-          ),
-        },
-        {
-          title: t("订单状态"),
-          dataIndex: "status",
-          render: (value) => <Tag color={statusColor(value)}>{t(statusLabel[value] ?? value)}</Tag>,
-        },
-        {
-          title: t("租期"),
-          render: (_, row) =>
-            `${dateTime(row.startAt)} ~ ${dateTime(row.effectiveEndAt ?? row.endAt)}`,
-        },
-        {
-          title: t("应收"),
-          render: (_, row) =>
-            overview.access?.orderAmounts === "restricted"
-              ? t("财务信息受限")
-              : row.finalPayableAmount === undefined
-                ? "—"
-                : money(row.finalPayableAmount, row.currency),
-        },
-        { title: t("创建时间"), dataIndex: "createdAt", render: dateTime },
-        ...(canViewOrders
-          ? [
-              {
-                title: t("操作"),
-                key: "action",
-                fixed: "right" as const,
-                render: (_: unknown, row: CustomerProfileOrder) => (
-                  <Button type="link" onClick={() => onOpenOrder(row.id)}>
-                    {t("查看订单")}
-                  </Button>
-                ),
-              },
-            ]
-          : []),
-      ]}
-    />
+    <div className={styles.detailPanel}>
+      <div className={styles.detailPanelBody}>
+        <Table<CustomerProfileOrder>
+          size="small"
+          rowKey="id"
+          dataSource={overview.orders.items}
+          scroll={{ x: 980 }}
+          pagination={{
+            current: overview.orders.page,
+            pageSize: overview.orders.pageSize,
+            total: overview.orders.total,
+            showSizeChanger: true,
+            onChange: onPageChange,
+          }}
+          columns={[
+            { title: t("订单号"), dataIndex: "orderNo" },
+            { title: t("经营空间"), dataIndex: "workspaceName" },
+            {
+              title: t("品类"),
+              dataIndex: "categoryCode",
+              render: (value: string) => <span className={styles.neutralChip}>{t(categoryLabel(value))}</span>,
+            },
+            {
+              title: t("关联身份"),
+              render: (_, row) => (
+                <Space wrap size={[4, 4]}>
+                  {row.relation.map((item) => (
+                    <span className={styles.neutralChip} key={item}>{t(relationLabel[item] ?? item)}</span>
+                  ))}
+                </Space>
+              ),
+            },
+            {
+              title: t("订单状态"),
+              dataIndex: "status",
+              render: (value) => (
+                <DataTableStatus variant="soft" tone={statusTone(value)}>
+                  {t(statusLabel[value] ?? value)}
+                </DataTableStatus>
+              ),
+            },
+            {
+              title: t("租期"),
+              render: (_, row) =>
+                `${dateTime(row.startAt)} ~ ${dateTime(row.effectiveEndAt ?? row.endAt)}`,
+            },
+            {
+              title: t("应收"),
+              align: "right",
+              render: (_, row) =>
+                overview.access?.orderAmounts === "restricted"
+                  ? t("财务信息受限")
+                  : row.finalPayableAmount === undefined
+                    ? "—"
+                    : <span className={styles.tabular}>{money(row.finalPayableAmount, row.currency)}</span>,
+            },
+            { title: t("创建时间"), dataIndex: "createdAt", render: dateTime },
+            ...(canViewOrders
+              ? [
+                  {
+                    title: t("操作"),
+                    key: "action",
+                    fixed: "right" as const,
+                    render: (_: unknown, row: CustomerProfileOrder) => (
+                      <Button type="link" onClick={() => onOpenOrder(row.id)}>
+                        {t("查看订单")}
+                      </Button>
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -745,86 +824,104 @@ function AuditTab({
       />
     );
   if (canReveal && !overview.statusHistory.length && !overview.sensitiveAccess?.length)
-    return <Empty description={t("暂无状态或访问记录")} />;
+    return (
+      <div className={styles.detailPanel}>
+        <div className={styles.detailPanelBody}>
+          <Empty description={t("暂无状态或访问记录")} />
+        </div>
+      </div>
+    );
   return (
-    <>
+    <div className={styles.detailStack}>
       {Boolean(overview.statusHistory.length) && (
-        <ListSection
-          title={t("状态历史")}
-          style={{ marginTop: "var(--rental-layout-section-gap)" }}
-        >
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={overview.statusHistory}
-            pagination={{ defaultPageSize: 20 }}
-            columns={[
-              { title: t("时间"), dataIndex: "at", render: dateTime },
-              { title: t("范围"), dataIndex: "scope" },
-              { title: t("动作"), dataIndex: "action" },
-              {
-                title: t("状态变化"),
-                render: (_, row) => `${row.fromStatus ?? "—"} → ${row.toStatus}`,
-              },
-              { title: t("原因"), dataIndex: "reason" },
-              { title: t("操作人"), dataIndex: "operator", render: (value) => value || "—" },
-            ]}
-          />
-        </ListSection>
+        <div className={styles.detailPanel}>
+          <div className={styles.detailPanelBody}>
+            <ListSection title={t("状态历史")}>
+              <Table
+                size="small"
+                rowKey="id"
+                dataSource={overview.statusHistory}
+                pagination={{ defaultPageSize: 20 }}
+                columns={[
+                  { title: t("时间"), dataIndex: "at", render: dateTime },
+                  { title: t("范围"), dataIndex: "scope" },
+                  { title: t("动作"), dataIndex: "action" },
+                  {
+                    title: t("状态变化"),
+                    render: (_, row) => `${row.fromStatus ?? "—"} → ${row.toStatus}`,
+                  },
+                  { title: t("原因"), dataIndex: "reason" },
+                  { title: t("操作人"), dataIndex: "operator", render: (value) => value || "—" },
+                ]}
+              />
+            </ListSection>
+          </div>
+        </div>
       )}
-      <ListSection title={t("敏感资料访问审计")}>
-        {!canReveal && (
-          <Alert
-            type="info"
-            showIcon
-            title={t("敏感访问审计需要单独的客户敏感资料解密权限")}
-            description={t("基础资料仍可按脱敏结果查看；没有该权限时不返回访问画像。")}
-          />
-        )}
-        {canReveal && overview.sensitiveAccess?.length ? (
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={overview.sensitiveAccess}
-            pagination={{ defaultPageSize: 20 }}
-            columns={[
-              { title: t("时间"), dataIndex: "at", render: dateTime },
-              {
-                title: t("字段"),
-                dataIndex: "field",
-                render: (value) =>
-                  t(
-                    (
-                      {
-                        customer_detail: "客户资料",
-                        customer_identity_verifications: "实名核验记录",
-                      } as Record<string, string>
-                    )[value] ?? value,
-                  ),
-              },
-              {
-                title: t("动作"),
-                dataIndex: "action",
-                render: (value) =>
-                  t(
-                    ({ detail: "查看资料", reveal: "查看明文" } as Record<string, string>)[value] ??
-                      value,
-                  ),
-              },
-              {
-                title: t("是否看到明文"),
-                dataIndex: "revealed",
-                render: (value) => (value ? <Tag color="warning">{t("是")}</Tag> : t("否")),
-              },
-              { title: t("操作人"), dataIndex: "operator", render: (value) => value || "—" },
-              { title: t("原因"), dataIndex: "reason", render: (value) => value || "—" },
-            ]}
-          />
-        ) : canReveal ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无敏感资料访问记录")} />
-        ) : null}
-      </ListSection>
-    </>
+      <div className={styles.detailPanel}>
+        <div className={styles.detailPanelBody}>
+          <ListSection title={t("敏感资料访问审计")}>
+            {!canReveal && (
+              <Alert
+                type="info"
+                showIcon
+                title={t("敏感访问审计需要单独的客户敏感资料解密权限")}
+                description={t("基础资料仍可按脱敏结果查看；没有该权限时不返回访问画像。")}
+              />
+            )}
+            {canReveal && overview.sensitiveAccess?.length ? (
+              <Table
+                size="small"
+                rowKey="id"
+                dataSource={overview.sensitiveAccess}
+                pagination={{ defaultPageSize: 20 }}
+                columns={[
+                  { title: t("时间"), dataIndex: "at", render: dateTime },
+                  {
+                    title: t("字段"),
+                    dataIndex: "field",
+                    render: (value) =>
+                      t(
+                        (
+                          {
+                            customer_detail: "客户资料",
+                            customer_identity_verifications: "实名核验记录",
+                          } as Record<string, string>
+                        )[value] ?? value,
+                      ),
+                  },
+                  {
+                    title: t("动作"),
+                    dataIndex: "action",
+                    render: (value) =>
+                      t(
+                        ({ detail: "查看资料", reveal: "查看明文" } as Record<string, string>)[value] ??
+                          value,
+                      ),
+                  },
+                  {
+                    title: t("是否看到明文"),
+                    dataIndex: "revealed",
+                    render: (value) =>
+                      value ? (
+                        <DataTableStatus variant="soft" tone="warning">
+                          {t("是")}
+                        </DataTableStatus>
+                      ) : (
+                        t("否")
+                      ),
+                  },
+                  { title: t("操作人"), dataIndex: "operator", render: (value) => value || "—" },
+                  { title: t("原因"), dataIndex: "reason", render: (value) => value || "—" },
+                ]}
+              />
+            ) : canReveal ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无敏感资料访问记录")} />
+            ) : null}
+          </ListSection>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1066,7 +1163,7 @@ export function CustomerProfileDetails({
             key: "identity",
             label: t("实名认证"),
             children: (
-              <Space orientation="vertical" size={16} style={{ display: "flex" }}>
+              <div className={styles.detailStack}>
                 <Alert
                   type="warning"
                   showIcon
@@ -1076,155 +1173,165 @@ export function CustomerProfileDetails({
                   )}
                 />
                 {canManage && (
-                  <Card size="small" title={t("新增核验记录")}>
-                    <Form
-                      {...identityEditor.formProps}
-                      form={identityForm}
-                      layout="vertical"
-                      disabled={!editable || saveIdentityVerification.isPending}
-                    >
-                      <Row gutter={12}>
-                        <Col xs={24} sm={12}>
-                          <Form.Item
-                            name="credentialType"
-                            label={t("证件类型")}
-                            rules={[{ required: true }]}
-                          >
-                            <Select
-                              options={[
-                                { value: "identity_card", label: t("身份证") },
-                                { value: "passport", label: t("护照") },
-                                { value: "national_id", label: t("其他法定身份证件") },
-                              ]}
-                            />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} sm={12}>
-                          <Form.Item
-                            name="result"
-                            label={t("核验结论")}
-                            rules={[{ required: true }]}
-                          >
-                            <Select
-                              options={[
-                                { value: "verified", label: t("核验通过") },
-                                { value: "rejected", label: t("核验未通过") },
-                                { value: "revoked", label: t("撤销既有核验") },
-                              ]}
-                            />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-                      <Form.Item label={t("证件影像或核验凭证")}>
-                        <Upload
-                          accept="image/jpeg,image/png,image/webp,application/pdf"
-                          multiple
-                          maxCount={5}
-                          disabled={!editable || saveIdentityVerification.isPending}
-                          fileList={identityFiles}
-                          customRequest={identityUploadRequest}
-                          onChange={({ fileList }) =>
-                            setIdentityFiles(
-                              fileList as UploadFile<{ id: string; mimeType: string }>[],
-                            )
-                          }
-                        >
-                          <Button disabled={!canManage || saveIdentityVerification.isPending}>
-                            {t("上传证据")}
-                          </Button>
-                        </Upload>
-                      </Form.Item>
-                      <Form.Item
-                        name="reason"
-                        label={t("核验说明/原因")}
-                        rules={[{ required: true, whitespace: true, max: 500 }]}
+                  <section className={styles.detailPanel}>
+                    <header className={styles.detailPanelHeader}>
+                      <h3 className={styles.detailPanelTitle}>{t("新增核验记录")}</h3>
+                    </header>
+                    <div className={styles.detailPanelBody}>
+                      <Form
+                        {...identityEditor.formProps}
+                        form={identityForm}
+                        layout="vertical"
+                        disabled={!editable || saveIdentityVerification.isPending}
                       >
-                        <Input.TextArea rows={3} maxLength={500} showCount />
-                      </Form.Item>
-                      <SaveButton
-                        disabled={
-                          !editable || identityFiles.some((file) => file.status === "uploading")
-                        }
-                        label={t("保存核验记录")}
-                        form={{ ...identityForm, validateFields: identityEditor.validate }}
-                        pending={saveIdentityVerification.isPending}
-                        onSave={identityEditor.submit}
-                      />
-                    </Form>
-                  </Card>
+                        <Row gutter={12}>
+                          <Col xs={24} sm={12}>
+                            <Form.Item
+                              name="credentialType"
+                              label={t("证件类型")}
+                              rules={[{ required: true }]}
+                            >
+                              <Select
+                                options={[
+                                  { value: "identity_card", label: t("身份证") },
+                                  { value: "passport", label: t("护照") },
+                                  { value: "national_id", label: t("其他法定身份证件") },
+                                ]}
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={12}>
+                            <Form.Item
+                              name="result"
+                              label={t("核验结论")}
+                              rules={[{ required: true }]}
+                            >
+                              <Select
+                                options={[
+                                  { value: "verified", label: t("核验通过") },
+                                  { value: "rejected", label: t("核验未通过") },
+                                  { value: "revoked", label: t("撤销既有核验") },
+                                ]}
+                              />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+                        <Form.Item label={t("证件影像或核验凭证")}>
+                          <Upload
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            multiple
+                            maxCount={5}
+                            disabled={!editable || saveIdentityVerification.isPending}
+                            fileList={identityFiles}
+                            customRequest={identityUploadRequest}
+                            onChange={({ fileList }) =>
+                              setIdentityFiles(
+                                fileList as UploadFile<{ id: string; mimeType: string }>[],
+                              )
+                            }
+                          >
+                            <Button disabled={!canManage || saveIdentityVerification.isPending}>
+                              {t("上传证据")}
+                            </Button>
+                          </Upload>
+                        </Form.Item>
+                        <Form.Item
+                          name="reason"
+                          label={t("核验说明/原因")}
+                          rules={[{ required: true, whitespace: true, max: 500 }]}
+                        >
+                          <Input.TextArea rows={3} maxLength={500} showCount />
+                        </Form.Item>
+                        <SaveButton
+                          disabled={
+                            !editable || identityFiles.some((file) => file.status === "uploading")
+                          }
+                          label={t("保存核验记录")}
+                          form={{ ...identityForm, validateFields: identityEditor.validate }}
+                          pending={saveIdentityVerification.isPending}
+                          onSave={identityEditor.submit}
+                        />
+                      </Form>
+                    </div>
+                  </section>
                 )}
-                <ListSection title={t("核验历史")}>
-                  <QueryState
-                    loading={identityVerifications.isLoading}
-                    error={identityVerifications.error}
-                    onRetry={() => identityVerifications.refetch({ throwOnError: true })}
-                  >
-                    {identityVerifications.data?.length ? (
-                      <Table<CustomerIdentityVerificationSummary>
-                        size="small"
-                        rowKey="id"
-                        onRefresh={() => identityVerifications.refetch()}
+                <div className={styles.detailPanel}>
+                  <div className={styles.detailPanelBody}>
+                    <ListSection title={t("核验历史")}>
+                      <QueryState
                         loading={identityVerifications.isLoading}
-                        refreshing={identityVerifications.isFetching}
-                        dataSource={identityVerifications.data}
-                        pagination={{ defaultPageSize: 20 }}
-                        scroll={{ x: 800 }}
-                        columns={[
-                          { title: t("证件类型"), dataIndex: "credentialType" },
-                          {
-                            title: t("结论"),
-                            dataIndex: "result",
-                            render: (value) => (
-                              <Tag
-                                color={
-                                  value === "verified"
-                                    ? "success"
-                                    : value === "revoked"
-                                      ? "default"
-                                      : "error"
-                                }
-                              >
-                                {t(
-                                  value === "verified"
-                                    ? "已认证"
-                                    : value === "revoked"
-                                      ? "已撤销"
-                                      : "未通过",
-                                )}
-                              </Tag>
-                            ),
-                          },
-                          { title: t("核验人"), dataIndex: "reviewerName" },
-                          { title: t("核验时间"), dataIndex: "reviewedAt", render: dateTime },
-                          { title: t("原因"), dataIndex: "reason" },
-                          {
-                            title: t("证据"),
-                            dataIndex: "evidenceFileAssetIds",
-                            render: (ids: string[]) =>
-                              ids.length ? (
-                                <Space wrap>
-                                  {ids.map((id) => (
-                                    <Button
-                                      key={id}
-                                      type="link"
-                                      onClick={() => openIdentityEvidence(id)}
-                                    >
-                                      {t("查看影像")}
-                                    </Button>
-                                  ))}
-                                </Space>
-                              ) : (
-                                "—"
-                              ),
-                          },
-                        ]}
-                      />
-                    ) : (
-                      <Empty description={t("暂无实名核验记录")} />
-                    )}
-                  </QueryState>
-                </ListSection>
-              </Space>
+                        error={identityVerifications.error}
+                        onRetry={() => identityVerifications.refetch({ throwOnError: true })}
+                      >
+                        {identityVerifications.data?.length ? (
+                          <Table<CustomerIdentityVerificationSummary>
+                            size="small"
+                            rowKey="id"
+                            onRefresh={() => identityVerifications.refetch()}
+                            loading={identityVerifications.isLoading}
+                            refreshing={identityVerifications.isFetching}
+                            dataSource={identityVerifications.data}
+                            pagination={{ defaultPageSize: 20 }}
+                            scroll={{ x: 800 }}
+                            columns={[
+                              { title: t("证件类型"), dataIndex: "credentialType" },
+                              {
+                                title: t("结论"),
+                                dataIndex: "result",
+                                render: (value) => (
+                                  <DataTableStatus
+                                    variant="soft"
+                                    tone={
+                                      value === "verified"
+                                        ? "success"
+                                        : value === "revoked"
+                                          ? "neutral"
+                                          : "error"
+                                    }
+                                  >
+                                    {t(
+                                      value === "verified"
+                                        ? "已认证"
+                                        : value === "revoked"
+                                          ? "已撤销"
+                                          : "未通过",
+                                    )}
+                                  </DataTableStatus>
+                                ),
+                              },
+                              { title: t("核验人"), dataIndex: "reviewerName" },
+                              { title: t("核验时间"), dataIndex: "reviewedAt", render: dateTime },
+                              { title: t("原因"), dataIndex: "reason" },
+                              {
+                                title: t("证据"),
+                                dataIndex: "evidenceFileAssetIds",
+                                render: (ids: string[]) =>
+                                  ids.length ? (
+                                    <Space wrap>
+                                      {ids.map((id) => (
+                                        <Button
+                                          key={id}
+                                          type="link"
+                                          onClick={() => openIdentityEvidence(id)}
+                                        >
+                                          {t("查看影像")}
+                                        </Button>
+                                      ))}
+                                    </Space>
+                                  ) : (
+                                    "—"
+                                  ),
+                              },
+                            ]}
+                          />
+                        ) : (
+                          <Empty description={t("暂无实名核验记录")} />
+                        )}
+                      </QueryState>
+                    </ListSection>
+                  </div>
+                </div>
+              </div>
             ),
           },
         ]
@@ -1332,7 +1439,11 @@ export function CustomerProfileDetails({
                     )}
                   </DataTableStatus>
                   <span>{t("个人会员")}</span>
-                  {current.profile.mergedIntoCustomerId && <Tag color="warning">{t("已合并")}</Tag>}
+                  {current.profile.mergedIntoCustomerId && (
+                    <DataTableStatus variant="soft" tone="warning">
+                      {t("已合并")}
+                    </DataTableStatus>
+                  )}
                 </>
               }
               facts={[

@@ -5,6 +5,7 @@ import {
   Button,
   DataTableMoney,
   DataTableRowActions,
+  DataTableStatus,
   DataTableText,
   DeleteOutlined,
   Form,
@@ -28,7 +29,7 @@ import {
   type UpdateRentalPricingGroupSecurityRatesRequest,
 } from "@rental-os/rental-core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Col, InputNumber, Row, Space, Tag, Typography } from "antd";
+import { Col, InputNumber, Row, Space, Typography } from "antd";
 
 import { Pencil, ShieldCheck } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -86,6 +87,7 @@ function PricingGroupWorkspace() {
       host.canAccess(RENTAL_COMMERCIAL_CORE_ID, [{ resource: "order", action: "create" }])
     );
   const [keyword, setKeyword] = useState("");
+  const [groupFilter, setGroupFilter] = useState<"all" | "enabled" | "priced" | "attention">("all");
   const [editing, setEditing] = useState<RentalPricingGroup>();
   const [open, setOpen] = useState(false);
   const [securityEditing, setSecurityEditing] = useState<RentalPricingGroup>();
@@ -224,14 +226,53 @@ function PricingGroupWorkspace() {
         message.error(error instanceof Error ? error.message : t("资金费率保存失败，请检查规则与待生效调价"));
     },
   });
+  const activeRates = currentVersionDetail.data?.rates ?? [];
+  const pricedGroupIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const rate of activeRates) {
+      ids.add(rate.pricingGroupId ?? rate.itemGroupId);
+    }
+    return ids;
+  }, [activeRates]);
+  const groupSummary = useMemo(() => {
+    const all = pricingGroups.data ?? [];
+    let enabled = 0;
+    let priced = 0;
+    let attention = 0;
+    const memberIds = new Set<string>();
+    for (const group of all) {
+      for (const member of group.members) memberIds.add(member.id);
+      const hasRate = pricedGroupIds.has(group.id);
+      if (group.status === "enabled") enabled += 1;
+      if (hasRate) priced += 1;
+      if (group.status !== "enabled" || !hasRate) attention += 1;
+    }
+    return {
+      total: all.length,
+      enabled,
+      priced,
+      attention,
+      coveredModels: memberIds.size,
+    };
+  }, [pricingGroups.data, pricedGroupIds]);
   const rows = useMemo(
     () =>
-      (pricingGroups.data ?? []).filter((row) =>
-        `${row.code}${row.name}${row.members.map((item) => item.name).join("")}`
+      (pricingGroups.data ?? []).filter((row) => {
+        const hasRate = pricedGroupIds.has(row.id);
+        const matchesFilter =
+          groupFilter === "all"
+            ? true
+            : groupFilter === "enabled"
+              ? row.status === "enabled"
+              : groupFilter === "priced"
+                ? hasRate
+                : row.status !== "enabled" || !hasRate;
+        if (!matchesFilter) return false;
+        return `${row.code}${row.name}${row.members.map((item) => item.name).join("")}`
           .toLowerCase()
-          .includes(keyword.toLowerCase()),
-      ),
-    [pricingGroups.data, keyword],
+          .includes(keyword.toLowerCase());
+      }),
+    [pricingGroups.data, keyword, groupFilter, pricedGroupIds],
   );
   const routeLabel = t(
     resolveTenantNavigationLabels(visibleProfile?.terminology).routes.pricingGroups ?? "定价分组",
@@ -406,156 +447,215 @@ function PricingGroupWorkspace() {
           },
         ]}
       />
-      <ListSection
-        controls={
-          <SearchField
-            label={t("搜索定价分组")}
-            value={keyword}
-            onValueChange={setKeyword}
-            placeholder={t("搜索分组或成员型号")}
-            style={{ width: "var(--rental-control-width-search)" }}
-          />
-        }
-      >
-        <QueryState
-          loading={
-            pricingGroups.isLoading ||
-            settings.isLoading ||
-            rules.isLoading ||
-            versions.isLoading ||
-            currentVersionDetail.isLoading
-          }
-          error={
-            pricingGroups.error ||
-            settings.error ||
-            rules.error ||
-            versions.error ||
-            currentVersionDetail.error
-          }
-          onRetry={() => refreshPricingGroups(true)}
+      <div className={styles.pageScope}>
+        <div
+          className={styles.overviewBar}
+          role="group"
+          aria-label={t("定价分组概览")}
         >
-          <Table<RentalPricingGroup>
-            emptyScene={keyword.trim() ? "search" : "empty"}
-            cardView={pricingGroupCards({
-              t,
-              rates: currentVersionDetail.data?.rates ?? [],
-              models: visibleModels,
-              modelsUnavailableText,
-              defaultUnit: settings.data?.pricing.defaultUnit,
-              money: (value) => formatRentalMoney(value, currency),
-              canEdit: !editorUnavailable,
-              canEditSecurity: !securityUnavailable,
-              edit,
-              security: editSecurityRates,
-            })}
-            exportConfig={{
-              filename: t("定价分组"),
-              fields: [
-                { label: t("编码"), value: (row) => row.code },
-                { label: t("名称"), value: (row) => row.name },
-                { label: t("版本"), value: (row) => row.version },
-                { label: t("状态"), value: (row) => t(row.status === "enabled" ? "已启用" : "已停用") },
-                { label: t("包含的型号"), value: (row) => row.members.map((item) => item.name).join(" / ") },
-              ],
-            }}
-            rowKey="id"
-            onRefresh={() => refreshPricingGroups()}
-            loading={pricingGroups.isLoading}
-            refreshing={pricingGroups.isFetching}
-            dataSource={rows}
-            columns={[
+          {(
+            [
               {
-                title: t("定价分组"),
-                dataIndex: "name",
-                minWidth: ADMIN_TABLE_COLUMN_WIDTH.summary,
-                render: (_, row) => (
-                  <DataTableText primary={row.name} secondary={`${row.code} · v${row.version}`} />
-                ),
+                key: "all",
+                label: t("全部定价分组"),
+                value: groupSummary.total,
+                hint: `${t("覆盖")} ${groupSummary.coveredModels} ${t("个型号")}`,
               },
               {
-                title: locale === "en-US" ? itemGroupLabel : `${t("包含的")}${itemGroupLabel}`,
-                render: (_, row) => (
-                  <Space orientation="vertical" size={4}>
-                    {row.members.length ? (
-                      row.members.map((member) => (
-                        <DataTableText key={member.id} primary={member.name} secondary={member.code} />
-                      ))
-                    ) : (
-                      <span className="muted">{t("未配置")}</span>
-                    )}
-                  </Space>
-                ),
+                key: "enabled",
+                label: t("已启用"),
+                value: groupSummary.enabled,
+                hint: t("当前参与报价与订单计价"),
               },
               {
-                title: t("默认计价"),
-                render: (_, row) =>
-                  row.defaultPricingUnit
-                    ? t(RENTAL_PRICING_UNIT_LABELS[row.defaultPricingUnit] ?? row.defaultPricingUnit)
-                    : t("跟随价格配置"),
+                key: "priced",
+                label: t("已配基本价"),
+                value: groupSummary.priced,
+                hint: currentVersion?.version
+                  ? `${t("生效版本")} ${currentVersion.version}`
+                  : t("当前生效价格版本含基本价"),
               },
               {
-                title: t("当前基本价"),
-                minWidth: ADMIN_TABLE_COLUMN_WIDTH.dateTime,
-                render: (_, row) => {
-                  const rates = (currentVersionDetail.data?.rates ?? []).filter(
-                    (rate) => (rate.pricingGroupId ?? rate.itemGroupId) === row.id,
-                  );
-                  return rates.length ? (
-                    <Space orientation="vertical" size={4}>
-                      {rates.map((rate) => (
-                        <span style={{ whiteSpace: "nowrap" }} key={`${rate.itemGroupId}:${rate.unit}`}>
-                          <DataTableMoney formatted={formatRentalMoney(rate.baseAmount, currency)} />
-                          <span className="muted">
-                            {" "}
-                            / {t(RENTAL_PRICING_UNIT_LABELS[rate.unit] ?? rate.unit)}
-                          </span>
-                        </span>
-                      ))}
-                    </Space>
-                  ) : (
-                    <Tag color="warning">{t("历史分组未配置")}</Tag>
-                  );
+                key: "attention",
+                label: t("待配价或停用"),
+                value: groupSummary.attention,
+                hint: t("缺少基本价或已停用分组"),
+              },
+            ] as const
+          ).map((cell) => {
+            const activeCell = groupFilter === cell.key;
+            return (
+              <button
+                key={cell.key}
+                type="button"
+                className={styles.overviewCell}
+                data-active={activeCell ? "true" : undefined}
+                aria-pressed={activeCell}
+                onClick={() => setGroupFilter(cell.key)}
+              >
+                <span className={styles.overviewLabel}>{cell.label}</span>
+                <div className={styles.overviewMetricRow}>
+                  <span className={styles.overviewValue}>{cell.value}</span>
+                  <span className={styles.overviewUnit}>{t("组")}</span>
+                </div>
+                <p className={styles.overviewHint}>{cell.hint}</p>
+              </button>
+            );
+          })}
+        </div>
+        <ListSection
+          controls={
+            <SearchField
+              label={t("搜索定价分组")}
+              value={keyword}
+              onValueChange={setKeyword}
+              placeholder={t("搜索分组或成员型号")}
+              style={{ width: "var(--rental-control-width-search)" }}
+            />
+          }
+        >
+          <QueryState
+            loading={
+              pricingGroups.isLoading ||
+              settings.isLoading ||
+              rules.isLoading ||
+              versions.isLoading ||
+              currentVersionDetail.isLoading
+            }
+            error={
+              pricingGroups.error ||
+              settings.error ||
+              rules.error ||
+              versions.error ||
+              currentVersionDetail.error
+            }
+            onRetry={() => refreshPricingGroups(true)}
+          >
+            <Table<RentalPricingGroup>
+              emptyScene={keyword.trim() || groupFilter !== "all" ? "search" : "empty"}
+              cardView={pricingGroupCards({
+                t,
+                rates: currentVersionDetail.data?.rates ?? [],
+                models: visibleModels,
+                modelsUnavailableText,
+                defaultUnit: settings.data?.pricing.defaultUnit,
+                money: (value) => formatRentalMoney(value, currency),
+                canEdit: !editorUnavailable,
+                canEditSecurity: !securityUnavailable,
+                edit,
+                security: editSecurityRates,
+              })}
+              exportConfig={{
+                filename: t("定价分组"),
+                fields: [
+                  { label: t("编码"), value: (row) => row.code },
+                  { label: t("名称"), value: (row) => row.name },
+                  { label: t("版本"), value: (row) => row.version },
+                  { label: t("状态"), value: (row) => t(row.status === "enabled" ? "已启用" : "已停用") },
+                  { label: t("包含的型号"), value: (row) => row.members.map((item) => item.name).join(" / ") },
+                ],
+              }}
+              rowKey="id"
+              onRefresh={() => refreshPricingGroups()}
+              loading={pricingGroups.isLoading}
+              refreshing={pricingGroups.isFetching}
+              dataSource={rows}
+              columns={[
+                {
+                  title: t("定价分组"),
+                  dataIndex: "name",
+                  minWidth: ADMIN_TABLE_COLUMN_WIDTH.summary,
+                  render: (_, row) => (
+                    <DataTableText primary={row.name} secondary={`${row.code} · v${row.version}`} />
+                  ),
                 },
-              },
-              {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (value) => (
-                  <Tag color={value === "enabled" ? "success" : "default"}>
-                    {t(value === "enabled" ? "启用" : "停用")}
-                  </Tag>
-                ),
-              },
-              {
-                title: t("操作"),
-                render: (_, row) => (
-                  <DataTableRowActions
-                    primary={{
-                      id: "edit",
-                      label: t("编辑"),
-                      icon: Pencil,
-                      disabled: editorUnavailable || save.isPending,
-                      onSelect: () => edit(row),
-                    }}
-                    details={() => edit(row)}
-                    detailLabel={t("编辑")}
-                    menuLabel={`${row.name} · ${t("更多操作")}`}
-                    actions={[
-                      {
-                        id: "security",
-                        label: t("押金/预授权"),
-                        icon: ShieldCheck,
-                        disabled: securityUnavailable || saveSecurityRates.isPending,
-                        onSelect: () => editSecurityRates(row),
-                      },
-                    ]}
-                  />
-                ),
-              },
-            ]}
-          />
-        </QueryState>
-      </ListSection>
+                {
+                  title: locale === "en-US" ? itemGroupLabel : `${t("包含的")}${itemGroupLabel}`,
+                  render: (_, row) => (
+                    <Space orientation="vertical" size={4}>
+                      {row.members.length ? (
+                        row.members.map((member) => (
+                          <DataTableText key={member.id} primary={member.name} secondary={member.code} />
+                        ))
+                      ) : (
+                        <span className="muted">{t("未配置")}</span>
+                      )}
+                    </Space>
+                  ),
+                },
+                {
+                  title: t("默认计价"),
+                  render: (_, row) =>
+                    row.defaultPricingUnit
+                      ? t(RENTAL_PRICING_UNIT_LABELS[row.defaultPricingUnit] ?? row.defaultPricingUnit)
+                      : t("跟随价格配置"),
+                },
+                {
+                  title: t("当前基本价"),
+                  minWidth: ADMIN_TABLE_COLUMN_WIDTH.dateTime,
+                  render: (_, row) => {
+                    const rates = (currentVersionDetail.data?.rates ?? []).filter(
+                      (rate) => (rate.pricingGroupId ?? rate.itemGroupId) === row.id,
+                    );
+                    return rates.length ? (
+                      <Space orientation="vertical" size={4}>
+                        {rates.map((rate) => (
+                          <span style={{ whiteSpace: "nowrap" }} key={`${rate.itemGroupId}:${rate.unit}`}>
+                            <DataTableMoney formatted={formatRentalMoney(rate.baseAmount, currency)} />
+                            <span className="muted">
+                              {" "}
+                              / {t(RENTAL_PRICING_UNIT_LABELS[rate.unit] ?? rate.unit)}
+                            </span>
+                          </span>
+                        ))}
+                      </Space>
+                    ) : (
+                      <DataTableStatus variant="soft" tone="warning">
+                        {t("历史分组未配置")}
+                      </DataTableStatus>
+                    );
+                  },
+                },
+                {
+                  title: t("状态"),
+                  dataIndex: "status",
+                  render: (value) => (
+                    <DataTableStatus variant="soft" tone={value === "enabled" ? "success" : "neutral"}>
+                      {t(value === "enabled" ? "启用" : "停用")}
+                    </DataTableStatus>
+                  ),
+                },
+                {
+                  title: t("操作"),
+                  render: (_, row) => (
+                    <DataTableRowActions
+                      primary={{
+                        id: "edit",
+                        label: t("编辑"),
+                        icon: Pencil,
+                        disabled: editorUnavailable || save.isPending,
+                        onSelect: () => edit(row),
+                      }}
+                      details={() => edit(row)}
+                      detailLabel={t("编辑")}
+                      menuLabel={`${row.name} · ${t("更多操作")}`}
+                      actions={[
+                        {
+                          id: "security",
+                          label: t("押金/预授权"),
+                          icon: ShieldCheck,
+                          disabled: securityUnavailable || saveSecurityRates.isPending,
+                          onSelect: () => editSecurityRates(row),
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </QueryState>
+        </ListSection>
+      </div>
       <Modal
         presentation="side"
         title={t(editing ? "编辑定价分组" : "新增定价分组")}

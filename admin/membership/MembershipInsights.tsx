@@ -12,19 +12,24 @@ export function InsightColumns({ children }: { children: ReactNode }) {
 export function InsightSection({
   title,
   description,
+  extra,
   children,
 }: {
   title: string;
   description?: string;
+  extra?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className={styles.section}>
-      <header>
-        <h2>{title}</h2>
-        {description && <p>{description}</p>}
+      <header className={styles.sectionHeader}>
+        <div className={styles.sectionHeading}>
+          <h2>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+        {extra ? <div className={styles.sectionExtra}>{extra}</div> : null}
       </header>
-      {children}
+      <div className={styles.sectionBody}>{children}</div>
     </section>
   );
 }

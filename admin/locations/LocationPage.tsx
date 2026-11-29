@@ -6,13 +6,14 @@ import type {
   SaveRentalFulfillmentOperatorRequest,
 } from "@rental-os/rental-core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Col, InputNumber, Row, Space, Tag } from "antd";
+import { Col, InputNumber, Row, Space } from "antd";
 import {
   ActionButton,
   Alert,
   App,
   Button,
   ContentTransition,
+  DataTableStatus,
   DataTableText,
   Form,
   Input,
@@ -34,6 +35,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOrderEditor } from "../orders/useOrderEditor";
 import { locationCapabilities, operatorCapabilities } from "./listCapabilities";
 import { locationCards } from "./locationCards";
+import locationStyles from "./locationCards.module.css";
 import type { RentalLocationPageContext } from "./page-context";
 import { RENTAL_LOCATION_CORE_ID, rentalLocationTitle } from "./pages";
 
@@ -100,6 +102,7 @@ function LocationWorkspace({
     if (!allowed()) throw new Error(t("当前操作不可用"));
   };
   const [keyword, setKeyword] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "delivery" | "disabled">("all");
   const [view, setView] = useState("locations");
   const editorGeneration = useRef(0);
   const [locationEditorState, setLocationEditorState] = useState<LocationEditorState>();
@@ -187,16 +190,43 @@ function LocationWorkspace({
       message.success(t("经营主体已保存"));
     },
   });
+  const locationSummary = useMemo(() => {
+    const all = locations.data ?? [];
+    let enabled = 0;
+    let disabled = 0;
+    let delivery = 0;
+    let selfOperated = 0;
+    let partner = 0;
+    for (const item of all) {
+      if (item.status === "enabled") {
+        enabled += 1;
+        if (item.capabilities.includes("delivery")) delivery += 1;
+      } else {
+        disabled += 1;
+      }
+      if (item.operatorType === "partner") partner += 1;
+      else if (item.operatorType === "self_operated") selfOperated += 1;
+    }
+    return { total: all.length, enabled, disabled, delivery, selfOperated, partner };
+  }, [locations.data]);
   const rows = useMemo(
     () =>
-      (locations.data ?? []).filter(
-        (item) =>
-          !keyword ||
-          `${item.code}${item.name}${item.operatorName}${item.address}${organizationNames.get(item.organizationId ?? "") ?? ""}`
-            .toLowerCase()
-            .includes(keyword.toLowerCase()),
-      ),
-    [keyword, locations.data, organizationNames],
+      (locations.data ?? []).filter((item) => {
+        const matchesStatus =
+          statusFilter === "all"
+            ? true
+            : statusFilter === "enabled"
+              ? item.status === "enabled"
+              : statusFilter === "disabled"
+                ? item.status !== "enabled"
+                : item.status === "enabled" && item.capabilities.includes("delivery");
+        if (!matchesStatus) return false;
+        if (!keyword) return true;
+        return `${item.code}${item.name}${item.operatorName}${item.address}${organizationNames.get(item.organizationId ?? "") ?? ""}`
+          .toLowerCase()
+          .includes(keyword.toLowerCase());
+      }),
+    [keyword, locations.data, organizationNames, statusFilter],
   );
   const locationUnavailable =
     !canManage ||
@@ -212,6 +242,7 @@ function LocationWorkspace({
     t,
     typeLabels: locationTypeLabels,
     capabilityLabels,
+    organizationNames,
     canManage: !locationUnavailable && !save.isPending,
     edit: openEditor,
   });
@@ -400,9 +431,9 @@ function LocationWorkspace({
                     title: t("经营方式"),
                     dataIndex: "type",
                     render: (value) => (
-                      <Tag color={value === "partner" ? "purple" : "blue"}>
+                      <span className={locationStyles.neutralChip}>
                         {t(value === "partner" ? "合作商" : "自营")}
-                      </Tag>
+                      </span>
                     ),
                   },
                   {
@@ -424,9 +455,9 @@ function LocationWorkspace({
                     title: t("状态"),
                     dataIndex: "status",
                     render: (value) => (
-                      <Tag color={value === "enabled" ? "success" : "default"}>
+                      <DataTableStatus variant="soft" tone={value === "enabled" ? "success" : "neutral"}>
                         {t(value === "enabled" ? "启用" : "停用")}
-                      </Tag>
+                      </DataTableStatus>
                     ),
                   },
                   {
@@ -449,28 +480,79 @@ function LocationWorkspace({
             </QueryState>
           </ListSection>
         </div>
-        <div hidden={view !== "locations"}>
+        <div hidden={view !== "locations"} className={locationStyles.locationsScope}>
           {(operators.isError || (canViewOrganizations && organizations.isError)) && (
-            <div style={{ marginBottom: "var(--rental-layout-section-gap)" }}>
-              <Alert
-                type="warning"
-                showIcon
-                title={t("地点关联资料读取失败")}
-                description={t("地点列表仍可查看，重新载入关联资料后再编辑。")}
-                action={
-                  <ActionButton
-                    label={t("重试")}
-                    onAction={() =>
-                      Promise.all([
-                        operators.refetch({ throwOnError: true }),
-                        ...(canViewOrganizations ? [organizations.refetch({ throwOnError: true })] : []),
-                      ])
-                    }
-                  />
-                }
-              />
-            </div>
+            <Alert
+              type="warning"
+              showIcon
+              title={t("地点关联资料读取失败")}
+              description={t("地点列表仍可查看，重新载入关联资料后再编辑。")}
+              action={
+                <ActionButton
+                  label={t("重试")}
+                  onAction={() =>
+                    Promise.all([
+                      operators.refetch({ throwOnError: true }),
+                      ...(canViewOrganizations ? [organizations.refetch({ throwOnError: true })] : []),
+                    ])
+                  }
+                />
+              }
+            />
           )}
+          <div
+            className={locationStyles.overviewBar}
+            role="group"
+            aria-label={t("履约网络概览")}
+          >
+            {(
+              [
+                {
+                  key: "all",
+                  label: t("全部地点"),
+                  value: locationSummary.total,
+                  hint: `${t("自营")} ${locationSummary.selfOperated} · ${t("合作商")} ${locationSummary.partner}`,
+                },
+                {
+                  key: "enabled",
+                  label: t("启用中"),
+                  value: locationSummary.enabled,
+                  hint: t("当前正常参与订单履约"),
+                },
+                {
+                  key: "delivery",
+                  label: t("支持配送"),
+                  value: locationSummary.delivery,
+                  hint: t("具备配送上门履约能力"),
+                },
+                {
+                  key: "disabled",
+                  label: t("已停用"),
+                  value: locationSummary.disabled,
+                  hint: t("暂不参与新订单分配"),
+                },
+              ] as const
+            ).map((cell) => {
+              const activeCell = statusFilter === cell.key;
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  className={locationStyles.overviewCell}
+                  data-active={activeCell ? "true" : undefined}
+                  aria-pressed={activeCell}
+                  onClick={() => setStatusFilter(cell.key)}
+                >
+                  <span className={locationStyles.overviewLabel}>{cell.label}</span>
+                  <div className={locationStyles.overviewMetricRow}>
+                    <span className={locationStyles.overviewValue}>{cell.value}</span>
+                    <span className={locationStyles.overviewUnit}>{t("处")}</span>
+                  </div>
+                  <p className={locationStyles.overviewHint}>{cell.hint}</p>
+                </button>
+              );
+            })}
+          </div>
           <ListSection
             controls={
               <>
@@ -490,7 +572,7 @@ function LocationWorkspace({
               onRetry={() => refreshLocations(true)}
             >
               <Table<RentalFulfillmentLocation>
-                emptyScene={keyword.trim() ? "search" : "empty"}
+                emptyScene={keyword.trim() || statusFilter !== "all" ? "search" : "empty"}
                 cardView={cards}
                 rowKey="id"
                 onRefresh={() => refreshLocations()}
@@ -534,7 +616,11 @@ function LocationWorkspace({
                   {
                     title: t("地点类型"),
                     dataIndex: "type",
-                    render: (value) => <Tag>{t(locationTypeLabels[value] ?? value)}</Tag>,
+                    render: (value) => (
+                      <span className={locationStyles.neutralChip}>
+                        {t(locationTypeLabels[value] ?? value)}
+                      </span>
+                    ),
                   },
                   {
                     title: t("履约能力"),
@@ -566,9 +652,9 @@ function LocationWorkspace({
                     title: t("状态"),
                     dataIndex: "status",
                     render: (value) => (
-                      <Tag color={value === "enabled" ? "success" : "default"}>
+                      <DataTableStatus variant="soft" tone={value === "enabled" ? "success" : "neutral"}>
                         {t(value === "enabled" ? "启用" : "停用")}
-                      </Tag>
+                      </DataTableStatus>
                     ),
                   },
                   {

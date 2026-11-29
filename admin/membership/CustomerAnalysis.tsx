@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   ActionButton,
   AnimatedNumber,
+  DataTableStatus,
   Empty,
   Segmented,
   Table,
@@ -14,12 +15,19 @@ import {
   BusinessTimeline,
   BusinessTrend,
   InsightColumns,
-  InsightMetrics,
   InsightSection,
 } from "./MembershipInsights";
 import { detailStatusLabels } from "../orders/orderDetailPresentation";
 import { useQuery } from "@tanstack/react-query";
 import { QueryState } from "@rental-os/platform-admin/ui";
+import styles from "./MembershipInsights.module.css";
+
+function orderStatusTone(status: string): "success" | "info" | "warning" | "neutral" {
+  if (status === "completed") return "success";
+  if (["renting", "ready_for_pickup"].includes(status)) return "info";
+  if (["pickup_overdue", "no_show", "settling"].includes(status)) return "warning";
+  return "neutral";
+}
 
 export function CustomerAnalysisReader({ customerId }: { customerId: string }) {
   const { customerApi } = useRentalMembershipContext();
@@ -60,44 +68,87 @@ export function CustomerAnalysis({
   const data = overview.insights;
   if (!data)
     return (
-      <Empty compact description={t("客户分析暂不可用，请刷新后重试。")}>
-        {onRefresh && <ActionButton variant="secondary" label={t("刷新")} onAction={onRefresh} />}
-      </Empty>
+      <div className={styles.detailPanel}>
+        <div className={styles.detailPanelBody}>
+          <Empty compact description={t("客户分析暂不可用，请刷新后重试。")}>
+            {onRefresh && (
+              <ActionButton variant="secondary" label={t("刷新")} onAction={onRefresh} />
+            )}
+          </Empty>
+        </div>
+      </div>
     );
   const current = data.months.at(-1)?.orders ?? 0;
   const prior = data.months.at(-2)?.orders ?? 0;
   const rows = data.months.slice(-Number(period));
   const events = overview.statusHistory.slice(0, 6);
+  const unit = t("单");
+
   return (
-    <>
-      <InsightMetrics
-        items={[
-          { label: t("关联订单"), value: data.totalOrders },
-          { label: t("履约中"), value: data.activeOrders },
-          { label: t("已关闭"), value: data.completedOrders },
-          { label: t("本月新增订单"), value: current },
-        ]}
-      />
+    <div className={styles.analysisStack}>
+      {/* 顶部 4 列中性连通指标带 */}
+      <div className={styles.analysisOverviewBar} aria-label={t("客户核心指标")}>
+        {[
+          {
+            key: "total",
+            label: t("关联订单"),
+            value: data.totalOrders,
+            hint: t("当前经营空间全部非草稿关联订单"),
+          },
+          {
+            key: "active",
+            label: t("履约中"),
+            value: data.activeOrders,
+            hint: t("预约、待领取、租赁或结算中"),
+          },
+          {
+            key: "completed",
+            label: t("已关闭"),
+            value: data.completedOrders,
+            hint: t("已完成结算并关闭的订单"),
+          },
+          {
+            key: "month",
+            label: t("本月新增订单"),
+            value: current,
+            hint: prior > 0 ? `${t("上月")} ${prior} ${unit}` : t("上月无新增记录"),
+          },
+        ].map((metric) => (
+          <div key={metric.key} className={styles.analysisCell}>
+            <span className={styles.analysisLabel}>{metric.label}</span>
+            <div className={styles.analysisValueRow}>
+              <span className={styles.analysisValue}>
+                <AnimatedNumber value={metric.value} />
+              </span>
+              <span className={styles.analysisUnit}>{unit}</span>
+            </div>
+            <p className={styles.analysisHint}>{metric.hint}</p>
+          </div>
+        ))}
+      </div>
+
       <InsightColumns>
         <InsightSection
           title={t("租赁活跃趋势")}
           description={t("当前经营空间的非草稿关联订单，按创建时间统计；当月尚未结束。")}
+          extra={
+            <Segmented
+              value={period}
+              onChange={(value) => setPeriod(String(value))}
+              options={[
+                { value: "6", label: t("近 6 个月") },
+                { value: "12", label: t("近 12 个月") },
+              ]}
+            />
+          }
         >
-          <Segmented
-            value={period}
-            onChange={(value) => setPeriod(String(value))}
-            options={[
-              { value: "6", label: t("近 6 个月") },
-              { value: "12", label: t("近 12 个月") },
-            ]}
-          />
           <BusinessTrend
             data={rows.map((row) => ({ month: row.month, value: row.orders }))}
             label={t("新增订单")}
-            unit={t("单")}
+            unit={unit}
           />
-          <p>
-            {t("上月")} <AnimatedNumber value={prior} /> {t("单")} ·{" "}
+          <p className={styles.trendFootnote}>
+            {t("上月")} <AnimatedNumber value={prior} /> {unit} ·{" "}
             {prior > 0 ? (
               <>
                 <AnimatedNumber value={((current - prior) / prior) * 100} decimals={1} suffix="%" />{" "}
@@ -132,6 +183,7 @@ export function CustomerAnalysis({
           />
         </InsightSection>
       </InsightColumns>
+
       <InsightColumns>
         <InsightSection title={t("订单状态分布")}>
           <Table
@@ -143,13 +195,21 @@ export function CustomerAnalysis({
               {
                 title: t("状态"),
                 dataIndex: "status",
-                render: (value: string) =>
-                  t(detailStatusLabels[value as RentalCoreOrderStatus] ?? value),
+                render: (value: string) => (
+                  <DataTableStatus variant="soft" tone={orderStatusTone(value)}>
+                    {t(detailStatusLabels[value as RentalCoreOrderStatus] ?? value)}
+                  </DataTableStatus>
+                ),
               },
               {
                 title: t("订单数"),
                 dataIndex: "count",
-                render: (value) => <AnimatedNumber value={value} />,
+                align: "right",
+                render: (value) => (
+                  <span className={styles.tabular}>
+                    <AnimatedNumber value={value} />
+                  </span>
+                ),
               },
             ]}
           />
@@ -166,21 +226,35 @@ export function CustomerAnalysis({
             pagination={false}
             dataSource={data.amounts}
             columns={[
-              { title: t("币种"), dataIndex: "currency" },
+              {
+                title: t("币种"),
+                dataIndex: "currency",
+                render: (value: string) => <span className={styles.neutralChip}>{value}</span>,
+              },
               {
                 title: t("订单数"),
                 dataIndex: "orders",
-                render: (value) => <AnimatedNumber value={value} />,
+                align: "right",
+                render: (value) => (
+                  <span className={styles.tabular}>
+                    <AnimatedNumber value={value} />
+                  </span>
+                ),
               },
               {
                 title: t("应付金额"),
                 dataIndex: "payableAmount",
-                render: (value, row) => formatRentalMoney(value, row.currency),
+                align: "right",
+                render: (value, row) => (
+                  <strong className={styles.tabular}>
+                    {formatRentalMoney(value, row.currency)}
+                  </strong>
+                ),
               },
             ]}
           />
         </InsightSection>
       </InsightColumns>
-    </>
+    </div>
   );
 }

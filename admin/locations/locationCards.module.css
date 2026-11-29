@@ -1,31 +1,498 @@
-/* Location sign: adapted from the UIArc Contact section office card (live local time + open status). */
-.sign { position: relative; display: grid; height: var(--rental-record-card-media-height); align-content: space-between; padding: var(--space-4); overflow: hidden; background-color: var(--surface-muted); background-image: linear-gradient(var(--border-subtle) 1px, transparent 1px), linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px), linear-gradient(28deg, transparent 47%, color-mix(in oklab, var(--border) 80%, transparent) 47% 53%, transparent 53%); background-size: 28px 28px, 28px 28px, 100% 100%; color: var(--rental-content-primary); }
-.sign::after { position: absolute; inset: 0; background: radial-gradient(70% 90% at 78% 60%, transparent 0, var(--surface-muted) 75%); content: ""; pointer-events: none; }
-.sign[data-disabled] { filter: grayscale(1); opacity: .72; }
-.sign > * { position: relative; z-index: 1; }
-.pin { position: absolute; top: 46%; right: 22%; z-index: 1; display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50% 50% 50% 0; background: var(--foreground); color: var(--background); box-shadow: 0 8px 18px oklch(0 0 0 / .18); rotate: -45deg; translate: 0 -50%; }
-.pin svg { width: 18px; height: 18px; rotate: 45deg; stroke-width: 1.75; }
-.pin::after { position: absolute; bottom: -18px; left: -6px; width: 22px; height: 8px; border-radius: 50%; background: oklch(0 0 0 / .12); content: ""; rotate: 45deg; }
-.signTop { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.type { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--rental-typography-meta-size); font-weight: 500; }
-.type svg { width: 13px; height: 13px; stroke-width: 1.75; }
-.open { display: inline-flex; align-items: center; gap: var(--space-2); height: 24px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--surface); color: var(--text-secondary); font-size: var(--rental-typography-meta-size); white-space: nowrap; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
-.open[data-open] { color: var(--rental-content-primary); }
-.open[data-open] .dot { background: var(--success); box-shadow: 0 0 0 3px color-mix(in oklch, var(--success) 18%, transparent); }
-.clock { display: grid; gap: 2px; }
-.time { font-size: 38px; font-weight: 500; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.time[data-unset] { color: var(--text-muted); font-size: var(--rental-record-card-metric-size); letter-spacing: 0; }
-.zone { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--rental-typography-meta-size); line-height: var(--rental-typography-meta-line-height); }
-.zone svg { width: 13px; height: 13px; stroke-width: 1.75; }
-.address { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; color: var(--rental-content-primary); font-style: normal; font-size: var(--rental-list-primary-size); line-height: var(--rental-list-primary-line-height); }
-.address svg { flex: none; width: 14px; height: 14px; margin-block-start: 2px; color: var(--text-secondary); stroke-width: var(--rental-icon-control-stroke); }
-.address span { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.address[data-empty] { color: var(--text-secondary); }
-.capabilities { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.capabilities li { display: grid; justify-items: center; gap: 4px; min-width: 0; padding: var(--space-2) 2px; border-radius: 12px; background: var(--surface-muted); color: var(--rental-content-primary); font-size: var(--rental-typography-meta-size); line-height: 1.2; text-align: center; }
-.capabilities li[data-off] { background: transparent; box-shadow: inset 0 0 0 1px var(--border-subtle); color: var(--text-muted); text-decoration: line-through; text-decoration-color: color-mix(in oklab, currentColor 50%, transparent); }
-.capabilities svg { width: 16px; height: 16px; stroke-width: var(--rental-icon-control-stroke); }
-.operator { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--text-secondary); font-size: var(--rental-typography-meta-size); line-height: var(--rental-typography-meta-line-height); }
-.operator svg { flex: none; width: 14px; height: 14px; stroke-width: var(--rental-icon-control-stroke); }
-.operator span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 器材门店（履约地点）页面与卡片排版模块：克制中性表面、4列联动概览条与严格水平对齐的门店卡片。 */
+
+/* 履约地点页签外层容器：提供响应式容器查询断点 */
+.locationsScope {
+  container-type: inline-size;
+  container-name: locations;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+.locationsScope[hidden] {
+  display: none;
+}
+
+/* 顶部 4 列连通概览筛选条（中性表面 + 无顶部蓝线，与全站最新视觉统一） */
+.overviewBar {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.2fr) repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  min-width: 0;
+}
+
+@container locations (max-width: 860px) {
+  .overviewBar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container locations (max-width: 520px) {
+  .overviewBar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.overviewCell {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 16px;
+  min-width: 0;
+  border-block: 0;
+  border-inline-end: 0;
+  border-inline-start: 1px solid var(--rental-content-divider);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.overviewCell:first-child {
+  border-inline-start: 0;
+}
+
+@container locations (max-width: 860px) {
+  .overviewCell:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .overviewCell:nth-child(n + 3) {
+    border-top: 1px solid var(--rental-content-divider);
+  }
+}
+
+@container locations (max-width: 520px) {
+  .overviewCell {
+    border-inline-start: 0;
+    border-top: 1px solid var(--rental-content-divider);
+  }
+
+  .overviewCell:first-child {
+    border-top: 0;
+  }
+}
+
+.overviewCell:hover {
+  background: var(--rental-content-hover, color-mix(in oklab, var(--foreground) 2.5%, transparent));
+}
+
+.overviewCell[data-active="true"] {
+  background: var(--surface-muted);
+}
+
+.overviewCell[data-active="true"] .overviewLabel {
+  color: var(--rental-content-primary);
+  font-weight: 600;
+}
+
+.overviewCell:focus-visible {
+  outline: 2px solid var(--accent-strong, var(--accent));
+  outline-offset: -2px;
+}
+
+.overviewLabel {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.overviewMetricRow {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.overviewValue {
+  color: var(--rental-content-primary);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.overviewUnit {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.overviewHint {
+  margin: 0;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 列表视图克制中性标签（替代高饱和默认 Antd Tag） */
+.neutralChip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* =====================================================================
+ * 器材门店卡片视图内部排版（挂载于 RecordCard status + body 插槽）
+ * ===================================================================== */
+
+.statusBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.statusLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--rental-content-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex: none;
+}
+
+.statusPill[data-state="open"],
+.statusPill[data-state="enabled"] {
+  border-color: color-mix(in oklab, var(--rental-status-success-ink) 20%, transparent);
+  background: var(--rental-status-success-surface);
+  color: var(--rental-status-success-ink);
+}
+
+.statusPill[data-state="open"] .statusDot,
+.statusPill[data-state="enabled"] .statusDot {
+  background: var(--rental-status-success-ink);
+}
+
+.statusPill[data-state="closed"] {
+  border-color: var(--rental-content-divider);
+  background: var(--surface-muted);
+  color: var(--rental-content-secondary);
+}
+
+.statusPill[data-state="disabled"] {
+  border-color: var(--rental-content-divider);
+  background: var(--background);
+  color: var(--text-muted);
+}
+
+.typeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--rental-content-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.typeChip svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.75;
+  flex: none;
+}
+
+.clockChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.clockChip svg {
+  width: 12px;
+  height: 12px;
+  color: var(--text-muted);
+  stroke-width: 1.75;
+  flex: none;
+}
+
+.clockChip[data-unset="true"] {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* 卡片正文主容器：撑满剩余高度，保证同排卡片底部主体行与页脚基线齐平 */
+.cardContent {
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+
+.cardContent[data-disabled="true"] .infoPanel,
+.cardContent[data-disabled="true"] .capabilities {
+  opacity: 0.72;
+}
+
+/* 嵌入式核心运营摘要盒（地址 + 营业时间 / 联系人） */
+.infoPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+  min-width: 0;
+}
+
+.address {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  min-height: calc(var(--rental-list-primary-line-height, 18px) * 2);
+  color: var(--rental-content-primary);
+  font-style: normal;
+  font-size: var(--rental-list-primary-size, 13px);
+  line-height: var(--rental-list-primary-line-height, 18px);
+}
+
+.address svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-block-start: 2px;
+  color: var(--text-muted);
+  stroke-width: var(--rental-icon-control-stroke, 1.75);
+}
+
+.address span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.address[data-empty="true"] {
+  color: var(--text-muted);
+}
+
+.factsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 10px;
+  margin: 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--rental-content-divider);
+  min-width: 0;
+}
+
+@container (max-width: 245px) {
+  .factsGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+.factCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.factCell dt {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.factCell dd {
+  margin: 0;
+  color: var(--rental-content-primary);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factCell dd[data-empty="true"] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* 4 项履约能力横向胶囊条 */
+.capabilities {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+@container (max-width: 265px) {
+  .capabilities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.capabilities li {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: 30px;
+  padding-inline: 6px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 400;
+  opacity: 0.56;
+  white-space: nowrap;
+}
+
+.capabilities li[data-active="true"] {
+  border-style: solid;
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--rental-content-primary);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.capabilities svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: var(--rental-icon-control-stroke, 1.75);
+}
+
+.capabilities span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 底部经营主体归属行（无多余横线，自然过渡至卡片页脚） */
+.operatorRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
+  min-width: 0;
+}
+
+.operatorName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.operatorName svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+  stroke-width: var(--rental-icon-control-stroke, 1.75);
+}
+
+.operatorName span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.operatorMode {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: 5px;
+  background: var(--background);
+  color: var(--rental-content-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

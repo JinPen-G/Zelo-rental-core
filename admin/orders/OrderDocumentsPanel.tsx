@@ -1,16 +1,20 @@
 import { useRentalOrderContext, rentalOrderSessionIdentity } from "./page-context";
-import { DownloadOutlined, FileTextOutlined, PrinterOutlined } from "@rental-os/platform-admin/ui";
+import { DownloadOutlined, PrinterOutlined } from "@rental-os/platform-admin/ui";
 import type { RentalCategoryTerminology, RentalFundingBalance, RentalInspectionRecord, RentalInspectionTemplate, RentalOrder, RentalDocumentType } from "@rental-os/rental-core";
 import { Space, Typography } from "antd";
 import { ListSection, Modal, Alert, Button, Select, App } from "@rental-os/platform-admin/ui";
+import { ClipboardCheck, FileText, PackageCheck, ReceiptText, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { QueryState } from "@rental-os/platform-admin/ui";
 import { useLocale } from "@rental-os/platform-admin/locale";
+import styles from "./OrderDetail.module.css";
 
-const DOCUMENT_TYPES: Array<{ value: RentalDocumentType; label: string }> = [
-  { value: "quote", label: "报价单" }, { value: "delivery", label: "交付清单" },
-  { value: "return", label: "归还检查单" }, { value: "settlement", label: "结算对账单" }
+const DOCUMENT_TYPES: Array<{ value: RentalDocumentType; label: string; desc: string; icon: LucideIcon }> = [
+  { value: "quote", label: "报价单", desc: "下单时冻结的商品、费率与优惠报价快照", icon: FileText },
+  { value: "delivery", label: "交付清单", desc: "取件交付商品明细与实际分配资产清单", icon: PackageCheck },
+  { value: "return", label: "归还检查单", desc: "归还验收读数、外观检查与异常记录", icon: ClipboardCheck },
+  { value: "settlement", label: "结算对账单", desc: "最终应收、实收核销与押金/预授权结清凭证", icon: ReceiptText },
 ];
 
 /** The server renderer escapes business values. Still constrain archived HTML
@@ -69,10 +73,33 @@ export function OrderDocumentsPanel({ order }: {
     popup.opener = null; popup.document.write(html); popup.document.close(); popup.focus(); popup.print();
   };
   return <>
-    <ListSection title={t("客户业务凭证")}>
-      <Space wrap>{DOCUMENT_TYPES.map(item => <Button key={item.value} icon={<FileTextOutlined />} onClick={() => setSelection({ type: item.value })}>{t(item.label)}</Button>)}</Space>
-      <Typography.Text type="secondary">{t("读取服务端不可变凭证版本后查看、下载或打印；不构成法定票据")}</Typography.Text>
-    </ListSection>
+    <div className={styles.panelCard}>
+      <div className={styles.panelBody}>
+        <ListSection title={t("客户业务凭证")}>
+          <div className={styles.voucherGrid}>
+            {DOCUMENT_TYPES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  className={styles.voucherCard}
+                  onClick={() => setSelection({ type: item.value })}
+                >
+                  <div className={styles.voucherCardHead}>
+                    <span className={styles.voucherIcon} aria-hidden="true"><Icon /></span>
+                    <span className={styles.voucherArrow} aria-hidden="true">→</span>
+                  </div>
+                  <span className={styles.voucherTitle}>{t(item.label)}</span>
+                  <span className={styles.voucherDesc}>{t(item.desc)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className={styles.note}>{t("读取服务端不可变凭证版本后查看、下载或打印；不构成法定票据")}</p>
+        </ListSection>
+      </div>
+    </div>
     <Modal title={`${t(DOCUMENT_TYPES.find(item => item.value === type)!.label)} · ${order.orderNo}`} open={Boolean(selection)} width={900}
       onCancel={() => setSelection(undefined)} destroyOnHidden footer={<Space>
         <Button onClick={() => setSelection(undefined)}>{t("关闭")}</Button>

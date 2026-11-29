@@ -1,4 +1,3 @@
-import { discountCards, serviceCards } from "./commercialCards";
 import { DiscountPlanShowcase } from "./DiscountPlanShowcase";
 import { DISCOUNT_PLAN_DEMO } from "./discountPlanDemo";
 import {
@@ -11,25 +10,30 @@ import {
   ConfirmAction,
   DataTableMoney,
   DataTableRowActions,
+  DataTableStatus,
   DataTableText,
   DatePicker,
   Drawer,
   EditOutlined,
+  EmptyScene,
   Form,
   FormSection,
   HistoryOutlined,
   Input,
-  ListFilters,
   ListSection,
   Modal,
   PlusOutlined,
   RecordDetailLayout,
   SaveButton,
+  SearchField,
+  Segmented,
   Select,
   Switch,
   Table,
-  useListFilter,
+  Tooltip,
+  exportRows,
   useModalDismissal,
+  type DataTableStatusTone,
 } from "@rental-os/platform-admin/ui";
 
 import { RENTAL_PRICING_UNIT_LABELS, formatRentalMoney, rentalCurrencySymbol } from "@rental-os/rental-core";
@@ -46,10 +50,28 @@ import type {
   SaveRentalValueAddedServiceRequest,
 } from "@rental-os/rental-core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Col, InputNumber, Row, Space, Tag, Typography } from "antd";
+import { Col, InputNumber, Row, Space } from "antd";
 
 import dayjs from "dayjs";
-import { CalendarRange, FileDiff, Pencil, RotateCcw } from "lucide-react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  CalendarRange,
+  Download,
+  FileDiff,
+  Headset,
+  LayoutGrid,
+  List,
+  Package,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Truck,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import { resolveCorePageLocation } from "@rental-os/core-contracts";
 
 import { useMemo, useRef, useState } from "react";
@@ -67,10 +89,15 @@ import { usePriceVersions } from "./usePriceVersions";
 import { SettingsWorkspace } from "@rental-os/platform-admin/shell";
 import { detailFulfillmentLabels as fulfillmentModeLabels } from "../orders/orderDetailPresentation";
 import editorStyles from "./CommercialEditor.module.css";
+import pageStyles from "./RentalCommercialPage.module.css";
 
 
 
 export type RentalCommercialSection = "pricing" | "discounts" | "services";
+type AdjustmentStatusFilter = "all" | "draft" | "pending" | "applied" | "cancelled";
+type DiscountStatusFilter = "all" | "enabled" | "draft" | "disabled";
+type ServiceQuickFilter = "all" | "enabled" | "disabled" | "capacity" | "coverage";
+type CommercialDisplayMode = "cards" | "table";
 
 const unitLabels = RENTAL_PRICING_UNIT_LABELS;
 const pricingRateKey = (rate: { pricingGroupId?: string; itemGroupId: string; unit: string }) =>
@@ -83,6 +110,15 @@ const serviceTypeLabels: Record<string, string> = {
   operator: "操作员",
   support: "技术支持",
   other: "其他",
+};
+const serviceTypeIcons: Record<string, LucideIcon> = {
+  insurance: ShieldCheck,
+  damage_waiver: BadgeCheck,
+  delivery: Truck,
+  consumable: Package,
+  operator: UserRound,
+  support: Headset,
+  other: Sparkles,
 };
 const billingUnitLabels: Record<string, string> = {
   per_order: "每订单",
@@ -98,12 +134,20 @@ const customerScopeLabels: Record<string, string> = {
   corporate: "企业客户",
   member: "会员",
 };
-const adjustmentStatusLabels: Record<string, string> = {
-  draft: "草稿",
-  pending: "待生效",
-  applied: "已生效",
-  cancelled: "已取消",
-  failed: "执行失败",
+const selectionModeLabels: Record<string, string> = {
+  optional: "客户可选",
+  recommended: "系统推荐",
+  mandatory: "条件强制",
+};
+const adjustmentStatusMeta: Record<
+  string,
+  { label: string; tone: DataTableStatusTone; variant: "soft" | "outline" }
+> = {
+  draft: { label: "草稿", tone: "warning", variant: "soft" },
+  pending: { label: "待生效", tone: "active", variant: "soft" },
+  applied: { label: "已生效", tone: "success", variant: "soft" },
+  cancelled: { label: "已取消", tone: "neutral", variant: "outline" },
+  failed: { label: "执行失败", tone: "error", variant: "soft" },
 };
 
 // 原价格角色可进入增值服务页；服务读取及写入仍需自己的业务权限，不能以 page.* 准入替代。
@@ -193,6 +237,15 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
         : RENTAL_COMMERCIAL_PAGES.pricingVersionDetail.id,
       value === undefined ? undefined : { sequence: String(value) },
     );
+  const [pricingKeyword, setPricingKeyword] = useState("");
+  const [adjustmentStatus, setAdjustmentStatus] = useState<AdjustmentStatusFilter>("all");
+  const [discountKeyword, setDiscountKeyword] = useState("");
+  const [discountStatus, setDiscountStatus] = useState<DiscountStatusFilter>("all");
+  const [discountView, setDiscountView] = useState<CommercialDisplayMode>("cards");
+  const [serviceKeyword, setServiceKeyword] = useState("");
+  const [serviceQuickFilter, setServiceQuickFilter] = useState<ServiceQuickFilter>("all");
+  const [serviceTypeFilter, setServiceTypeFilter] = useState<string>("all");
+  const [serviceView, setServiceView] = useState<CommercialDisplayMode>("cards");
   const [restoreSequence, setRestoreSequence] = useState<number>();
   const [restoreReason, setRestoreReason] = useState("");
   const [cancelAdjustmentId, setCancelAdjustmentId] = useState<string>();
@@ -705,19 +758,103 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
       return rates.length ? rates.map((rate) => ({ group, rate })) : [{ group, rate: undefined }];
     },
   );
+  const enabledGroupCount = (visiblePricingGroups ?? []).filter((group) => group.status === "enabled").length;
+  const pricedGroupCount = new Set(
+    currentPricingRows
+      .filter((row) => row.group.status === "enabled" && Boolean(row.rate))
+      .map((row) => row.group.id),
+  ).size;
   const unpricedCount = new Set(
     currentPricingRows
       .filter((row) => row.group.status === "enabled" && !row.rate)
       .map((row) => row.group.id),
   ).size;
-  const discountFilter = useListFilter(discounts.data, {
-    fields: (row) => [row.name, row.code],
-    status: (row) => row.status,
-  });
-  const serviceFilter = useListFilter(visibleServices, {
-    fields: (row) => [row.name, row.code],
-    status: (row) => row.status,
-  });
+  const filteredPricingRows = useMemo(() => {
+    const query = pricingKeyword.trim().toLowerCase();
+    if (!query) return currentPricingRows;
+    return currentPricingRows.filter((row) => {
+      const members = row.group.members.map((item) => `${item.name} ${item.code}`).join(" ");
+      return `${row.group.name} ${row.group.code} ${members}`.toLowerCase().includes(query);
+    });
+  }, [currentPricingRows, pricingKeyword]);
+  const pricingUnitCount = useMemo(
+    () =>
+      new Set(
+        currentPricingRows.map((row) => row.rate?.unit).filter((unit): unit is NonNullable<typeof unit> => Boolean(unit)),
+      ).size,
+    [currentPricingRows],
+  );
+  const adjustmentRows = adjustments.data ?? [];
+  const adjustmentCounts = useMemo(() => {
+    const draft = adjustmentRows.filter((row) => row.status === "draft").length;
+    const pending = adjustmentRows.filter((row) => row.status === "pending").length;
+    const applied = adjustmentRows.filter((row) => row.status === "applied").length;
+    const cancelled = adjustmentRows.filter((row) => row.status === "cancelled").length;
+    return {
+      all: adjustmentRows.length,
+      draft,
+      pending,
+      applied,
+      cancelled,
+      active: draft + pending,
+    };
+  }, [adjustmentRows]);
+  const filteredAdjustments = useMemo(() => {
+    if (adjustmentStatus === "all") return adjustmentRows;
+    return adjustmentRows.filter((row) => row.status === adjustmentStatus);
+  }, [adjustmentRows, adjustmentStatus]);
+
+  const discountRows = discounts.data ?? [];
+  const discountCounts = useMemo(() => {
+    const enabled = discountRows.filter((row) => row.status === "enabled").length;
+    const draft = discountRows.filter((row) => row.status === "draft").length;
+    const disabled = discountRows.filter((row) => row.status === "disabled").length;
+    return { all: discountRows.length, enabled, draft, disabled };
+  }, [discountRows]);
+  const filteredDiscounts = useMemo(() => {
+    const query = discountKeyword.trim().toLowerCase();
+    return discountRows.filter((row) => {
+      if (discountStatus !== "all" && row.status !== discountStatus) return false;
+      if (!query) return true;
+      return `${row.name} ${row.code}`.toLowerCase().includes(query);
+    });
+  }, [discountRows, discountKeyword, discountStatus]);
+
+  const serviceRows = visibleServices ?? [];
+  const serviceCounts = useMemo(() => {
+    const enabled = serviceRows.filter((row) => row.status === "enabled").length;
+    const disabled = serviceRows.filter((row) => row.status === "disabled").length;
+    const capacity = serviceRows.filter((row) => row.requiresCapacity).length;
+    const coverage = serviceRows.filter(
+      (row) =>
+        row.serviceType === "insurance" ||
+        row.serviceType === "damage_waiver" ||
+        row.coverageLimit != null ||
+        row.deductible != null,
+    ).length;
+    const typeCount = new Set(serviceRows.map((row) => row.serviceType)).size;
+    return { all: serviceRows.length, enabled, disabled, capacity, coverage, typeCount };
+  }, [serviceRows]);
+  const filteredServices = useMemo(() => {
+    const query = serviceKeyword.trim().toLowerCase();
+    return serviceRows.filter((row) => {
+      if (serviceQuickFilter === "enabled" && row.status !== "enabled") return false;
+      if (serviceQuickFilter === "disabled" && row.status !== "disabled") return false;
+      if (serviceQuickFilter === "capacity" && !row.requiresCapacity) return false;
+      if (
+        serviceQuickFilter === "coverage" &&
+        row.serviceType !== "insurance" &&
+        row.serviceType !== "damage_waiver" &&
+        row.coverageLimit == null &&
+        row.deductible == null
+      ) {
+        return false;
+      }
+      if (serviceTypeFilter !== "all" && row.serviceType !== serviceTypeFilter) return false;
+      if (!query) return true;
+      return `${row.name} ${row.code} ${row.terms ?? ""}`.toLowerCase().includes(query);
+    });
+  }, [serviceRows, serviceKeyword, serviceQuickFilter, serviceTypeFilter]);
   const priceMatrixReady =
     canManage &&
     versions.isSuccess &&
@@ -929,7 +1066,7 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
           />
 
           {section === "pricing" && (
-            <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+            <div className={pageStyles.root}>
               {!versions.isLoading && !versions.error && !currentPriceVersion && (
                 <Alert
                   type="warning"
@@ -938,96 +1075,135 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
                   description={t("请先到定价分组页面新建分组并填写基本价。")}
                 />
               )}
-              <ListSection
-                title={t("当前整体价格版本")}
-                extra={
-                  currentPriceVersion && (
-                    <Typography.Text type="secondary">
-                      {currentPriceVersion.version} ·{" "}
-                      {t("生效于 {date}", {
-                        date: dayjs(currentPriceVersion.effectiveFrom).format("YYYY-MM-DD HH:mm"),
-                      })}
-                    </Typography.Text>
-                  )
-                }
-              >
-                <QueryState
-                  loading={
-                    pricing.isLoading ||
-                    pricingGroups.isLoading ||
-                    versions.isLoading ||
-                    currentPriceVersionDetail.isLoading ||
-                    settings.isLoading
-                  }
-                  error={
-                    pricing.error ||
-                    pricingGroups.error ||
-                    versions.error ||
-                    currentPriceVersionDetail.error ||
-                    settings.error
-                  }
-                  onRetry={() =>
-                    Promise.all([
-                      pricing.refetch({ throwOnError: true }),
-                      pricingGroups.refetch({ throwOnError: true }),
-                      versions.refetch({ throwOnError: true }),
-                      settings.refetch({ throwOnError: true }),
-                      ...(currentPriceVersion
-                        ? [currentPriceVersionDetail.refetch({ throwOnError: true })]
-                        : []),
-                    ])
-                  }
-                >
-                  <Table<{ group: RentalPricingGroup; rate?: RentalPricingPlanV1["rates"][number] }>
-                    rowKey={(row) => `${row.group.id}:${row.rate?.unit ?? "unpriced"}`}
-                    onRefresh={() =>
-                      Promise.all([
-                        pricingGroups.refetch({ throwOnError: true }),
-                        versions.refetch({ throwOnError: true }),
-                        ...(currentPriceVersion
-                          ? [currentPriceVersionDetail.refetch({ throwOnError: true })]
-                          : []),
-                      ])
-                    }
-                    loading={
-                      pricingGroups.isLoading || versions.isLoading || currentPriceVersionDetail.isLoading
-                    }
-                    refreshing={
-                      pricingGroups.isFetching || versions.isFetching || currentPriceVersionDetail.isFetching
-                    }
-                    dataSource={currentPricingRows}
-                    columns={[
-                      {
-                        title: t("定价分组"),
-                        dataIndex: ["group", "name"],
-                        minWidth: ADMIN_TABLE_COLUMN_WIDTH.identity,
-                        render: (_, row) => (
-                          <DataTableText
-                            primary={row.group.name}
-                            secondary={`${row.group.code} · ${row.group.members.map((item) => item.name).join("、")}`}
-                          />
-                        ),
-                      },
-                      {
-                        title: t("当前基础价"),
-                        dataIndex: ["rate", "baseAmount"],
-                        align: "right",
-                        render: (_, row) =>
-                          row.rate ? (
-                            <DataTableMoney formatted={money(row.rate.baseAmount)} />
-                          ) : (
-                            <Tag color="warning">{t("缺少基本价")}</Tag>
-                          ),
-                      },
-                      {
-                        title: t("计价单位"),
-                        dataIndex: ["rate", "unit"],
-                        render: (_, row) => (row.rate ? t(unitLabels[row.rate.unit] ?? row.rate.unit) : "-"),
-                      },
-                    ]}
-                  />
-                </QueryState>
-              </ListSection>
+
+              <section className={pageStyles.heroCard} aria-label={t("当前整体价格版本")}>
+                <div className={pageStyles.heroTop}>
+                  <div className={pageStyles.heroIdentity}>
+                    <div className={pageStyles.heroTitleRow}>
+                      <h2 className={pageStyles.heroVersion}>
+                        {currentPriceVersion ? currentPriceVersion.version : t("未发布价格版本")}
+                      </h2>
+                      <DataTableStatus
+                        tone={
+                          !currentPriceVersion
+                            ? "neutral"
+                            : unpricedCount > 0
+                              ? "warning"
+                              : "success"
+                        }
+                        variant={currentPriceVersion ? "soft" : "outline"}
+                      >
+                        {!currentPriceVersion
+                          ? t("待初始化")
+                          : unpricedCount > 0
+                            ? t("存在缺价分组")
+                            : t("生效中")}
+                      </DataTableStatus>
+                    </div>
+                    <p className={pageStyles.heroSubtitle}>
+                      {t("计价币种")} {currency ?? "CNY"} ·{" "}
+                      {locale === "en-US"
+                        ? `${versions.data?.rows.length ?? 0} total versions`
+                        : `累计 ${versions.data?.rows.length ?? 0} 个空间价格版本`}
+                    </p>
+                  </div>
+                  <div className={pageStyles.heroActions}>
+                    <Button
+                      size="small"
+                      disabled={
+                        pricingGroups.isFetching ||
+                        versions.isFetching ||
+                        currentPriceVersionDetail.isFetching ||
+                        adjustments.isFetching
+                      }
+                      onClick={() =>
+                        void Promise.all([
+                          pricing.refetch(),
+                          pricingGroups.refetch(),
+                          versions.refetch(),
+                          adjustments.refetch(),
+                          ...(currentPriceVersion ? [currentPriceVersionDetail.refetch()] : []),
+                        ])
+                      }
+                    >
+                      <span className={pageStyles.btnInline}>
+                        <RefreshCw size={13} aria-hidden="true" />
+                        {t("刷新")}
+                      </span>
+                    </Button>
+                    {currentPriceVersion && canManage ? (
+                      <Button
+                        size="small"
+                        onClick={() => setVersionSequence(currentPriceVersion.sequence)}
+                      >
+                        <span className={pageStyles.btnInline}>
+                          {t("查看本版明细")}
+                          <ArrowRight size={13} aria-hidden="true" />
+                        </span>
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className={pageStyles.factsStrip}>
+                  <div className={pageStyles.factCell}>
+                    <span className={pageStyles.factLabel}>{t("生效时间")}</span>
+                    <span className={pageStyles.factValue}>
+                      {currentPriceVersion
+                        ? dayjs(currentPriceVersion.effectiveFrom).format("YYYY-MM-DD HH:mm")
+                        : "—"}
+                    </span>
+                    <span
+                      className={pageStyles.factSub}
+                      title={currentPriceVersion?.changeReason || undefined}
+                    >
+                      {currentPriceVersion?.changeReason || t("尚未发布初始版本")}
+                    </span>
+                  </div>
+                  <div className={pageStyles.factCell}>
+                    <span className={pageStyles.factLabel}>{t("已定价分组")}</span>
+                    <span
+                      className={
+                        unpricedCount > 0
+                          ? `${pageStyles.factValue} ${pageStyles.factValueWarning}`
+                          : pageStyles.factValue
+                      }
+                    >
+                      {pricedGroupCount} / {enabledGroupCount}
+                    </span>
+                    <span className={pageStyles.factSub}>
+                      {unpricedCount > 0
+                        ? locale === "en-US"
+                          ? `${unpricedCount} missing base rate`
+                          : `${unpricedCount} 个历史分组缺少基本价`
+                        : t("全部启用分组已配置基本价")}
+                    </span>
+                  </div>
+                  <div className={pageStyles.factCell}>
+                    <span className={pageStyles.factLabel}>{t("生效价目条数")}</span>
+                    <span className={pageStyles.factValue}>
+                      {currentPriceVersionDetail.data?.rates.length ?? 0}
+                    </span>
+                    <span className={pageStyles.factSub}>
+                      {locale === "en-US"
+                        ? `${pricingUnitCount} billing units`
+                        : `覆盖 ${pricingUnitCount} 种计价单位`}
+                    </span>
+                  </div>
+                  <div className={pageStyles.factCell}>
+                    <span className={pageStyles.factLabel}>{t("调价计划")}</span>
+                    <span className={pageStyles.factValue}>{adjustmentCounts.all}</span>
+                    <span className={pageStyles.factSub}>
+                      {adjustmentCounts.active > 0
+                        ? locale === "en-US"
+                          ? `${adjustmentCounts.active} draft / pending`
+                          : `${adjustmentCounts.draft} 草稿 · ${adjustmentCounts.pending} 待生效`
+                        : t("当前无待执行调价")}
+                    </span>
+                  </div>
+                </div>
+              </section>
+
               {priceMatrixReady && unpricedCount > 0 && (
                 <Alert
                   type="warning"
@@ -1042,218 +1218,726 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
                   )}
                 />
               )}
-              <ListSection title={t("调价计划")}>
-                <QueryState
-                  loading={adjustments.isLoading}
-                  error={adjustments.error}
-                  onRetry={() => adjustments.refetch({ throwOnError: true })}
-                >
-                  <Table
-                    rowKey="id"
-                    loading={adjustments.isLoading}
-                    refreshing={adjustments.isFetching}
-                    onRefresh={() => adjustments.refetch()}
-                    dataSource={adjustments.data ?? []}
-                    columns={[
-                      {
-                        title: t("计划"),
-                        dataIndex: "name",
-                        minWidth: ADMIN_TABLE_COLUMN_WIDTH.identity,
-                        render: (_, row) => <DataTableText primary={row.name} secondary={row.code} />,
-                      },
-                      {
-                        title: t("生效时间"),
-                        render: (_, row) =>
-                          row.scheduledAt
-                            ? dayjs(row.scheduledAt).format("YYYY-MM-DD HH:mm")
-                            : t("确认后立即"),
-                      },
-                      {
-                        title: t("调整范围"),
-                        render: (_, row) =>
-                          locale === "en-US"
-                            ? `${row.changes.length} price items`
-                            : `${row.changes.length} 个价格项`,
-                      },
-                      {
-                        title: t("状态"),
-                        dataIndex: "status",
-                        render: (value) => <Tag>{t(adjustmentStatusLabels[value] ?? value)}</Tag>,
-                      },
-                      { title: t("原因"), dataIndex: "changeReason" },
-                      {
-                        title: t("操作"),
-                        render: (_, row) =>
-                          row.status === "draft" ? (
-                            <Space size={0}>
-                              <ConfirmAction
-                                tone="neutral"
-                                label={t("确认")}
-                                prompt={t("确认后将立即生效或进入待生效，是否继续？")}
-                                disabled={confirmAdjustment.isPending}
-                                onConfirm={() => confirmAdjustment.mutateAsync(row.id)}
-                              />
-                              <Button
-                                type="link"
-                                danger
-                                disabled={cancelAdjustment.isPending}
-                                onClick={() => openCancellation(row.id)}
-                              >
-                                {t("取消")}
+
+              <section className={pageStyles.panelCard}>
+                <div className={pageStyles.panelHeader}>
+                  <div className={pageStyles.panelTitleGroup}>
+                    <h3 className={pageStyles.panelTitle}>{t("当前生效价目表")}</h3>
+                    <span className={pageStyles.panelCount}>{filteredPricingRows.length}</span>
+                  </div>
+                  <div className={pageStyles.panelHeaderActions}>
+                    <div className={pageStyles.searchWrap}>
+                      <SearchField
+                        value={pricingKeyword}
+                        onValueChange={setPricingKeyword}
+                        placeholder={t("搜索分组名称、编码或型号")}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className={pageStyles.tableWrap}>
+                  <QueryState
+                    loading={
+                      pricing.isLoading ||
+                      pricingGroups.isLoading ||
+                      versions.isLoading ||
+                      currentPriceVersionDetail.isLoading ||
+                      settings.isLoading
+                    }
+                    error={
+                      pricing.error ||
+                      pricingGroups.error ||
+                      versions.error ||
+                      currentPriceVersionDetail.error ||
+                      settings.error
+                    }
+                    onRetry={() =>
+                      Promise.all([
+                        pricing.refetch({ throwOnError: true }),
+                        pricingGroups.refetch({ throwOnError: true }),
+                        versions.refetch({ throwOnError: true }),
+                        settings.refetch({ throwOnError: true }),
+                        ...(currentPriceVersion
+                          ? [currentPriceVersionDetail.refetch({ throwOnError: true })]
+                          : []),
+                      ])
+                    }
+                  >
+                    {!filteredPricingRows.length ? (
+                      <div className={pageStyles.emptyWrap}>
+                        <EmptyScene
+                          scene={pricingKeyword ? "search" : "empty"}
+                          compact
+                          title={pricingKeyword ? t("未找到匹配的定价分组") : t("暂无生效价目")}
+                          description={
+                            pricingKeyword
+                              ? t("可清空关键词查看当前版本的全部定价分组。")
+                              : t("请先到定价分组页面新建分组并填写基本价。")
+                          }
+                          action={
+                            pricingKeyword ? (
+                              <Button size="small" onClick={() => setPricingKeyword("")}>
+                                {t("重置筛选")}
                               </Button>
-                            </Space>
-                          ) : row.status === "pending" ? (
-                            <Button
-                              type="link"
-                              danger
-                              disabled={cancelAdjustment.isPending}
-                              onClick={() => openCancellation(row.id)}
-                            >
-                              {t("取消")}
-                            </Button>
-                          ) : (
-                            <Typography.Text type="secondary">—</Typography.Text>
-                          ),
-                      },
-                    ]}
-                  />
-                </QueryState>
-              </ListSection>
-            </Space>
+                            ) : undefined
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <Table<{ group: RentalPricingGroup; rate?: RentalPricingPlanV1["rates"][number] }>
+                        rowKey={(row) => `${row.group.id}:${row.rate?.unit ?? "unpriced"}`}
+                        pagination={false}
+                        onRefresh={() =>
+                          Promise.all([
+                            pricingGroups.refetch({ throwOnError: true }),
+                            versions.refetch({ throwOnError: true }),
+                            ...(currentPriceVersion
+                              ? [currentPriceVersionDetail.refetch({ throwOnError: true })]
+                              : []),
+                          ])
+                        }
+                        loading={
+                          pricingGroups.isLoading || versions.isLoading || currentPriceVersionDetail.isLoading
+                        }
+                        refreshing={
+                          pricingGroups.isFetching || versions.isFetching || currentPriceVersionDetail.isFetching
+                        }
+                        dataSource={filteredPricingRows}
+                        columns={[
+                          {
+                            title: t("定价分组"),
+                            dataIndex: ["group", "name"],
+                            minWidth: ADMIN_TABLE_COLUMN_WIDTH.identity,
+                            render: (_, row) => (
+                              <DataTableText
+                                primary={row.group.name}
+                                secondary={row.group.code}
+                              />
+                            ),
+                          },
+                          {
+                            title: t("包含型号"),
+                            render: (_, row) =>
+                              row.group.members.length ? (
+                                <div className={pageStyles.memberChipRow}>
+                                  {row.group.members.slice(0, 3).map((item) => (
+                                    <span key={item.id} className={pageStyles.memberChip}>
+                                      {item.name}
+                                    </span>
+                                  ))}
+                                  {row.group.members.length > 3 ? (
+                                    <span className={pageStyles.memberChip}>
+                                      +{row.group.members.length - 3}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              ) : (
+                                <span className={pageStyles.tableMuted}>—</span>
+                              ),
+                          },
+                          {
+                            title: t("计价单位"),
+                            dataIndex: ["rate", "unit"],
+                            render: (_, row) =>
+                              row.rate ? (
+                                <span className={pageStyles.tableSubtle}>
+                                  {t(unitLabels[row.rate.unit] ?? row.rate.unit)}
+                                </span>
+                              ) : (
+                                <span className={pageStyles.tableMuted}>—</span>
+                              ),
+                          },
+                          {
+                            title: t("当前基础价"),
+                            dataIndex: ["rate", "baseAmount"],
+                            align: "right",
+                            render: (_, row) =>
+                              row.rate ? (
+                                <DataTableMoney formatted={money(row.rate.baseAmount)} />
+                              ) : (
+                                <DataTableStatus tone="warning" variant="soft">
+                                  {t("缺少基本价")}
+                                </DataTableStatus>
+                              ),
+                          },
+                        ]}
+                      />
+                    )}
+                  </QueryState>
+                </div>
+              </section>
+
+              <section className={pageStyles.panelCard}>
+                <div className={pageStyles.panelHeader}>
+                  <div className={pageStyles.panelTitleGroup}>
+                    <h3 className={pageStyles.panelTitle}>{t("调价计划")}</h3>
+                    <span className={pageStyles.panelCount}>{adjustmentCounts.all}</span>
+                  </div>
+                  <div className={pageStyles.panelHeaderActions}>
+                    <Segmented<AdjustmentStatusFilter>
+                      value={adjustmentStatus}
+                      onChange={setAdjustmentStatus}
+                      options={[
+                        { value: "all", label: `${t("全部")} ${adjustmentCounts.all}` },
+                        { value: "draft", label: `${t("草稿")} ${adjustmentCounts.draft}` },
+                        { value: "pending", label: `${t("待生效")} ${adjustmentCounts.pending}` },
+                        { value: "applied", label: `${t("已生效")} ${adjustmentCounts.applied}` },
+                        { value: "cancelled", label: `${t("已取消")} ${adjustmentCounts.cancelled}` },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className={pageStyles.tableWrap}>
+                  <QueryState
+                    loading={adjustments.isLoading}
+                    error={adjustments.error}
+                    onRetry={() => adjustments.refetch({ throwOnError: true })}
+                  >
+                    {!filteredAdjustments.length ? (
+                      <div className={pageStyles.emptyWrap}>
+                        <EmptyScene
+                          scene={adjustmentStatus === "all" ? "empty" : "search"}
+                          compact
+                          title={
+                            adjustmentStatus === "all"
+                              ? t("还没有调价计划")
+                              : t("当前状态下没有调价计划")
+                          }
+                          description={
+                            adjustmentStatus === "all"
+                              ? t("已有价格须通过调价计划统一变更，支持立即生效或定时生效。")
+                              : t("可切换状态筛选查看其他调价计划。")
+                          }
+                          action={
+                            adjustmentStatus === "all" ? (
+                              <Button
+                                size="small"
+                                disabled={
+                                  adjustmentBusy ||
+                                  !priceMatrixReady ||
+                                  unpricedCount > 0 ||
+                                  !currentPriceVersion
+                                }
+                                onClick={openAdjustment}
+                              >
+                                {t("新增调价计划")}
+                              </Button>
+                            ) : (
+                              <Button size="small" onClick={() => setAdjustmentStatus("all")}>
+                                {t("查看全部")}
+                              </Button>
+                            )
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <Table
+                        rowKey="id"
+                        pagination={false}
+                        loading={adjustments.isLoading}
+                        refreshing={adjustments.isFetching}
+                        onRefresh={() => adjustments.refetch()}
+                        dataSource={filteredAdjustments}
+                        columns={[
+                          {
+                            title: t("计划"),
+                            dataIndex: "name",
+                            minWidth: ADMIN_TABLE_COLUMN_WIDTH.identity,
+                            render: (_, row) => <DataTableText primary={row.name} secondary={row.code} />,
+                          },
+                          {
+                            title: t("生效时间"),
+                            render: (_, row) => (
+                              <span className={pageStyles.tableSubtle}>
+                                {row.scheduledAt
+                                  ? dayjs(row.scheduledAt).format("YYYY-MM-DD HH:mm")
+                                  : t("确认后立即")}
+                              </span>
+                            ),
+                          },
+                          {
+                            title: t("调整范围"),
+                            render: (_, row) => (
+                              <span className={pageStyles.tableSubtle}>
+                                {locale === "en-US"
+                                  ? `${row.changes.length} price items`
+                                  : `${row.changes.length} 个价格项`}
+                              </span>
+                            ),
+                          },
+                          {
+                            title: t("状态"),
+                            dataIndex: "status",
+                            render: (value: string) => {
+                              const meta = adjustmentStatusMeta[value] ?? {
+                                label: value,
+                                tone: "neutral" as DataTableStatusTone,
+                                variant: "outline" as const,
+                              };
+                              return (
+                                <DataTableStatus tone={meta.tone} variant={meta.variant}>
+                                  {t(meta.label)}
+                                </DataTableStatus>
+                              );
+                            },
+                          },
+                          {
+                            title: t("原因"),
+                            dataIndex: "changeReason",
+                            render: (value?: string) => (
+                              <span className={pageStyles.tableSubtle}>{value || "—"}</span>
+                            ),
+                          },
+                          {
+                            title: t("操作"),
+                            render: (_, row) =>
+                              row.status === "draft" ? (
+                                <Space size={4}>
+                                  <ConfirmAction
+                                    tone="neutral"
+                                    label={t("确认")}
+                                    prompt={t("确认后将立即生效或进入待生效，是否继续？")}
+                                    disabled={confirmAdjustment.isPending}
+                                    onConfirm={() => confirmAdjustment.mutateAsync(row.id)}
+                                  />
+                                  <Button
+                                    type="link"
+                                    danger
+                                    disabled={cancelAdjustment.isPending}
+                                    onClick={() => openCancellation(row.id)}
+                                  >
+                                    {t("取消")}
+                                  </Button>
+                                </Space>
+                              ) : row.status === "pending" ? (
+                                <Button
+                                  type="link"
+                                  danger
+                                  disabled={cancelAdjustment.isPending}
+                                  onClick={() => openCancellation(row.id)}
+                                >
+                                  {t("取消")}
+                                </Button>
+                              ) : (
+                                <span className={pageStyles.tableMuted}>—</span>
+                              ),
+                          },
+                        ]}
+                      />
+                    )}
+                  </QueryState>
+                </div>
+              </section>
+            </div>
           )}
+
           {section === "discounts" && DISCOUNT_PLAN_DEMO && <DiscountPlanShowcase money={money} />}
           {section === "discounts" && !DISCOUNT_PLAN_DEMO && (
-            <ListSection
-              controls={
-                <ListFilters
-                  filter={discountFilter}
-                  placeholder="优惠名称或编码"
-                  options={[
-                    { value: "draft", label: "草稿" },
-                    { value: "enabled", label: "已启用" },
-                    { value: "disabled", label: "已停用" },
-                  ]}
-                />
-              }
-            >
-              <QueryState loading={discounts.isLoading} error={discounts.error}>
-                <Table<RentalDiscountPlan>
-                  cardView={discountCards({
-                    t,
-                    money,
-                    pricingGroups: visiblePricingGroups ?? [],
-                    customerLabel: (key) => t(customerScopeLabels[key] ?? key),
-                    edit: editDiscount,
-                  })}
-                  exportConfig={{
-                    filename: t("优惠方案"),
-                    fields: [
-                      { label: t("编码"), value: (row) => row.code },
-                      { label: t("名称"), value: (row) => row.name },
-                      { label: t("状态"), value: (row) => row.status },
-                    ],
-                  }}
-                  rowKey="id"
-                  onRefresh={() => discounts.refetch()}
-                  loading={discounts.isLoading}
-                  refreshing={discounts.isFetching}
-                  dataSource={discountFilter.rows}
-                  pagination={discountFilter.pagination}
-                  columns={[
-                    {
-                      title: t("方案"),
-                      render: (_, row) => (
-                        <>
-                          <b>{row.name}</b>
-                          <br />
-                          <span className="muted">
-                            {row.code} · v{row.version}
-                          </span>
-                        </>
-                      ),
-                    },
-                    {
-                      title: t("优惠规则"),
-                      render: (_, row) =>
+            <div className={pageStyles.root}>
+              <div className={pageStyles.overviewBar} role="group" aria-label={t("优惠方案")}>
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={discountStatus === "all" ? "true" : undefined}
+                  onClick={() => setDiscountStatus("all")}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("全部方案")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{discountCounts.all}</span>
+                    <span className={pageStyles.overviewUnit}>{t("个")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>{t("当前空间优惠方案总数")}</p>
+                </button>
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={discountStatus === "enabled" ? "true" : undefined}
+                  onClick={() => setDiscountStatus("enabled")}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("已启用")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{discountCounts.enabled}</span>
+                    <span className={pageStyles.overviewUnit}>{t("个")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>{t("参与报价自动匹配")}</p>
+                </button>
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={discountStatus === "draft" ? "true" : undefined}
+                  onClick={() => setDiscountStatus("draft")}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("草稿")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{discountCounts.draft}</span>
+                    <span className={pageStyles.overviewUnit}>{t("个")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>{t("待确认后发布生效")}</p>
+                </button>
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={discountStatus === "disabled" ? "true" : undefined}
+                  onClick={() => setDiscountStatus("disabled")}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("已停用")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{discountCounts.disabled}</span>
+                    <span className={pageStyles.overviewUnit}>{t("个")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>{t("已归档或活动结束")}</p>
+                </button>
+              </div>
+
+              <div className={pageStyles.toolbar}>
+                <div className={pageStyles.toolbarLeft}>
+                  <div className={pageStyles.searchWrap}>
+                    <SearchField
+                      value={discountKeyword}
+                      onValueChange={setDiscountKeyword}
+                      placeholder={t("优惠名称或编码")}
+                    />
+                  </div>
+                  <Segmented<DiscountStatusFilter>
+                    value={discountStatus}
+                    onChange={setDiscountStatus}
+                    options={[
+                      { value: "all", label: `${t("全部")} ${discountCounts.all}` },
+                      { value: "enabled", label: `${t("已启用")} ${discountCounts.enabled}` },
+                      { value: "draft", label: `${t("草稿")} ${discountCounts.draft}` },
+                      { value: "disabled", label: `${t("已停用")} ${discountCounts.disabled}` },
+                    ]}
+                  />
+                </div>
+                <div className={pageStyles.toolbarRight}>
+                  <Button
+                    size="small"
+                    disabled={!filteredDiscounts.length}
+                    onClick={() =>
+                      exportRows(
+                        {
+                          filename: t("优惠方案"),
+                          fields: [
+                            { label: t("编码"), value: (row) => row.code },
+                            { label: t("名称"), value: (row) => row.name },
+                            { label: t("状态"), value: (row) => row.status },
+                          ],
+                        },
+                        filteredDiscounts,
+                      )
+                    }
+                  >
+                    <span className={pageStyles.btnInline}>
+                      <Download size={13} aria-hidden="true" />
+                      {t("导出")}
+                    </span>
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={discounts.isFetching}
+                    onClick={() => void discounts.refetch()}
+                  >
+                    <RefreshCw size={13} aria-hidden="true" />
+                  </Button>
+                  <div className={pageStyles.viewSwitch} role="group" aria-label={t("显示方式")}>
+                    <button
+                      type="button"
+                      className={pageStyles.viewSwitchBtn}
+                      aria-pressed={discountView === "cards"}
+                      title={t("卡片视图")}
+                      onClick={() => setDiscountView("cards")}
+                    >
+                      <LayoutGrid size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className={pageStyles.viewSwitchBtn}
+                      aria-pressed={discountView === "table"}
+                      title={t("列表视图")}
+                      onClick={() => setDiscountView("table")}
+                    >
+                      <List size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <QueryState loading={discounts.isLoading} error={discounts.error} onRetry={() => discounts.refetch({ throwOnError: true })}>
+                {!filteredDiscounts.length ? (
+                  <div className={pageStyles.emptyCard}>
+                    <EmptyScene
+                      scene={discountKeyword || discountStatus !== "all" ? "search" : "empty"}
+                      compact
+                      title={t("没有符合条件的优惠方案")}
+                      description={t("可清空筛选条件或新增一条自动优惠方案。")}
+                    />
+                  </div>
+                ) : discountView === "cards" ? (
+                  <div className={pageStyles.cardGrid}>
+                    {filteredDiscounts.map((row) => {
+                      const selectedGroups = row.applicablePricingGroupIds?.length
+                        ? row.applicablePricingGroupIds
+                            .map(
+                              (id) =>
+                                visiblePricingGroups?.find((group) => group.id === id)?.name ??
+                                t("已删除分组"),
+                            )
+                            .join(locale === "en-US" ? ", " : "、")
+                        : t("全部定价分组");
+                      const headline =
                         row.discountType === "percentage"
-                          ? `${t("减免 {value}%", { value: row.discountValue })}${row.maximumDiscount !== undefined ? (locale === "en-US" ? `, ${t("最高减免")} ${money(row.maximumDiscount)}` : `，最高减 ${money(row.maximumDiscount)}`) : ""}`
+                          ? t("减免 {value}%", { value: row.discountValue })
                           : row.discountType === "threshold_amount"
                             ? `${t("满")} ${money(row.thresholdAmount)} ${t("减")} ${money(row.discountValue)}`
-                            : `${t("减")} ${money(row.discountValue)}`,
-                    },
-                    {
-                      title: t("适用范围"),
-                      render: (_, row) => {
-                        const selectedGroups = row.applicablePricingGroupIds?.length
-                          ? row.applicablePricingGroupIds
-                              .map(
-                                (id) =>
-                                  visiblePricingGroups?.find((group) => group.id === id)?.name ??
-                                  t("已删除分组"),
-                              )
-                              .join(locale === "en-US" ? ", " : "、")
-                          : t("全部定价分组");
-                        return (
-                          <>
-                            {t(customerScopeLabels[row.customerScope] ?? row.customerScope)}
-                            <br />
-                            <span className="muted">{selectedGroups}</span>
-                          </>
-                        );
-                      },
-                    },
-                    {
-                      title: t("互斥与叠加"),
-                      render: (_, row) => (
-                        <>
-                          {row.exclusiveGroup
-                            ? locale === "en-US"
-                              ? `${t("互斥组")}: ${row.exclusiveGroup}`
-                              : `互斥组：${row.exclusiveGroup}`
-                            : t("独立方案")}
-                          <br />
-                          <span className="muted">
-                            {t("其他方案")}：{row.stackableWithOtherPlans ? t("可叠加") : t("不叠加")} ·{" "}
-                            {t("优惠券")}：{row.stackableWithCoupon ? t("可叠加") : t("不叠加")}
-                          </span>
-                        </>
-                      ),
-                    },
-                    {
-                      title: t("状态"),
-                      dataIndex: "status",
-                      render: (value) => (
-                        <Tag color={value === "enabled" ? "success" : "default"}>
-                          {t(value === "enabled" ? "启用" : value === "draft" ? "草稿" : "停用")}
-                        </Tag>
-                      ),
-                    },
-                    {
-                      title: t("操作"),
-                      render: (_, row) => (
-                        <Button type="link" icon={<EditOutlined />} onClick={() => editDiscount(row)}>
-                          {t("编辑")}
-                        </Button>
-                      ),
-                    },
-                  ]}
-                />
+                            : `${t("减")} ${money(row.discountValue)}`;
+                      return (
+                        <article
+                          key={row.id}
+                          className={pageStyles.card}
+                          data-muted={row.status === "disabled" ? "true" : undefined}
+                        >
+                          <div className={pageStyles.cardBody}>
+                            <div className={pageStyles.cardHeader}>
+                              <div className={pageStyles.cardTitleGroup}>
+                                <h3 className={pageStyles.cardTitle}>{row.name}</h3>
+                                <div className={pageStyles.cardSubtitle}>
+                                  <span className={pageStyles.cardCode}>{row.code}</span>
+                                  <span>·</span>
+                                  <span>v{row.version}</span>
+                                </div>
+                              </div>
+                              <DataTableStatus
+                                tone={
+                                  row.status === "enabled"
+                                    ? "success"
+                                    : row.status === "draft"
+                                      ? "warning"
+                                      : "neutral"
+                                }
+                                variant={row.status === "disabled" ? "outline" : "soft"}
+                              >
+                                {t(row.status === "enabled" ? "已启用" : row.status === "draft" ? "草稿" : "已停用")}
+                              </DataTableStatus>
+                            </div>
+
+                            <div className={pageStyles.priceBand}>
+                              <div className={pageStyles.priceMain}>
+                                <span className={pageStyles.priceAmount}>{headline}</span>
+                              </div>
+                              <div className={pageStyles.priceMeta}>
+                                <span className={pageStyles.priceMetaPrimary}>
+                                  {t(customerScopeLabels[row.customerScope] ?? row.customerScope)}
+                                </span>
+                                {row.maximumDiscount != null ? (
+                                  <span className={pageStyles.priceMetaSecondary}>
+                                    {t("最高减免")} {money(row.maximumDiscount)}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+
+                            <div className={pageStyles.factsGrid}>
+                              <div className={pageStyles.factItem}>
+                                <span className={pageStyles.factItemLabel}>{t("适用范围")}</span>
+                                <span className={pageStyles.factItemValue} title={selectedGroups}>
+                                  {selectedGroups}
+                                </span>
+                              </div>
+                              <div className={pageStyles.factItem}>
+                                <span className={pageStyles.factItemLabel}>{t("互斥组")}</span>
+                                <span className={pageStyles.factItemValue}>
+                                  {row.exclusiveGroup || t("独立方案")}
+                                </span>
+                              </div>
+                              <div className={pageStyles.factItem}>
+                                <span className={pageStyles.factItemLabel}>{t("叠加策略")}</span>
+                                <span className={pageStyles.factItemValue}>
+                                  {row.stackableWithCoupon ? t("可叠券") : t("不叠券")}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className={pageStyles.cardFooter}>
+                            <span className={pageStyles.footerMeta}>
+                              {t("其他方案")}：{row.stackableWithOtherPlans ? t("可叠加") : t("不叠加")}
+                            </span>
+                            <div className={pageStyles.footerActions}>
+                              <Button
+                                size="small"
+                                disabled={discountUnavailable || saveDiscount.isPending}
+                                onClick={() => editDiscount(row)}
+                              >
+                                {t("编辑")}
+                              </Button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className={pageStyles.panelCard}>
+                    <div className={pageStyles.tableWrap}>
+                      <Table<RentalDiscountPlan>
+                        rowKey="id"
+                        pagination={false}
+                        onRefresh={() => discounts.refetch()}
+                        loading={discounts.isLoading}
+                        refreshing={discounts.isFetching}
+                        dataSource={filteredDiscounts}
+                        columns={[
+                          {
+                            title: t("方案"),
+                            render: (_, row) => (
+                              <DataTableText primary={row.name} secondary={`${row.code} · v${row.version}`} />
+                            ),
+                          },
+                          {
+                            title: t("优惠规则"),
+                            render: (_, row) =>
+                              row.discountType === "percentage"
+                                ? `${t("减免 {value}%", { value: row.discountValue })}${row.maximumDiscount !== undefined ? (locale === "en-US" ? `, ${t("最高减免")} ${money(row.maximumDiscount)}` : `，最高减 ${money(row.maximumDiscount)}`) : ""}`
+                                : row.discountType === "threshold_amount"
+                                  ? `${t("满")} ${money(row.thresholdAmount)} ${t("减")} ${money(row.discountValue)}`
+                                  : `${t("减")} ${money(row.discountValue)}`,
+                          },
+                          {
+                            title: t("适用范围"),
+                            render: (_, row) => {
+                              const selectedGroups = row.applicablePricingGroupIds?.length
+                                ? row.applicablePricingGroupIds
+                                    .map(
+                                      (id) =>
+                                        visiblePricingGroups?.find((group) => group.id === id)?.name ??
+                                        t("已删除分组"),
+                                    )
+                                    .join(locale === "en-US" ? ", " : "、")
+                                : t("全部定价分组");
+                              return (
+                                <DataTableText
+                                  primary={t(customerScopeLabels[row.customerScope] ?? row.customerScope)}
+                                  secondary={selectedGroups}
+                                />
+                              );
+                            },
+                          },
+                          {
+                            title: t("互斥与叠加"),
+                            render: (_, row) => (
+                              <DataTableText
+                                primary={
+                                  row.exclusiveGroup
+                                    ? locale === "en-US"
+                                      ? `${t("互斥组")}: ${row.exclusiveGroup}`
+                                      : `互斥组：${row.exclusiveGroup}`
+                                    : t("独立方案")
+                                }
+                                secondary={`${t("其他方案")}：${row.stackableWithOtherPlans ? t("可叠加") : t("不叠加")} · ${t("优惠券")}：${row.stackableWithCoupon ? t("可叠加") : t("不叠加")}`}
+                              />
+                            ),
+                          },
+                          {
+                            title: t("状态"),
+                            dataIndex: "status",
+                            render: (value: string) => (
+                              <DataTableStatus
+                                tone={value === "enabled" ? "success" : value === "draft" ? "warning" : "neutral"}
+                                variant={value === "disabled" ? "outline" : "soft"}
+                              >
+                                {t(value === "enabled" ? "已启用" : value === "draft" ? "草稿" : "已停用")}
+                              </DataTableStatus>
+                            ),
+                          },
+                          {
+                            title: t("操作"),
+                            render: (_, row) => (
+                              <Button
+                                type="link"
+                                icon={<EditOutlined />}
+                                disabled={discountUnavailable || saveDiscount.isPending}
+                                onClick={() => editDiscount(row)}
+                              >
+                                {t("编辑")}
+                              </Button>
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                )}
               </QueryState>
-            </ListSection>
+            </div>
           )}
+
           {section === "services" && (
-            <ListSection
-              controls={
-                <ListFilters
-                  filter={serviceFilter}
-                  placeholder="服务名称或编码"
-                  options={[
-                    { value: "enabled", label: "已启用" },
-                    { value: "disabled", label: "已停用" },
-                  ]}
-                />
-              }
-            >
+            <div className={pageStyles.root}>
+              <div className={pageStyles.overviewBar} role="group" aria-label={t("增值服务")}>
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={serviceQuickFilter === "all" && serviceTypeFilter === "all" ? "true" : undefined}
+                  onClick={() => {
+                    setServiceQuickFilter("all");
+                    setServiceTypeFilter("all");
+                  }}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("全部增值服务")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{serviceCounts.all}</span>
+                    <span className={pageStyles.overviewUnit}>{t("项")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>
+                    {locale === "en-US"
+                      ? `Across ${serviceCounts.typeCount} service types`
+                      : `覆盖 ${serviceCounts.typeCount} 类增值服务`}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={serviceQuickFilter === "enabled" ? "true" : undefined}
+                  onClick={() => setServiceQuickFilter("enabled")}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("已启用")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{serviceCounts.enabled}</span>
+                    <span className={pageStyles.overviewUnit}>{t("项")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>{t("下单与报价阶段可选购")}</p>
+                </button>
+
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={serviceQuickFilter === "capacity" ? "true" : undefined}
+                  onClick={() => setServiceQuickFilter("capacity")}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("需容量预留")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{serviceCounts.capacity}</span>
+                    <span className={pageStyles.overviewUnit}>{t("项")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>{t("按地点与时段校验履约名额")}</p>
+                </button>
+
+                <button
+                  type="button"
+                  className={`${pageStyles.overviewCell} ${pageStyles.overviewInteractive}`}
+                  data-active={serviceQuickFilter === "coverage" ? "true" : undefined}
+                  onClick={() => setServiceQuickFilter("coverage")}
+                >
+                  <span className={pageStyles.overviewLabel}>{t("保障与免赔类")}</span>
+                  <div className={pageStyles.overviewMetricRow}>
+                    <span className={pageStyles.overviewValue}>{serviceCounts.coverage}</span>
+                    <span className={pageStyles.overviewUnit}>{t("项")}</span>
+                  </div>
+                  <p className={pageStyles.overviewHint}>{t("含保障额度与免赔条款快照")}</p>
+                </button>
+              </div>
+
               {(!visibleGroups || !visibleLocations || !visibleProfile || !visibleSettings || !currency) && (
                 <Alert
                   type="warning"
@@ -1279,6 +1963,98 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
                   }
                 />
               )}
+
+              <div className={pageStyles.toolbar}>
+                <div className={pageStyles.toolbarLeft}>
+                  <div className={pageStyles.searchWrap}>
+                    <SearchField
+                      value={serviceKeyword}
+                      onValueChange={setServiceKeyword}
+                      placeholder={t("服务名称或编码")}
+                    />
+                  </div>
+                  <Segmented<ServiceQuickFilter>
+                    value={serviceQuickFilter}
+                    onChange={setServiceQuickFilter}
+                    options={[
+                      { value: "all", label: `${t("全部")} ${serviceCounts.all}` },
+                      { value: "enabled", label: `${t("已启用")} ${serviceCounts.enabled}` },
+                      { value: "disabled", label: `${t("已停用")} ${serviceCounts.disabled}` },
+                      { value: "capacity", label: `${t("需容量")} ${serviceCounts.capacity}` },
+                    ]}
+                  />
+                  <div className={pageStyles.selectWrap}>
+                    <Select
+                      value={serviceTypeFilter}
+                      onChange={(value) => setServiceTypeFilter(value ?? "all")}
+                      options={[
+                        { value: "all", label: t("全部类型") },
+                        ...Object.entries(serviceTypeLabels).map(([value, label]) => ({
+                          value,
+                          label: t(label),
+                        })),
+                      ]}
+                      style={{ width: "100%" }}
+                    />
+                  </div>
+                </div>
+                <div className={pageStyles.toolbarRight}>
+                  <Button
+                    size="small"
+                    disabled={!filteredServices.length}
+                    onClick={() =>
+                      exportRows(
+                        {
+                          filename: t("增值服务"),
+                          fields: [
+                            { label: t("编码"), value: (row) => row.code },
+                            { label: t("名称"), value: (row) => row.name },
+                            {
+                              label: t("类型"),
+                              value: (row) => t(serviceTypeLabels[row.serviceType] ?? row.serviceType),
+                            },
+                            { label: t("状态"), value: (row) => row.status },
+                          ],
+                        },
+                        filteredServices,
+                      )
+                    }
+                  >
+                    <span className={pageStyles.btnInline}>
+                      <Download size={13} aria-hidden="true" />
+                      {t("导出")}
+                    </span>
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={services.isFetching || !canReadServices()}
+                    onClick={() => void refreshServices()}
+                  >
+                    <RefreshCw size={13} aria-hidden="true" />
+                  </Button>
+                  <div className={pageStyles.viewSwitch} role="group" aria-label={t("显示方式")}>
+                    <button
+                      type="button"
+                      className={pageStyles.viewSwitchBtn}
+                      aria-pressed={serviceView === "cards"}
+                      title={t("卡片视图")}
+                      onClick={() => setServiceView("cards")}
+                    >
+                      <LayoutGrid size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className={pageStyles.viewSwitchBtn}
+                      aria-pressed={serviceView === "table"}
+                      title={t("列表视图")}
+                      onClick={() => setServiceView("table")}
+                    >
+                      <List size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <QueryState
                 loading={canReadServices() && services.isLoading}
                 error={canReadServices() ? services.error : new Error(
@@ -1286,114 +2062,347 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
                 )}
                 onRetry={() => refreshServices(true)}
               >
-                <Table<RentalValueAddedService>
-                  cardView={serviceCards({
-                    t,
-                    money,
-                    serviceLabel: (key) => t(serviceTypeLabels[key] ?? key),
-                    billingLabel: (key) => t(billingUnitLabels[key] ?? key),
-                    edit: editService,
-                    capacity: openCapacityService,
-                  })}
-                  exportConfig={{
-                    filename: t("增值服务"),
-                    fields: [
-                      { label: t("编码"), value: (row) => row.code },
-                      { label: t("名称"), value: (row) => row.name },
-                      {
-                        label: t("类型"),
-                        value: (row) => t(serviceTypeLabels[row.serviceType] ?? row.serviceType),
-                      },
-                      { label: t("状态"), value: (row) => row.status },
-                    ],
-                  }}
-                  rowKey="id"
-                  onRefresh={() => refreshServices()}
-                  loading={services.isLoading}
-                  refreshing={services.isFetching}
-                  dataSource={serviceFilter.rows}
-                  pagination={serviceFilter.pagination}
-                  columns={[
-                    {
-                      title: t("服务"),
-                      dataIndex: "name",
-                      minWidth: ADMIN_TABLE_COLUMN_WIDTH.identity,
-                      render: (_, row) => (
-                        <DataTableText primary={row.name} secondary={`${row.code} · v${row.version}`} />
-                      ),
-                    },
-                    {
-                      title: t("类型"),
-                      dataIndex: "serviceType",
-                      render: (value) => <Tag>{t(serviceTypeLabels[value] ?? value)}</Tag>,
-                    },
-                    {
-                      title: t("价格"),
-                      render: (_, row) =>
-                        `${money(row.price)} / ${t(billingUnitLabels[row.billingUnit] ?? row.billingUnit)}`,
-                    },
-                    {
-                      title: t("保障额度"),
-                      dataIndex: "coverageLimit",
-                      render: (value) => (value === undefined ? "-" : money(value)),
-                    },
-                    {
-                      title: t("免赔额"),
-                      dataIndex: "deductible",
-                      render: (value) => (value === undefined ? "-" : money(value)),
-                    },
-                    { title: t("条款版本"), dataIndex: "termsVersion" },
-                    {
-                      title: t("容量"),
-                      dataIndex: "requiresCapacity",
-                      render: (value) => (
-                        <Tag color={value ? "processing" : "default"}>
-                          {value ? t("需要预留") : t("无容量限制")}
-                        </Tag>
-                      ),
-                    },
-                    {
-                      title: t("状态"),
-                      dataIndex: "status",
-                      render: (value) => (
-                        <Tag color={value === "enabled" ? "success" : "default"}>
-                          {t(value === "enabled" ? "已启用" : value === "disabled" ? "已停用" : value)}
-                        </Tag>
-                      ),
-                    },
-                    {
-                      title: t("操作"),
-                      render: (_, row) => (
-                        <DataTableRowActions
-                          primary={{
-                            id: "edit",
-                            label: t("编辑"),
-                            icon: Pencil,
-                            disabled: serviceUnavailable || saveService.isPending,
-                            onSelect: () => editService(row),
-                          }}
-                          details={() => editService(row)}
-                          detailLabel={t("编辑")}
-                          menuLabel={`${row.name} · ${t("更多操作")}`}
-                          actions={
-                            row.requiresCapacity
-                              ? [
-                                  {
-                                    id: "capacity",
-                                    label: t("容量窗口"),
-                                    icon: CalendarRange,
-                                    onSelect: () => openCapacityService(row),
-                                  },
-                                ]
-                              : []
-                          }
-                        />
-                      ),
-                    },
-                  ]}
-                />
+                {!filteredServices.length ? (
+                  <div className={pageStyles.emptyCard}>
+                    <EmptyScene
+                      scene={
+                        serviceKeyword || serviceQuickFilter !== "all" || serviceTypeFilter !== "all"
+                          ? "search"
+                          : "empty"
+                      }
+                      compact
+                      title={
+                        serviceKeyword || serviceQuickFilter !== "all" || serviceTypeFilter !== "all"
+                          ? t("没有符合条件的增值服务")
+                          : t("暂无增值服务")
+                      }
+                      description={
+                        serviceKeyword || serviceQuickFilter !== "all" || serviceTypeFilter !== "all"
+                          ? t("可清空关键词或切换筛选查看全部增值服务。")
+                          : t("可新增保险、免赔、配送或操作员支持等增值服务，并在报价与订单中自动套用条款快照。")
+                      }
+                      action={
+                        serviceKeyword || serviceQuickFilter !== "all" || serviceTypeFilter !== "all" ? (
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setServiceKeyword("");
+                              setServiceQuickFilter("all");
+                              setServiceTypeFilter("all");
+                            }}
+                          >
+                            {t("重置筛选")}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="small"
+                            disabled={serviceUnavailable || saveService.isPending}
+                            onClick={() => editService()}
+                          >
+                            {t("新增服务")}
+                          </Button>
+                        )
+                      }
+                    />
+                  </div>
+                ) : serviceView === "cards" ? (
+                  <div className={pageStyles.cardGrid}>
+                    {filteredServices.map((row) => {
+                      const Icon = serviceTypeIcons[row.serviceType] ?? Sparkles;
+                      const isCoverage =
+                        row.serviceType === "insurance" ||
+                        row.serviceType === "damage_waiver" ||
+                        row.coverageLimit != null ||
+                        row.deductible != null;
+                      const muted = row.status !== "enabled";
+                      const qtyText =
+                        row.minimumQuantity === row.maximumQuantity
+                          ? `${row.minimumQuantity}`
+                          : `${row.minimumQuantity}–${row.maximumQuantity}`;
+                      const editDisabled = serviceUnavailable || saveService.isPending;
+                      const editButton = (
+                        <Button
+                          size="small"
+                          disabled={editDisabled}
+                          onClick={() => editService(row)}
+                        >
+                          <span className={pageStyles.btnInline}>
+                            <Pencil size={12} aria-hidden="true" />
+                            {t("编辑")}
+                          </span>
+                        </Button>
+                      );
+                      return (
+                        <article
+                          key={row.id}
+                          className={pageStyles.card}
+                          data-muted={muted ? "true" : undefined}
+                        >
+                          <div className={pageStyles.cardBody}>
+                            <div className={pageStyles.cardHeader}>
+                              <div className={pageStyles.cardIdentity}>
+                                <span className={pageStyles.cardIconBox} aria-hidden="true">
+                                  <Icon size={18} strokeWidth={1.75} />
+                                </span>
+                                <div className={pageStyles.cardTitleGroup}>
+                                  <h3 className={pageStyles.cardTitle}>{row.name}</h3>
+                                  <div className={pageStyles.cardSubtitle}>
+                                    <span>{t(serviceTypeLabels[row.serviceType] ?? row.serviceType)}</span>
+                                    <span>·</span>
+                                    <span className={pageStyles.cardCode}>{row.code}</span>
+                                    <span>·</span>
+                                    <span>v{row.version}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <DataTableStatus
+                                tone={row.status === "enabled" ? "success" : "neutral"}
+                                variant={row.status === "enabled" ? "soft" : "outline"}
+                              >
+                                {t(row.status === "enabled" ? "已启用" : "已停用")}
+                              </DataTableStatus>
+                            </div>
+
+                            <div className={pageStyles.priceBand}>
+                              <div className={pageStyles.priceMain}>
+                                <span className={pageStyles.priceAmount}>{money(row.price)}</span>
+                                <span className={pageStyles.priceUnit}>
+                                  / {t(billingUnitLabels[row.billingUnit] ?? row.billingUnit)}
+                                </span>
+                              </div>
+                              <div className={pageStyles.priceMeta}>
+                                <span className={pageStyles.priceMetaPrimary}>
+                                  {t(selectionModeLabels[row.selectionMode] ?? row.selectionMode)}
+                                </span>
+                                <span className={pageStyles.priceMetaSecondary}>
+                                  {t(customerScopeLabels[row.customerScope] ?? row.customerScope)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className={pageStyles.factsGrid}>
+                              {isCoverage ? (
+                                <>
+                                  <div className={pageStyles.factItem}>
+                                    <span className={pageStyles.factItemLabel}>{t("保障额度")}</span>
+                                    <span
+                                      className={
+                                        row.coverageLimit == null
+                                          ? `${pageStyles.factItemValue} ${pageStyles.factItemMuted}`
+                                          : pageStyles.factItemValue
+                                      }
+                                    >
+                                      {row.coverageLimit == null ? t("未配置") : money(row.coverageLimit)}
+                                    </span>
+                                  </div>
+                                  <div className={pageStyles.factItem}>
+                                    <span className={pageStyles.factItemLabel}>{t("免赔额")}</span>
+                                    <span
+                                      className={
+                                        row.deductible == null
+                                          ? `${pageStyles.factItemValue} ${pageStyles.factItemMuted}`
+                                          : pageStyles.factItemValue
+                                      }
+                                    >
+                                      {row.deductible == null ? t("未配置") : money(row.deductible)}
+                                    </span>
+                                  </div>
+                                  <div className={pageStyles.factItem}>
+                                    <span className={pageStyles.factItemLabel}>{t("容量")}</span>
+                                    <span className={pageStyles.factItemValue}>
+                                      {row.requiresCapacity ? t("需要预留") : t("不限容量")}
+                                    </span>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className={pageStyles.factItem}>
+                                    <span className={pageStyles.factItemLabel}>{t("选购数量")}</span>
+                                    <span className={pageStyles.factItemValue}>{qtyText}</span>
+                                  </div>
+                                  <div className={pageStyles.factItem}>
+                                    <span className={pageStyles.factItemLabel}>{t("容量")}</span>
+                                    <span className={pageStyles.factItemValue}>
+                                      {row.requiresCapacity ? t("需要预留") : t("不限容量")}
+                                    </span>
+                                  </div>
+                                  <div className={pageStyles.factItem}>
+                                    <span className={pageStyles.factItemLabel}>{t("条款版本")}</span>
+                                    <span className={pageStyles.factItemValue}>
+                                      {row.termsVersion || "—"}
+                                    </span>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+
+                            <p className={pageStyles.summaryLine} title={row.terms || undefined}>
+                              {row.terms || t("暂无补充条款说明")}
+                            </p>
+                          </div>
+
+                          <div className={pageStyles.cardFooter}>
+                            <span className={pageStyles.footerMeta}>
+                              {t("条款")} {row.termsVersion || "—"}
+                              {row.insuranceProviderName ? ` · ${row.insuranceProviderName}` : ""}
+                            </span>
+                            <div className={pageStyles.footerActions}>
+                              {row.requiresCapacity ? (
+                                <Button
+                                  type="text"
+                                  size="small"
+                                  className={pageStyles.subtleBtn}
+                                  onClick={() => openCapacityService(row)}
+                                >
+                                  <span className={pageStyles.btnInline}>
+                                    <CalendarRange size={13} aria-hidden="true" />
+                                    {t("容量窗口")}
+                                  </span>
+                                </Button>
+                              ) : null}
+                              {editDisabled ? (
+                                <Tooltip title={t("服务列表仍可查看；编辑需要完整商品、地点、经营资料和币种。")}>
+                                  <span>{editButton}</span>
+                                </Tooltip>
+                              ) : (
+                                editButton
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className={pageStyles.panelCard}>
+                    <div className={pageStyles.tableWrap}>
+                      <Table<RentalValueAddedService>
+                        rowKey="id"
+                        pagination={false}
+                        onRefresh={() => refreshServices()}
+                        loading={services.isLoading}
+                        refreshing={services.isFetching}
+                        dataSource={filteredServices}
+                        columns={[
+                          {
+                            title: t("服务"),
+                            dataIndex: "name",
+                            minWidth: ADMIN_TABLE_COLUMN_WIDTH.identity,
+                            render: (_, row) => (
+                              <DataTableText primary={row.name} secondary={`${row.code} · v${row.version}`} />
+                            ),
+                          },
+                          {
+                            title: t("类型"),
+                            dataIndex: "serviceType",
+                            render: (value: string) => {
+                              const Icon = serviceTypeIcons[value] ?? Sparkles;
+                              return (
+                                <span className={pageStyles.typeLabel}>
+                                  <Icon size={14} aria-hidden="true" />
+                                  {t(serviceTypeLabels[value] ?? value)}
+                                </span>
+                              );
+                            },
+                          },
+                          {
+                            title: t("价格"),
+                            align: "right",
+                            render: (_, row) => (
+                              <DataTableText
+                                primary={money(row.price)}
+                                secondary={`/ ${t(billingUnitLabels[row.billingUnit] ?? row.billingUnit)}`}
+                              />
+                            ),
+                          },
+                          {
+                            title: t("保障 / 免赔"),
+                            render: (_, row) =>
+                              row.coverageLimit == null && row.deductible == null ? (
+                                <span className={pageStyles.tableMuted}>—</span>
+                              ) : (
+                                <DataTableText
+                                  primary={
+                                    row.coverageLimit == null
+                                      ? t("未配置")
+                                      : `${t("保额")} ${money(row.coverageLimit)}`
+                                  }
+                                  secondary={
+                                    row.deductible == null
+                                      ? undefined
+                                      : `${t("免赔")} ${money(row.deductible)}`
+                                  }
+                                />
+                              ),
+                          },
+                          {
+                            title: t("条款版本"),
+                            dataIndex: "termsVersion",
+                            render: (value?: string) => (
+                              <span className={pageStyles.tableSubtle}>{value || "—"}</span>
+                            ),
+                          },
+                          {
+                            title: t("容量"),
+                            dataIndex: "requiresCapacity",
+                            render: (value: boolean) => (
+                              <span
+                                className={pageStyles.capacityTag}
+                                data-required={value ? "true" : undefined}
+                              >
+                                <i className={pageStyles.capacityDot} aria-hidden="true" />
+                                {value ? t("需要预留") : t("不限容量")}
+                              </span>
+                            ),
+                          },
+                          {
+                            title: t("状态"),
+                            dataIndex: "status",
+                            render: (value: string) => (
+                              <DataTableStatus
+                                tone={value === "enabled" ? "success" : "neutral"}
+                                variant={value === "enabled" ? "soft" : "outline"}
+                              >
+                                {t(value === "enabled" ? "已启用" : value === "disabled" ? "已停用" : value)}
+                              </DataTableStatus>
+                            ),
+                          },
+                          {
+                            title: t("操作"),
+                            render: (_, row) => (
+                              <DataTableRowActions
+                                primary={{
+                                  id: "edit",
+                                  label: t("编辑"),
+                                  icon: Pencil,
+                                  disabled: serviceUnavailable || saveService.isPending,
+                                  onSelect: () => editService(row),
+                                }}
+                                details={() => editService(row)}
+                                detailLabel={t("编辑")}
+                                menuLabel={`${row.name} · ${t("更多操作")}`}
+                                actions={
+                                  row.requiresCapacity
+                                    ? [
+                                        {
+                                          id: "capacity",
+                                          label: t("容量窗口"),
+                                          icon: CalendarRange,
+                                          onSelect: () => openCapacityService(row),
+                                        },
+                                      ]
+                                    : []
+                                }
+                              />
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                )}
               </QueryState>
-            </ListSection>
+            </div>
           )}
 
           <Modal
@@ -1476,7 +2485,12 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
               </Row>
               <Form.List name="changes">
                 {(fields) => (
-                  <div>
+                  <div className={editorStyles.adjustmentList}>
+                    <div className={editorStyles.adjustmentHeader}>
+                      <span>{t("定价分组")}</span>
+                      <span>{t("原价")}</span>
+                      <span>{t("调后价格")}</span>
+                    </div>
                     {fields.map((field) => (
                       <div key={field.key} className={editorStyles.adjustmentRow}>
                         <Row gutter={[16, 12]} align="middle">
@@ -1504,18 +2518,15 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
                             />
                           </Col>
                           <Col xs={12} md={6}>
-                            <Typography.Text type="secondary">{t("原价")}</Typography.Text>
-                            <br />
-                            <Typography.Text>
+                            <span className={editorStyles.adjustmentOriginal}>
                               {adjustmentSource?.rates[field.name]
                                 ? money(adjustmentSource.rates[field.name].baseAmount)
                                 : "—"}
-                            </Typography.Text>
+                            </span>
                           </Col>
                           <Col xs={12} md={8}>
                             <Form.Item
                               name={[field.name, "value"]}
-                              label={t("调后价格")}
                               rules={[{ required: true, message: t("请填写调后价格") }]}
                               style={{ marginBottom: 0 }}
                             >
@@ -1523,6 +2534,7 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
                                 min={0}
                                 precision={2}
                                 prefix={currencySymbol}
+                                aria-label={t("调后价格")}
                                 style={{ width: "100%" }}
                               />
                             </Form.Item>
@@ -1634,55 +2646,97 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
             error={versions.error}
             onRetry={() => versions.refetch({ throwOnError: true })}
           >
-            <ListSection>
-              <Table
-                rowKey="id"
-                loading={versions.isLoading}
-                refreshing={versions.isFetching}
-                onRefresh={() => versions.refetch()}
-                dataSource={versions.data?.rows ?? []}
-                columns={[
-                  { title: t("版本"), dataIndex: "version" },
-                  {
-                    title: t("生效时间"),
-                    dataIndex: "effectiveFrom",
-                    render: (value) => (value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "—"),
-                  },
-                  {
-                    title: t("价格条目"),
-                    dataIndex: "rateCount",
-                    render: (value) => (locale === "en-US" ? `${value} items` : `${value} 条`),
-                  },
-                  { title: t("变更原因"), dataIndex: "changeReason" },
-                  { title: t("创建人"), dataIndex: "createdBy" },
-                  {
-                    title: t("操作"),
-                    render: (_, row) => (
-                      <DataTableRowActions
-                        primary={{
-                          id: "compare",
-                          label: t("查看详情"),
-                          icon: FileDiff,
-                          onSelect: () => setVersionSequence(row.sequence),
-                        }}
-                        details={() => setVersionSequence(row.sequence)}
-                        detailLabel={t("查看详情")}
-                        menuLabel={`${row.version} · ${t("更多操作")}`}
-                        actions={[
-                          {
-                            id: "restore",
-                            label: t("恢复"),
-                            icon: RotateCcw,
-                            disabled: !canManage || restoreVersion.isPending,
-                            onSelect: () => openRestoration(row.sequence),
-                          },
-                        ]}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </ListSection>
+            <section className={pageStyles.panelCard}>
+              <div className={pageStyles.panelHeader}>
+                <div className={pageStyles.panelTitleGroup}>
+                  <h3 className={pageStyles.panelTitle}>{t("全部价格版本")}</h3>
+                  <span className={pageStyles.panelCount}>{versions.data?.rows.length ?? 0}</span>
+                </div>
+              </div>
+              <div className={pageStyles.tableWrap}>
+                <Table
+                  rowKey="id"
+                  pagination={false}
+                  loading={versions.isLoading}
+                  refreshing={versions.isFetching}
+                  onRefresh={() => versions.refetch()}
+                  dataSource={versions.data?.rows ?? []}
+                  columns={[
+                    {
+                      title: t("版本"),
+                      dataIndex: "version",
+                      render: (value: string, row) => (
+                        <span className={pageStyles.versionCell}>
+                          <span className={pageStyles.versionCode}>{value}</span>
+                          {currentPriceVersion?.id === row.id ? (
+                            <DataTableStatus tone="success" variant="soft">
+                              {t("当前生效")}
+                            </DataTableStatus>
+                          ) : null}
+                        </span>
+                      ),
+                    },
+                    {
+                      title: t("生效时间"),
+                      dataIndex: "effectiveFrom",
+                      render: (value) => (
+                        <span className={pageStyles.tableSubtle}>
+                          {value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "—"}
+                        </span>
+                      ),
+                    },
+                    {
+                      title: t("价格条目"),
+                      dataIndex: "rateCount",
+                      render: (value) => (
+                        <span className={pageStyles.tableSubtle}>
+                          {locale === "en-US" ? `${value} items` : `${value} 条`}
+                        </span>
+                      ),
+                    },
+                    {
+                      title: t("变更原因"),
+                      dataIndex: "changeReason",
+                      render: (value?: string) => (
+                        <span className={pageStyles.tableSubtle}>{value || "—"}</span>
+                      ),
+                    },
+                    {
+                      title: t("创建人"),
+                      dataIndex: "createdBy",
+                      render: (value?: string) => (
+                        <span className={pageStyles.tableSubtle}>{value || "—"}</span>
+                      ),
+                    },
+                    {
+                      title: t("操作"),
+                      render: (_, row) => (
+                        <DataTableRowActions
+                          primary={{
+                            id: "compare",
+                            label: t("查看详情"),
+                            icon: FileDiff,
+                            onSelect: () => setVersionSequence(row.sequence),
+                          }}
+                          details={() => setVersionSequence(row.sequence)}
+                          detailLabel={t("查看详情")}
+                          menuLabel={`${row.version} · ${t("更多操作")}`}
+                          actions={[
+                            {
+                              id: "restore",
+                              label: t("恢复"),
+                              icon: RotateCcw,
+                              disabled: !canManage || restoreVersion.isPending,
+                              onSelect: () => openRestoration(row.sequence),
+                            },
+                          ]}
+                        />
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </section>
           </QueryState>
         </RecordDetailLayout>
       )}
@@ -1744,76 +2798,102 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
                 ])
               }
             >
-              <ListSection title={t("价格对比")}>
-                <Table
-                  toolbarNote={
-                    <span className="muted">
-                      {versionSequence && versionSequence > 1
-                        ? locale === "en-US"
-                          ? `Compared with v${versionSequence - 1}`
-                          : `对比 v${versionSequence - 1}`
-                        : t("首个价格版本")}
-                    </span>
-                  }
-                  rowKey={pricingRateKey}
-                  loading={versionDetail.isLoading || previousVersion.isLoading}
-                  refreshing={versionDetail.isFetching || previousVersion.isFetching}
-                  onRefresh={() =>
-                    Promise.all([
-                      versionDetail.refetch({ throwOnError: true }),
-                      ...(versionSequence && versionSequence > 1
-                        ? [previousVersion.refetch({ throwOnError: true })]
-                        : []),
-                    ])
-                  }
-                  dataSource={versionDetail.data?.rates ?? []}
-                  columns={[
-                    {
-                      title: t("定价分组"),
-                      render: (_, row) => (
-                        <DataTableText
-                          primary={row.pricingGroupName ?? row.itemGroupName}
-                          secondary={row.pricingGroupCode ?? row.itemGroupCode}
-                        />
-                      ),
-                    },
-                    {
-                      title: t("计价单位"),
-                      dataIndex: "unit",
-                      render: (value) => t(unitLabels[value as keyof typeof unitLabels] ?? value),
-                    },
-                    {
-                      title: t("上一版基础价"),
-                      align: "right",
-                      render: (_, row) => {
-                        const before = previousVersion.data?.rates.find(
-                          (item) => pricingRateKey(item) === pricingRateKey(row),
-                        )?.baseAmount;
-                        return before === undefined ? "—" : <DataTableMoney formatted={money(before)} />;
+              <section className={pageStyles.panelCard}>
+                <div className={pageStyles.panelHeader}>
+                  <div className={pageStyles.panelTitleGroup}>
+                    <h3 className={pageStyles.panelTitle}>{t("价格对比")}</h3>
+                    <span className={pageStyles.panelCount}>{versionDetail.data?.rates.length ?? 0}</span>
+                  </div>
+                  <span className={pageStyles.tableSubtle}>
+                    {versionSequence && versionSequence > 1
+                      ? locale === "en-US"
+                        ? `Compared with v${versionSequence - 1}`
+                        : `对比 v${versionSequence - 1}`
+                      : t("首个价格版本")}
+                  </span>
+                </div>
+                <div className={pageStyles.tableWrap}>
+                  <Table
+                    rowKey={pricingRateKey}
+                    pagination={false}
+                    loading={versionDetail.isLoading || previousVersion.isLoading}
+                    refreshing={versionDetail.isFetching || previousVersion.isFetching}
+                    onRefresh={() =>
+                      Promise.all([
+                        versionDetail.refetch({ throwOnError: true }),
+                        ...(versionSequence && versionSequence > 1
+                          ? [previousVersion.refetch({ throwOnError: true })]
+                          : []),
+                      ])
+                    }
+                    dataSource={versionDetail.data?.rates ?? []}
+                    columns={[
+                      {
+                        title: t("定价分组"),
+                        render: (_, row) => (
+                          <DataTableText
+                            primary={row.pricingGroupName ?? row.itemGroupName}
+                            secondary={row.pricingGroupCode ?? row.itemGroupCode}
+                          />
+                        ),
                       },
-                    },
-                    {
-                      title: t("本版基础价"),
-                      dataIndex: "baseAmount",
-                      align: "right",
-                      render: (value) => <DataTableMoney formatted={money(value)} />,
-                    },
-                    {
-                      title: t("变化"),
-                      render: (_, row) => {
-                        const before = previousVersion.data?.rates.find(
-                          (item) => pricingRateKey(item) === pricingRateKey(row),
-                        )?.baseAmount;
-                        return before === undefined
-                          ? t("新增")
-                          : before === row.baseAmount
-                            ? t("未变")
-                            : `${row.baseAmount - before > 0 ? "+" : ""}${(row.baseAmount - before).toFixed(2)}`;
+                      {
+                        title: t("计价单位"),
+                        dataIndex: "unit",
+                        render: (value) => (
+                          <span className={pageStyles.tableSubtle}>
+                            {t(unitLabels[value as keyof typeof unitLabels] ?? value)}
+                          </span>
+                        ),
                       },
-                    },
-                  ]}
-                />
-              </ListSection>
+                      {
+                        title: t("上一版基础价"),
+                        align: "right",
+                        render: (_, row) => {
+                          const before = previousVersion.data?.rates.find(
+                            (item) => pricingRateKey(item) === pricingRateKey(row),
+                          )?.baseAmount;
+                          return before === undefined ? (
+                            <span className={pageStyles.tableMuted}>—</span>
+                          ) : (
+                            <DataTableMoney formatted={money(before)} />
+                          );
+                        },
+                      },
+                      {
+                        title: t("本版基础价"),
+                        dataIndex: "baseAmount",
+                        align: "right",
+                        render: (value) => <DataTableMoney formatted={money(value)} />,
+                      },
+                      {
+                        title: t("变化"),
+                        align: "right",
+                        render: (_, row) => {
+                          const before = previousVersion.data?.rates.find(
+                            (item) => pricingRateKey(item) === pricingRateKey(row),
+                          )?.baseAmount;
+                          if (before === undefined) {
+                            return <span className={pageStyles.deltaAdded}>{t("新增")}</span>;
+                          }
+                          const diff = row.baseAmount - before;
+                          if (diff === 0) {
+                            return <span className={pageStyles.deltaNeutral}>{t("未变")}</span>;
+                          }
+                          return (
+                            <span
+                              className={diff > 0 ? pageStyles.deltaPositive : pageStyles.deltaNegative}
+                            >
+                              {diff > 0 ? "+" : ""}
+                              {diff.toFixed(2)}
+                            </span>
+                          );
+                        },
+                      },
+                    ]}
+                  />
+                </div>
+              </section>
             </QueryState>
           )}
         </RecordDetailLayout>
@@ -2524,10 +3604,13 @@ function RentalCommercialWorkspace({ section }: { section: RentalCommercialSecti
               {
                 title: t("状态"),
                 dataIndex: "status",
-                render: (value) => (
-                  <Tag color={value === "enabled" ? "success" : "default"}>
+                render: (value: string) => (
+                  <DataTableStatus
+                    tone={value === "enabled" ? "success" : "neutral"}
+                    variant={value === "enabled" ? "soft" : "outline"}
+                  >
                     {t(value === "enabled" ? "已启用" : value === "disabled" ? "已停用" : value)}
-                  </Tag>
+                  </DataTableStatus>
                 ),
               },
               {

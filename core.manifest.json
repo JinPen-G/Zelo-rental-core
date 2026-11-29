@@ -635,6 +635,7 @@
     "admin/commercial/PricingGroupPage.module.css",
     "admin/commercial/PricingGroupPage.tsx",
     "admin/commercial/README.md",
+    "admin/commercial/RentalCommercialPage.module.css",
     "admin/commercial/RentalCommercialPage.tsx",
     "admin/commercial/archive/spotlight-grid/SOURCE.md",
     "admin/commercial/archive/spotlight-grid/original.css",

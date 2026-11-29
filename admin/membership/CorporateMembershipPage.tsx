@@ -39,9 +39,10 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LiveRefresh, useLiveRefresh } from "@rental-os/platform-admin/ui";
 import { InsightMetrics } from "./MembershipInsights";
-import { MemberListInsights } from "./MemberListInsights";
+import { MemberGrowthPanel } from "./MemberListInsights";
+import insightStyles from "./MembershipInsights.module.css";
 import { CustomerAnalysisReader } from "./CustomerAnalysis";
-import { Col, Descriptions, InputNumber, Row, Space, Tag } from "antd";
+import { Col, InputNumber, Row, Space, Tag } from "antd";
 import { App } from "@rental-os/platform-admin/ui";
 import { Checkbox } from "@rental-os/platform-admin/ui";
 import { Form } from "@rental-os/platform-admin/ui";
@@ -49,6 +50,7 @@ import { Alert, Table } from "@rental-os/platform-admin/ui";
 import { Input } from "@rental-os/platform-admin/ui";
 import {
   Button,
+  ContentTransition,
   DataTableRowActions,
   DataTableStatus,
   DataTableText,
@@ -58,7 +60,7 @@ import {
   Select,
   Tabs,
 } from "@rental-os/platform-admin/ui";
-import { BadgeCheck, Landmark, Users } from "lucide-react";
+import { BadgeCheck, Landmark, TrendingUp, Users } from "lucide-react";
 import { RecordDetailLayout, RecordFacts } from "@rental-os/platform-admin/ui";
 import recordStyles from "@rental-os/platform-admin/record-detail.module.css";
 import { useEffect, useRef, useState } from "react";
@@ -219,6 +221,10 @@ function CorporateMembershipWorkspace({ scope }: { scope: string }) {
   const [invoiceEditorOpen, setInvoiceEditorOpen] = useState(false);
   const [contractEditorOpen, setContractEditorOpen] = useState(false);
   const [employeeEditorOpen, setEmployeeEditorOpen] = useState(false);
+  const [growthOpen, setGrowthOpen] = useState(false);
+  const [listTab, setListTab] = useState<"members" | "applications" | "requests" | "handoffs">(
+    "members",
+  );
   const [employeeTarget, setEmployeeTarget] = useState<CustomerCorporateMembership>();
   const [grantTab, setGrantTab] = useState("edit");
   const [invoiceTarget, setInvoiceTarget] = useState<CustomerCorporateInvoiceProfile>();
@@ -1611,78 +1617,63 @@ function CorporateMembershipWorkspace({ scope }: { scope: string }) {
           }
         >
           {creditAccount.data && (
-            <>
-              <ListSection title={t("当前账务余额")}>
-                <Descriptions
-                  size="small"
-                  column={{ xs: 1, sm: 2 }}
-                  items={[
-                    {
-                      key: "limit",
-                      label: t("授信额度"),
-                      children: formatRentalMoney(
-                        creditAccount.data.creditLimit,
-                        creditAccount.data.currency,
-                      ),
-                    },
-                    {
-                      key: "reserved",
-                      label: t("已占用"),
-                      children: formatRentalMoney(
-                        creditAccount.data.reservedAmount,
-                        creditAccount.data.currency,
-                      ),
-                    },
-                    {
-                      key: "receivable",
-                      label: t("未回款应收"),
-                      children: formatRentalMoney(
-                        creditAccount.data.receivableAmount,
-                        creditAccount.data.currency,
-                      ),
-                    },
-                    {
-                      key: "available",
-                      label: t("可用额度"),
-                      children: (
-                        <b>
-                          {formatRentalMoney(
-                            creditAccount.data.availableAmount,
-                            creditAccount.data.currency,
-                          )}
-                        </b>
-                      ),
-                    },
-                    {
-                      key: "cycle",
-                      label: t("账单周期"),
-                      children: t(creditCycleLabel[creditAccount.data.billingCycle]),
-                    },
-                    {
-                      key: "term",
-                      label: t("账期天数"),
-                      children: `${creditAccount.data.settlementTermDays} ${t("天")}`,
-                    },
-                    {
-                      key: "status",
-                      label: t("授信状态"),
-                      children: (
-                        <Tag color={creditAccount.data.status === "active" ? "success" : "warning"}>
-                          {t(creditStatusLabel[creditAccount.data.status])}
-                        </Tag>
-                      ),
-                    },
-                  ]}
-                />
+            <div className={insightStyles.detailStack}>
+              <section className={insightStyles.detailPanel} aria-label={t("当前账务余额")}>
+                <header className={insightStyles.detailPanelHeader}>
+                  <h3 className={insightStyles.detailPanelTitle}>{t("当前账务余额")}</h3>
+                  <DataTableStatus
+                    variant="soft"
+                    tone={creditAccount.data.status === "active" ? "success" : "warning"}
+                  >
+                    {t(creditStatusLabel[creditAccount.data.status])}
+                  </DataTableStatus>
+                </header>
+                <div className={insightStyles.analysisOverviewBar} style={{ border: 0, borderRadius: 0, boxShadow: "none" }}>
+                  <div className={insightStyles.analysisCell}>
+                    <span className={insightStyles.analysisLabel}>{t("授信额度")}</span>
+                    <span className={insightStyles.analysisValue}>
+                      {formatRentalMoney(creditAccount.data.creditLimit, creditAccount.data.currency)}
+                    </span>
+                  </div>
+                  <div className={insightStyles.analysisCell}>
+                    <span className={insightStyles.analysisLabel}>{t("已占用")}</span>
+                    <span className={insightStyles.analysisValue}>
+                      {formatRentalMoney(creditAccount.data.reservedAmount, creditAccount.data.currency)}
+                    </span>
+                  </div>
+                  <div className={insightStyles.analysisCell}>
+                    <span className={insightStyles.analysisLabel}>{t("未回款应收")}</span>
+                    <span className={insightStyles.analysisValue}>
+                      {formatRentalMoney(creditAccount.data.receivableAmount, creditAccount.data.currency)}
+                    </span>
+                  </div>
+                  <div className={insightStyles.analysisCell}>
+                    <span className={insightStyles.analysisLabel}>{t("可用额度")}</span>
+                    <span className={insightStyles.analysisValue}>
+                      {formatRentalMoney(creditAccount.data.availableAmount, creditAccount.data.currency)}
+                    </span>
+                  </div>
+                </div>
+                <div className={insightStyles.creditMetaRow}>
+                  <span className={insightStyles.creditMetaItem}>
+                    <span>{t("账单周期")}</span>
+                    <strong>{t(creditCycleLabel[creditAccount.data.billingCycle])}</strong>
+                  </span>
+                  <span className={insightStyles.creditMetaItem}>
+                    <span>{t("账期天数")}</span>
+                    <strong>{`${creditAccount.data.settlementTermDays} ${t("天")}`}</strong>
+                  </span>
+                </div>
                 {creditAccount.data.availableAmount < 0 && (
-                  <Alert
-                    type="error"
-                    showIcon
-                    title={t("当前授信敞口已超过额度，请先处理应收或授信配置。")}
-                    style={{ marginTop: 12 }}
-                  />
+                  <div className={insightStyles.detailPanelBody}>
+                    <Alert
+                      type="error"
+                      showIcon
+                      title={t("当前授信敞口已超过额度，请先处理应收或授信配置。")}
+                    />
+                  </div>
                 )}
-              </ListSection>
+              </section>
               {reversalBlocked && (
                 <Alert
                   type="warning"
@@ -1698,83 +1689,96 @@ function CorporateMembershipWorkspace({ scope }: { scope: string }) {
                   action={<ActionButton label={t("读取原冲销收据")} onAction={observeReversal} />}
                 />
               )}
-              <ListSection
-                title={t("授信账务流水")}
-                style={{ marginTop: "var(--rental-layout-section-gap)" }}
-              >
-                <Table<CustomerCorporateCreditLedgerEntry>
-                  rowKey="id"
-                  size="small"
-                  onRefresh={() => creditLedger.refetch()}
-                  loading={creditLedger.isLoading}
-                  refreshing={creditLedger.isFetching}
-                  dataSource={creditLedger.data ?? []}
-                  pagination={{ defaultPageSize: 20 }}
-                  scroll={{ x: 960 }}
-                  columns={[
-                    {
-                      title: t("发生时间"),
-                      dataIndex: "occurredAt",
-                      render: (value: string) => new Date(value).toLocaleString(locale),
-                    },
-                    {
-                      title: t("业务类型"),
-                      dataIndex: "entryType",
-                      render: (value: CustomerCorporateCreditLedgerEntry["entryType"]) =>
-                        t(creditEntryLabel[value]),
-                    },
-                    {
-                      title: t("发生金额"),
-                      render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) =>
-                        formatRentalMoney(row.amount, row.currency),
-                    },
-                    {
-                      title: t("占用变化"),
-                      render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) =>
-                        formatRentalMoney(row.reservedDelta, row.currency),
-                    },
-                    {
-                      title: t("应收变化"),
-                      render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) =>
-                        formatRentalMoney(row.receivableDelta, row.currency),
-                    },
-                    {
-                      title: t("订单"),
-                      dataIndex: "orderId",
-                      render: (value?: string) => value || "—",
-                    },
-                    { title: t("原因"), dataIndex: "reason" },
-                    {
-                      title: t("操作人"),
-                      dataIndex: "operator",
-                      render: (value?: string) => value || "—",
-                    },
-                    {
-                      title: t("操作"),
-                      key: "actions",
-                      render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) =>
-                        row.entryType === "payment" && (
-                          <Button
-                            type="link"
-                            disabled={
-                              !canReversePayment ||
-                              reversalBlocked ||
-                              Boolean(reversalReference) ||
-                              reversePayment.isPending
-                            }
-                            onClick={() => {
-                              setReversalTarget(row);
-                              reversalForm.resetFields();
-                            }}
-                          >
-                            {t("冲销回款")}
-                          </Button>
-                        ),
-                    },
-                  ]}
-                />
-              </ListSection>
-            </>
+              <div className={insightStyles.detailPanel}>
+                <div className={insightStyles.detailPanelBody}>
+                  <ListSection title={t("授信账务流水")}>
+                    <Table<CustomerCorporateCreditLedgerEntry>
+                      rowKey="id"
+                      size="small"
+                      onRefresh={() => creditLedger.refetch()}
+                      loading={creditLedger.isLoading}
+                      refreshing={creditLedger.isFetching}
+                      dataSource={creditLedger.data ?? []}
+                      pagination={{ defaultPageSize: 20 }}
+                      scroll={{ x: 960 }}
+                      columns={[
+                        {
+                          title: t("发生时间"),
+                          dataIndex: "occurredAt",
+                          render: (value: string) => new Date(value).toLocaleString(locale),
+                        },
+                        {
+                          title: t("业务类型"),
+                          dataIndex: "entryType",
+                          render: (value: CustomerCorporateCreditLedgerEntry["entryType"]) =>
+                            t(creditEntryLabel[value]),
+                        },
+                        {
+                          title: t("发生金额"),
+                          align: "right",
+                          render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) => (
+                            <span className={insightStyles.tabular}>
+                              {formatRentalMoney(row.amount, row.currency)}
+                            </span>
+                          ),
+                        },
+                        {
+                          title: t("占用变化"),
+                          align: "right",
+                          render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) => (
+                            <span className={insightStyles.tabular}>
+                              {formatRentalMoney(row.reservedDelta, row.currency)}
+                            </span>
+                          ),
+                        },
+                        {
+                          title: t("应收变化"),
+                          align: "right",
+                          render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) => (
+                            <span className={insightStyles.tabular}>
+                              {formatRentalMoney(row.receivableDelta, row.currency)}
+                            </span>
+                          ),
+                        },
+                        {
+                          title: t("订单"),
+                          dataIndex: "orderId",
+                          render: (value?: string) => value || "—",
+                        },
+                        { title: t("原因"), dataIndex: "reason" },
+                        {
+                          title: t("操作人"),
+                          dataIndex: "operator",
+                          render: (value?: string) => value || "—",
+                        },
+                        {
+                          title: t("操作"),
+                          key: "actions",
+                          render: (_: unknown, row: CustomerCorporateCreditLedgerEntry) =>
+                            row.entryType === "payment" && (
+                              <Button
+                                type="link"
+                                disabled={
+                                  !canReversePayment ||
+                                  reversalBlocked ||
+                                  Boolean(reversalReference) ||
+                                  reversePayment.isPending
+                                }
+                                onClick={() => {
+                                  setReversalTarget(row);
+                                  reversalForm.resetFields();
+                                }}
+                              >
+                                {t("冲销回款")}
+                              </Button>
+                            ),
+                        },
+                      ]}
+                    />
+                  </ListSection>
+                </div>
+              </div>
+            </div>
           )}
         </QueryState>
       )}
@@ -1892,6 +1896,14 @@ function CorporateMembershipWorkspace({ scope }: { scope: string }) {
             }
             actions={[
               {
+                id: "corporate-growth-trend",
+                kind: "open",
+                slot: "tools",
+                icon: <TrendingUp size={15} />,
+                label: t("增长趋势"),
+                open: () => setGrowthOpen(true),
+              },
+              {
                 id: "create-corporate-member",
                 kind: "open",
                 emphasis: "primary",
@@ -1902,141 +1914,179 @@ function CorporateMembershipWorkspace({ scope }: { scope: string }) {
             ]}
             children={null}
           />
-          <details>
-            <summary>{t("企业申请与邀请设置")}</summary>
-            <EnterpriseApplications />
-          </details>
-          <details>
-            <summary>{t("企业资料与调整申请")}</summary>
-            <EnterpriseManagementRequests />
-          </details>
-          <details>
-            <summary>{t("原租赁交接申请")}</summary>
-            <EnterpriseRentalHandoffs />
-          </details>
-          <ListSection
-            controls={
-              <ListFilters
-                filter={corporateFilter}
-                placeholder="企业、联系人或手机尾号"
-                options={Object.entries(membershipLabel).map(([value, label]) => ({
-                  value,
-                  label,
-                }))}
-              />
-            }
-          >
-            <Table<CorporateMembershipMember>
-              toolbarNote={false}
-              emptyScene={corporateFilter.keyword || corporateFilter.status ? "search" : "empty"}
-              importConfig={corporateImport(
-                t,
-                () => corporates.refetch({ throwOnError: true }),
-                context,
-              )}
-              exportConfig={{
-                filename: t("企业会员"),
-                fields: [
-                  { label: t("企业"), value: (row) => row.corporateName },
-                  { label: t("联系人"), value: (row) => row.name },
-                  { label: t("联系电话"), value: (row) => row.phoneMasked },
-                  {
-                    label: t("会员状态"),
-                    value: (row) =>
-                      t(membershipLabel[row.membershipStatus] ?? row.membershipStatus),
-                  },
-                ],
-              }}
-              rowKey="customerId"
-              onRefresh={() => corporates.refetch()}
-              loading={corporates.isLoading}
-              refreshing={corporates.isFetching}
-              dataSource={corporateFilter.rows}
-              pagination={corporateFilter.pagination}
-              columns={[
-                {
-                  title: t("企业"),
-                  render: (_, row) => (
-                    <CustomerPreview
-                      presentation="list"
-                      secondary={row.phoneMasked}
-                      customerId={row.customerId}
-                      name={row.corporateName ?? row.name}
-                      type="corporate"
-                      phoneMasked={row.phoneMasked}
-                      membershipStatus={row.membershipStatus}
-                    />
-                  ),
-                },
-                {
-                  title: t("会员状态"),
-                  render: (_, row) => (
-                    <Tag color={row.membershipStatus === "active" ? "success" : "default"}>
-                      {t(membershipLabel[row.membershipStatus] ?? row.membershipStatus)}
-                    </Tag>
-                  ),
-                },
-                { title: t("企业管理员"), dataIndex: "adminCount" },
-                { title: t("员工数"), dataIndex: "employeeCount" },
-                {
-                  title: t("创建时间"),
-                  dataIndex: "createdAt",
-                  render: (value) => new Date(value).toLocaleDateString(locale),
-                },
-                {
-                  title: t("操作"),
-                  render: (_, row) => (
-                    <DataTableRowActions
-                      details={() =>
-                        host.navigate(
-                          resolveCorePageLocation(
-                            host.pages,
-                            rentalCorporateMemberLocation(row.customerId),
-                          ),
-                        )
-                      }
-                      detailsDisabled={!canView}
-                      detailLabel={t("企业资料")}
-                      detailAccessibleLabel={`${row.corporateName ?? row.name} · ${t("企业资料")}`}
-                      menuLabel={`${row.corporateName ?? row.name} · ${t("更多操作")}`}
-                      actions={[
-                        {
-                          id: "employees",
-                          label: t("管理员与员工"),
-                          icon: Users,
-                          disabled: !canView || row.membershipStatus !== "active",
-                          onSelect: () => openEmployees(row),
-                        },
-                        {
-                          id: "grant",
-                          label: t("授予方案"),
-                          icon: BadgeCheck,
-                          disabled: !canGrant || row.membershipStatus !== "active",
-                          onSelect: () => {
-                            setSelected(row);
-                            grantForm.resetFields();
-                            grantForm.setFieldsValue({ source: "manual" });
-                            setDrawer("grant");
-                          },
-                        },
-                        ...(canViewCredit
-                          ? [
-                              {
-                                id: "credit",
-                                label: t("授信账务"),
-                                icon: Landmark,
-                                onSelect: () => openCredit(row),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  ),
-                },
+          <div className={insightStyles.enterpriseTabsScope}>
+            <Tabs
+              aria-label={t("企业会员与协同管理")}
+              activeKey={listTab}
+              onChange={(key) =>
+                setListTab(key as "members" | "applications" | "requests" | "handoffs")
+              }
+              items={[
+                { key: "members", label: t("企业会员") },
+                { key: "applications", label: t("申请与邀请设置") },
+                { key: "requests", label: t("资料与调整申请") },
+                { key: "handoffs", label: t("租赁交接申请") },
               ]}
             />
-          </ListSection>
-          <MemberListInsights rows={corporateFilter.rows} />
+            <ContentTransition value={listTab}>
+              {listTab === "members" ? (
+                <ListSection
+                  controls={
+                    <ListFilters
+                      filter={corporateFilter}
+                      placeholder="企业、联系人或手机尾号"
+                      options={Object.entries(membershipLabel).map(([value, label]) => ({
+                        value,
+                        label,
+                      }))}
+                    />
+                  }
+                >
+                  <Table<CorporateMembershipMember>
+                    toolbarNote={false}
+                    emptyScene={corporateFilter.keyword || corporateFilter.status ? "search" : "empty"}
+                    importConfig={corporateImport(
+                      t,
+                      () => corporates.refetch({ throwOnError: true }),
+                      context,
+                    )}
+                    exportConfig={{
+                      filename: t("企业会员"),
+                      fields: [
+                        { label: t("企业"), value: (row) => row.corporateName },
+                        { label: t("联系人"), value: (row) => row.name },
+                        { label: t("联系电话"), value: (row) => row.phoneMasked },
+                        {
+                          label: t("会员状态"),
+                          value: (row) =>
+                            t(membershipLabel[row.membershipStatus] ?? row.membershipStatus),
+                        },
+                      ],
+                    }}
+                    rowKey="customerId"
+                    onRefresh={() => corporates.refetch()}
+                    loading={corporates.isLoading}
+                    refreshing={corporates.isFetching}
+                    dataSource={corporateFilter.rows}
+                    pagination={corporateFilter.pagination}
+                    columns={[
+                      {
+                        title: t("企业"),
+                        render: (_, row) => (
+                          <CustomerPreview
+                            presentation="list"
+                            secondary={row.phoneMasked}
+                            customerId={row.customerId}
+                            name={row.corporateName ?? row.name}
+                            type="corporate"
+                            phoneMasked={row.phoneMasked}
+                            membershipStatus={row.membershipStatus}
+                          />
+                        ),
+                      },
+                      {
+                        title: t("会员状态"),
+                        render: (_, row) => (
+                          <DataTableStatus
+                            variant="soft"
+                            tone={
+                              row.membershipStatus === "active"
+                                ? "success"
+                                : row.membershipStatus === "pending_activation"
+                                  ? "warning"
+                                  : "neutral"
+                            }
+                          >
+                            {t(membershipLabel[row.membershipStatus] ?? row.membershipStatus)}
+                          </DataTableStatus>
+                        ),
+                      },
+                      { title: t("企业管理员"), dataIndex: "adminCount" },
+                      { title: t("员工数"), dataIndex: "employeeCount" },
+                      {
+                        title: t("创建时间"),
+                        dataIndex: "createdAt",
+                        render: (value) => new Date(value).toLocaleDateString(locale),
+                      },
+                      {
+                        title: t("操作"),
+                        render: (_, row) => (
+                          <DataTableRowActions
+                            details={() =>
+                              host.navigate(
+                                resolveCorePageLocation(
+                                  host.pages,
+                                  rentalCorporateMemberLocation(row.customerId),
+                                ),
+                              )
+                            }
+                            detailsDisabled={!canView}
+                            detailLabel={t("企业资料")}
+                            detailAccessibleLabel={`${row.corporateName ?? row.name} · ${t("企业资料")}`}
+                            menuLabel={`${row.corporateName ?? row.name} · ${t("更多操作")}`}
+                            actions={[
+                              {
+                                id: "employees",
+                                label: t("管理员与员工"),
+                                icon: Users,
+                                disabled: !canView || row.membershipStatus !== "active",
+                                onSelect: () => openEmployees(row),
+                              },
+                              {
+                                id: "grant",
+                                label: t("授予方案"),
+                                icon: BadgeCheck,
+                                disabled: !canGrant || row.membershipStatus !== "active",
+                                onSelect: () => {
+                                  setSelected(row);
+                                  grantForm.resetFields();
+                                  grantForm.setFieldsValue({ source: "manual" });
+                                  setDrawer("grant");
+                                },
+                              },
+                              ...(canViewCredit
+                                ? [
+                                    {
+                                      id: "credit",
+                                      label: t("授信账务"),
+                                      icon: Landmark,
+                                      onSelect: () => openCredit(row),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                </ListSection>
+              ) : listTab === "applications" ? (
+                <div className={insightStyles.enterprisePanel}>
+                  <EnterpriseApplications />
+                </div>
+              ) : listTab === "requests" ? (
+                <div className={insightStyles.enterprisePanel}>
+                  <EnterpriseManagementRequests />
+                </div>
+              ) : (
+                <div className={insightStyles.enterprisePanel}>
+                  <EnterpriseRentalHandoffs />
+                </div>
+              )}
+            </ContentTransition>
+          </div>
+          <Modal
+            presentation="side"
+            width={560}
+            title={t("企业会员增长趋势")}
+            open={growthOpen}
+            destroyOnHidden
+            onCancel={() => setGrowthOpen(false)}
+            footer={null}
+          >
+            <MemberGrowthPanel rows={corporateFilter.rows} unitLabel={t("家")} />
+          </Modal>
         </>
       )}
       {customerId && (
@@ -2115,67 +2165,74 @@ function CorporateMembershipWorkspace({ scope }: { scope: string }) {
                   key: "profile",
                   label: t("企业资料"),
                   children: (
-                    <RecordFacts
-                      items={[
-                        {
-                          key: "legal",
-                          label: "企业法定名称",
-                          value:
-                            selected.corporateProfile?.legalName ??
-                            selected.corporateName ??
-                            selected.name,
-                          wide: true,
-                        },
-                        {
-                          key: "tax",
-                          label: "统一社会信用代码",
-                          value: selected.corporateProfile?.unifiedSocialCreditCodeMasked || "—",
-                        },
-                        {
-                          key: "rep",
-                          label: "法定代表人",
-                          value: selected.corporateProfile?.legalRepName || "—",
-                        },
-                        {
-                          key: "repPhone",
-                          label: "法定代表人联系电话",
-                          value: selected.corporateProfile?.legalRepPhoneMasked || "—",
-                        },
-                        { key: "email", label: "邮箱", value: selected.email || "—", wide: true },
-                        {
-                          key: "address",
-                          label: "注册地址",
-                          value: selected.corporateProfile?.registeredAddress || "—",
-                          wide: true,
-                        },
-                        {
-                          key: "industry",
-                          label: "所属行业",
-                          value: selected.corporateProfile?.industry
-                            ? t(
-                                (CUSTOMER_CORPORATE_INDUSTRY_LABELS as Record<string, string>)[
-                                  selected.corporateProfile.industry
-                                ] ?? selected.corporateProfile.industry,
-                              )
-                            : "—",
-                        },
-                        {
-                          key: "scale",
-                          label: "企业规模",
-                          value: selected.corporateProfile?.scale || "—",
-                        },
-                        {
-                          key: "created",
-                          label: "创建时间",
-                          value: new Date(selected.createdAt).toLocaleString(locale),
-                        },
-                      ]}
-                    />
+                    <section className={insightStyles.detailPanel}>
+                      <header className={insightStyles.detailPanelHeader}>
+                        <h3 className={insightStyles.detailPanelTitle}>{t("企业档案信息")}</h3>
+                      </header>
+                      <div className={insightStyles.detailPanelBody}>
+                        <RecordFacts
+                          items={[
+                            {
+                              key: "legal",
+                              label: "企业法定名称",
+                              value:
+                                selected.corporateProfile?.legalName ??
+                                selected.corporateName ??
+                                selected.name,
+                              wide: true,
+                            },
+                            {
+                              key: "tax",
+                              label: "统一社会信用代码",
+                              value: selected.corporateProfile?.unifiedSocialCreditCodeMasked || "—",
+                            },
+                            {
+                              key: "rep",
+                              label: "法定代表人",
+                              value: selected.corporateProfile?.legalRepName || "—",
+                            },
+                            {
+                              key: "repPhone",
+                              label: "法定代表人联系电话",
+                              value: selected.corporateProfile?.legalRepPhoneMasked || "—",
+                            },
+                            { key: "email", label: "邮箱", value: selected.email || "—", wide: true },
+                            {
+                              key: "address",
+                              label: "注册地址",
+                              value: selected.corporateProfile?.registeredAddress || "—",
+                              wide: true,
+                            },
+                            {
+                              key: "industry",
+                              label: "所属行业",
+                              value: selected.corporateProfile?.industry
+                                ? t(
+                                    (CUSTOMER_CORPORATE_INDUSTRY_LABELS as Record<string, string>)[
+                                      selected.corporateProfile.industry
+                                    ] ?? selected.corporateProfile.industry,
+                                  )
+                                : "—",
+                            },
+                            {
+                              key: "scale",
+                              label: "企业规模",
+                              value: selected.corporateProfile?.scale || "—",
+                            },
+                            {
+                              key: "created",
+                              label: "创建时间",
+                              value: new Date(selected.createdAt).toLocaleString(locale),
+                            },
+                          ]}
+                        />
+                      </div>
+                    </section>
                   ),
                 },
-                { key: "employees", label: t("管理员与员工"), children: employeesPanel },
-                corporatePanels[1],
-                corporatePanels[2],
+                { key: "employees", label: t("管理员与员工"), children: <div className={insightStyles.detailPanel}><div className={insightStyles.detailPanelBody}>{employeesPanel}</div></div> },
+                { ...corporatePanels[1], children: <div className={insightStyles.detailPanel}><div className={insightStyles.detailPanelBody}>{corporatePanels[1].children}</div></div> },
+                { ...corporatePanels[2], children: <div className={insightStyles.detailPanel}><div className={insightStyles.detailPanelBody}>{corporatePanels[2].children}</div></div> },
                 ...(canViewCredit
                   ? [{ key: "credit", label: t("授信账务"), children: creditPanel }]
                   : []),
@@ -2183,10 +2240,14 @@ function CorporateMembershipWorkspace({ scope }: { scope: string }) {
                   key: "enterprise",
                   label: t("企业后台"),
                   children: (
-                    <>
-                      <EnterprisePortalConfiguration corporateCustomerId={selected.customerId} />
-                      <EnterpriseRentalPolicy corporateCustomerId={selected.customerId} />
-                    </>
+                    <div className={insightStyles.detailStack}>
+                      <div className={insightStyles.enterprisePanel}>
+                        <EnterprisePortalConfiguration corporateCustomerId={selected.customerId} />
+                      </div>
+                      <div className={insightStyles.enterprisePanel}>
+                        <EnterpriseRentalPolicy corporateCustomerId={selected.customerId} />
+                      </div>
+                    </div>
                   ),
                 },
               ]}

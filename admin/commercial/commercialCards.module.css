@@ -1,15 +1,47 @@
-/* Pricing group board — adapted from UIArc Pro Pricing calculator (price area, unit switch, rolling digits). */
-.board { position: relative; display: grid; gap: var(--space-3); padding: var(--space-4); overflow: hidden; border-radius: 18px; background: radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--accent) 12%, var(--surface-muted)) 0%, var(--surface-muted) 60%); }
-.board[data-empty] { background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
-.boardLabel { color: var(--text-secondary); font-size: var(--rental-typography-meta-size); line-height: 1; }
-.boardPrice { display: flex; align-items: flex-end; gap: 8px; min-height: 40px; overflow: hidden; }
-.boardValue { display: inline-block; color: var(--rental-content-primary); font-size: 36px; font-weight: 400; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.boardUnit { padding-block-end: 3px; color: var(--text-muted); font-size: var(--rental-typography-meta-size); line-height: 1.3; white-space: nowrap; }
-.boardEmpty { color: var(--text-secondary); font-size: var(--rental-list-primary-size); }
-.units { position: relative; z-index: 2; display: inline-flex; justify-self: start; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-subtle); }
-.units button { min-width: 40px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-secondary); font: inherit; font-size: var(--rental-typography-meta-size); cursor: pointer; transition: background-color var(--duration-fast, 160ms) ease, color var(--duration-fast, 160ms) ease; }
-.units button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
-.units button:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+/* 定价分组卡片：克制中性嵌入式价目面板 + 可读型号标签 + 严格基线对齐。 */
+.pricingStatusBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; flex-wrap: wrap; }
+.pricingStatusLeft { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.pricingStatusPill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 1px solid var(--rental-content-divider); border-radius: 6px; background: var(--surface-muted); color: var(--rental-content-secondary); font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.pricingStatusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); flex: none; }
+.pricingStatusPill[data-active="true"] { border-color: color-mix(in oklab, var(--rental-status-success-ink) 20%, transparent); background: var(--rental-status-success-surface); color: var(--rental-status-success-ink); }
+.pricingStatusPill[data-active="true"] .pricingStatusDot { background: var(--rental-status-success-ink); }
+.pricingUnitChip { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border: 1px solid var(--rental-content-divider); border-radius: 6px; background: var(--background); color: var(--rental-content-secondary); font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.pricingVersion { margin-inline-start: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; line-height: 16px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.pricingContent { display: flex; flex: 1; flex-direction: column; gap: 11px; min-width: 0; }
+.pricingContent[data-inactive="true"] .board,
+.pricingContent[data-inactive="true"] .modelsPanel { opacity: 0.72; }
+
+.board { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 11px 13px; border: 1px solid var(--rental-content-divider); border-radius: var(--rental-ui-radius-button, 8px); background: var(--background); min-width: 0; }
+.board[data-empty] { border-style: dashed; background: transparent; }
+.boardTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; min-width: 0; }
+.boardLabel { color: var(--text-secondary); font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.boardTierNote { color: var(--text-muted); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.boardPrice { display: flex; align-items: baseline; gap: 6px; min-height: 30px; overflow: hidden; }
+.boardValue { display: inline-block; color: var(--rental-content-primary); font-size: 24px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board[data-inactive="true"] .boardValue { color: var(--text-secondary); }
+.boardUnit { color: var(--text-secondary); font-size: var(--rental-typography-meta-size); line-height: 1.3; white-space: nowrap; }
+.boardEmpty { display: flex; align-items: center; min-height: 30px; color: var(--text-muted); font-size: var(--rental-list-primary-size); }
+.boardSecurity { padding-top: 7px; border-top: 1px solid var(--rental-content-divider); color: var(--text-secondary); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.units { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--rental-content-divider); border-radius: 6px; background: var(--surface-muted); max-width: 100%; overflow-x: auto; }
+.units button { min-width: 34px; height: 20px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 11px; line-height: 1; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast, 140ms) ease, color var(--duration-fast, 140ms) ease; }
+.units button:hover { color: var(--rental-content-primary); }
+.units button[aria-pressed="true"] { background: var(--surface); color: var(--rental-content-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); }
+.units button:focus-visible { outline: 2px solid var(--accent-strong, var(--accent)); outline-offset: 1px; }
+
+.pricingDesc { margin: 0; min-height: 34px; color: var(--text-secondary); font-size: 12px; line-height: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.pricingDesc[data-empty="true"] { color: var(--text-muted); }
+
+.modelsPanel { display: flex; flex-direction: column; gap: 7px; margin-top: auto; padding-top: 9px; border-top: 1px solid var(--rental-content-divider); min-width: 0; }
+.modelsHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 11px; line-height: 16px; }
+.modelsHeader b { color: var(--rental-content-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
+.modelChipList { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.modelChip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 24px; padding: 0 7px 0 4px; border: 1px solid var(--rental-content-divider); border-radius: 6px; background: var(--background); color: var(--rental-content-primary); font-size: 11px; line-height: 16px; min-width: 0; }
+.modelChipName { min-width: 0; max-width: 144px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modelMiniThumb { display: inline-grid; flex: none; width: 16px; height: 16px; place-items: center; overflow: hidden; border-radius: 4px; background: var(--surface-muted); color: var(--text-secondary); font-size: 10px; font-weight: 600; }
+.modelMiniThumb img { width: 100%; height: 100%; object-fit: cover; }
+.modelChipMore { display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 7px; border: 1px dashed var(--border-subtle); border-radius: 6px; color: var(--text-secondary); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.modelEmpty { color: var(--text-muted); font-size: 12px; line-height: 18px; }
 .models { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
 .models > span { min-width: 0; color: var(--text-secondary); font-size: var(--rental-typography-meta-size); line-height: var(--rental-typography-meta-line-height); }
 .models b { color: var(--rental-content-primary); font-weight: 500; }
@@ -57,22 +89,31 @@
 .stack svg { flex: none; width: 12px; height: 12px; stroke-width: 2.25; }
 .stack li:not([data-off]) svg { color: var(--success); }
 
-/* Value-added service plan — adapted from UIArc Plan comparison: type icon, display price, included rows with checks. */
-.plan { display: grid; gap: var(--space-4); min-width: 0; }
-.planTop { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.icon { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 14px; background: var(--accent-subtle, color-mix(in oklab, var(--accent) 12%, var(--surface))); color: var(--accent-strong, var(--accent)); }
-.icon[data-type="insurance"], .icon[data-type="damage_waiver"] { background: color-mix(in oklab, var(--success) 14%, var(--surface)); color: var(--success); }
-.icon[data-type="delivery"], .icon[data-type="operator"] { background: color-mix(in oklab, var(--warning) 16%, var(--surface)); color: var(--rental-status-warning-ink, var(--warning)); }
+/* Value-added service plan — restrained neutral icon box, clear tabular price and aligned fact rows. */
+.offerBox { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--rental-content-divider); border-radius: var(--rental-ui-radius-button, 8px); background: var(--background); min-width: 0; }
+.offerBox[data-inactive] .offerValue { color: var(--text-secondary); }
+.offerHeader { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.offerValue { color: var(--rental-content-primary); font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.offerKind { padding: 2px 7px; border: 1px solid var(--rental-content-divider); border-radius: 5px; background: var(--surface); color: var(--text-secondary); font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.offerLead { margin: 0; color: var(--text-secondary); font-size: var(--rental-typography-meta-size); line-height: 1.4; }
+.offerFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding-top: 8px; border-top: 1px solid var(--rental-content-divider); }
+.offerFacts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.offerFacts dt { color: var(--text-muted); font-size: 11px; line-height: 15px; }
+.offerFacts dd { margin: 0; color: var(--rental-content-primary); font-size: 12px; font-weight: 500; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.plan { display: grid; gap: var(--space-3); min-width: 0; }
+.planTop { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: 12px; border: 1px solid var(--rental-content-divider); border-radius: var(--rental-ui-radius-button, 8px); background: var(--background); }
+.icon { display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 10px; border: 1px solid var(--rental-content-divider); background: var(--surface); color: var(--rental-content-primary); }
 .plan[data-disabled] .icon { background: var(--surface-muted); color: var(--text-muted); }
-.icon svg { width: 22px; height: 22px; stroke-width: 1.75; }
-.planName { display: grid; gap: 4px; min-width: 0; }
+.icon svg { width: 18px; height: 18px; stroke-width: 1.75; }
+.planName { display: grid; gap: 3px; min-width: 0; }
 .planName > span { color: var(--text-secondary); font-size: var(--rental-typography-meta-size); line-height: 1.2; }
 .price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
-.priceValue { color: var(--rental-content-primary); font-size: 28px; font-weight: 400; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.priceValue { color: var(--rental-content-primary); font-size: 22px; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pricePeriod { color: var(--text-muted); font-size: var(--rental-typography-meta-size); white-space: nowrap; }
-.rows { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-3) 0 0; border-block-start: 1px solid var(--border-subtle); list-style: none; }
+.rows { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2) 0 0; border-block-start: 1px solid var(--border-subtle); list-style: none; }
 .rows li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); font-size: var(--rental-list-primary-size); line-height: var(--rental-list-primary-line-height); }
-.rows svg { width: 14px; height: 14px; color: var(--success); stroke-width: 2.25; }
+.rows svg { width: 14px; height: 14px; color: var(--text-secondary); stroke-width: 2; }
 .rows span { min-width: 0; color: var(--text-secondary); }
 .rows b { min-width: 0; color: var(--rental-content-primary); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
 .rows li[data-unset] svg, .rows li[data-unset] b { color: var(--text-muted); font-weight: 400; }@media (prefers-reduced-motion: reduce) { .units button { transition: none; } }

@@ -1,0 +1,814 @@
+/* Rental 商业后台（价格调价 / 优惠方案 / 增值服务）统一排版模块：中性表面 + 连通概览条 + 克制状态语义，复用全站主题 token。 */
+
+.root {
+  container-type: inline-size;
+  container-name: commercial;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+/* 顶部 Hero 摘要卡片（价格版本主卡，沿用版本与订阅视觉语言） */
+.heroCard {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.heroTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 16px 20px;
+}
+
+.heroIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.heroTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.heroVersion {
+  margin: 0;
+  color: var(--rental-content-primary);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.heroSubtitle {
+  margin: 0;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 4 列连通核心事实带（Hero 下栏） */
+.factsStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--rental-content-divider);
+  background: color-mix(in oklab, var(--background) 48%, var(--surface));
+}
+
+@container commercial (max-width: 860px) {
+  .factsStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container commercial (max-width: 520px) {
+  .factsStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.factCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 20px;
+  min-width: 0;
+  border-inline-start: 1px solid var(--rental-content-divider);
+}
+
+.factCell:first-child {
+  border-inline-start: 0;
+}
+
+@container commercial (max-width: 860px) {
+  .factCell:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .factCell:nth-child(n + 3) {
+    border-top: 1px solid var(--rental-content-divider);
+  }
+}
+
+@container commercial (max-width: 520px) {
+  .factCell {
+    border-inline-start: 0;
+    border-top: 1px solid var(--rental-content-divider);
+  }
+
+  .factCell:first-child {
+    border-top: 0;
+  }
+}
+
+.factLabel {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.factValue {
+  color: var(--rental-content-primary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.factValueWarning {
+  color: var(--warning);
+}
+
+.factSub {
+  color: var(--rental-content-quiet);
+  font-size: 11px;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 顶部 4 列连通概览条（优惠方案 / 增值服务共用，支持点击联动筛选） */
+.overviewBar {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.25fr) repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  min-width: 0;
+}
+
+@container commercial (max-width: 860px) {
+  .overviewBar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container commercial (max-width: 520px) {
+  .overviewBar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.overviewCell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px;
+  min-width: 0;
+  border-inline-start: 1px solid var(--rental-content-divider);
+}
+
+.overviewCell:first-child {
+  border-inline-start: 0;
+}
+
+@container commercial (max-width: 860px) {
+  .overviewCell:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .overviewCell:nth-child(n + 3) {
+    border-top: 1px solid var(--rental-content-divider);
+  }
+}
+
+@container commercial (max-width: 520px) {
+  .overviewCell {
+    border-inline-start: 0;
+    border-top: 1px solid var(--rental-content-divider);
+  }
+
+  .overviewCell:first-child {
+    border-top: 0;
+  }
+}
+
+.overviewInteractive {
+  appearance: none;
+  border-block: 0;
+  border-inline-end: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.overviewInteractive:hover {
+  background: var(--rental-content-hover, color-mix(in oklab, var(--foreground) 2.5%, transparent));
+}
+
+.overviewInteractive[data-active="true"] {
+  background: var(--surface-muted);
+}
+
+.overviewInteractive[data-active="true"] .overviewLabel {
+  color: var(--rental-content-primary);
+  font-weight: 600;
+}
+
+.overviewInteractive:focus-visible {
+  outline: 2px solid var(--accent-strong, var(--accent));
+  outline-offset: -2px;
+}
+
+.overviewLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.overviewMetricRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.overviewValue {
+  color: var(--rental-content-primary);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.overviewUnit {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overviewHint {
+  margin: 0;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 统一内容卡片容器 */
+.panelCard {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.panelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rental-content-divider);
+  background: color-mix(in oklab, var(--background) 45%, var(--surface));
+}
+
+.panelTitleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.panelTitle {
+  margin: 0;
+  color: var(--rental-content-primary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.panelCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--rental-content-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.panelHeaderActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tableWrap {
+  padding: 12px 16px 16px;
+  min-width: 0;
+}
+
+.emptyWrap {
+  padding: 20px 16px;
+}
+
+/* 统一筛选控制条 */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  min-width: 0;
+}
+
+.toolbarLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.searchWrap {
+  width: 224px;
+  max-width: 100%;
+  flex: none;
+}
+
+.selectWrap {
+  width: 144px;
+  max-width: 100%;
+  flex: none;
+}
+
+.toolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.viewSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--surface);
+}
+
+.viewSwitchBtn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 28px;
+  height: 26px;
+  border-radius: calc(var(--rental-ui-radius-button, 8px) - 2px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rental-content-secondary);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.viewSwitchBtn:hover {
+  color: var(--rental-content-primary);
+}
+
+.viewSwitchBtn[aria-pressed="true"] {
+  background: var(--accent-subtle, var(--surface-muted));
+  color: var(--accent-strong, var(--accent));
+}
+
+.viewSwitchBtn:focus-visible {
+  outline: 2px solid var(--accent-strong, var(--accent));
+  outline-offset: 1px;
+}
+
+/* 等高克制目录卡片网格（增值服务 / 非演示优惠方案） */
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+@container commercial (max-width: 420px) {
+  .cardGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  overflow: hidden;
+  min-width: 0;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.card:hover {
+  border-color: color-mix(in oklab, var(--foreground) 18%, var(--border));
+}
+
+.card[data-muted="true"] {
+  background: color-mix(in oklab, var(--background) 42%, var(--surface));
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cardIdentity {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cardIconBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--rental-content-divider);
+  background: var(--background);
+  color: var(--rental-content-primary);
+  flex: none;
+}
+
+.card[data-muted="true"] .cardIconBox {
+  color: var(--rental-content-quiet);
+}
+
+.cardTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--rental-content-primary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardSubtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.cardCode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--rental-content-quiet);
+  overflow-wrap: anywhere;
+}
+
+/* 中部核心价格/优惠焦点带 */
+.priceBand {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+  border: 1px solid var(--rental-content-divider);
+  min-width: 0;
+}
+
+.priceMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.priceAmount {
+  color: var(--rental-content-primary);
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.card[data-muted="true"] .priceAmount {
+  color: var(--rental-content-secondary);
+}
+
+.priceUnit {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.priceMeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  text-align: end;
+}
+
+.priceMetaPrimary {
+  color: var(--rental-content-primary);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+}
+
+.priceMetaSecondary {
+  color: var(--rental-content-quiet);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+/* 紧凑 3 列事实摘要带（等高对齐） */
+.factsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: color-mix(in oklab, var(--background) 55%, var(--surface));
+  border: 1px solid var(--rental-content-divider);
+}
+
+.factItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.factItemLabel {
+  color: var(--rental-content-quiet);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.factItemValue {
+  color: var(--rental-content-primary);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.factItemMuted {
+  color: var(--rental-content-secondary);
+  font-weight: 400;
+}
+
+.summaryLine {
+  margin: 0;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 36px;
+}
+
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--rental-content-divider);
+  background: color-mix(in oklab, var(--background) 38%, var(--surface));
+}
+
+.footerMeta {
+  color: var(--rental-content-quiet);
+  font-size: 12px;
+  line-height: 18px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.subtleBtn {
+  color: var(--rental-content-secondary);
+}
+
+.subtleBtn:hover {
+  color: var(--rental-content-primary);
+}
+
+.btnInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.emptyCard {
+  padding: var(--space-6, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+}
+
+/* 列表视图辅助克制样式 */
+.tableSubtle {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.tableMuted {
+  color: var(--rental-content-quiet);
+}
+
+.typeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--rental-content-primary);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.typeLabel svg {
+  color: var(--rental-content-secondary);
+  flex: none;
+}
+
+.capacityTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--rental-content-secondary);
+  white-space: nowrap;
+}
+
+.capacityDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex: none;
+}
+
+.capacityTag[data-required="true"] {
+  color: var(--rental-content-primary);
+  font-weight: 500;
+}
+
+.capacityTag[data-required="true"] .capacityDot {
+  background: var(--accent);
+}
+
+.deltaPositive {
+  color: var(--warning);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.deltaNegative {
+  color: var(--success);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.deltaNeutral {
+  color: var(--rental-content-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.deltaAdded {
+  color: var(--accent-strong, var(--accent));
+  font-weight: 500;
+}
+
+.versionCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.versionCode {
+  color: var(--rental-content-primary);
+  font-weight: 600;
+}
+
+.memberChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.memberChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--rental-content-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.inlineActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

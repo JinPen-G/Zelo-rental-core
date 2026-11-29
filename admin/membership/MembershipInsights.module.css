@@ -1,13 +1,528 @@
-.columns { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--space-6); margin-block: var(--space-6); }
-.section { min-width: 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--rental-ui-radius-container); color: var(--foreground); }
-.section > header { margin-bottom: var(--space-4); }
-.section h2 { margin: 0; color: var(--foreground); font-size: var(--rental-typography-section-title-size); line-height: var(--rental-typography-section-title-line-height); font-weight: var(--rental-typography-section-title-weight); }
-.section header p { margin: var(--space-1) 0 0; color: var(--text-secondary); font-size: var(--rental-typography-meta-size); }
-.timeline { list-style: none; margin: 0; padding: 0; }
-.timeline li { position: relative; display: flex; justify-content: space-between; gap: var(--space-3); padding: 0 0 var(--space-4) var(--space-4); border-inline-start: 1px solid var(--border); font-size: var(--rental-typography-body-size); }
-.timeline li::before { content: ""; position: absolute; top: .5em; inset-inline-start: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--text-secondary); }
-.timeline li:last-child { padding-bottom: 0; }
-.timeline p { margin: var(--space-1) 0 0; color: var(--text-secondary); font-size: var(--rental-typography-meta-size); }
-.timeline time { flex-shrink: 0; color: var(--text-secondary); font-size: var(--rental-typography-meta-size); }
-.empty { color: var(--text-secondary); margin: 0; }
-@media (max-width: 960px) { .columns { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); } }
+/* 会员详情、客户分析与企业协同工作台统一视觉样式（白底圆角面板 + 4 列中性连通统计带，无顶部蓝线）。 */
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  overflow: hidden;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--rental-content-divider);
+  background: color-mix(in oklab, var(--background) 42%, var(--surface));
+}
+
+.sectionHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.section h2 {
+  margin: 0;
+  color: var(--rental-content-primary, var(--foreground));
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.sectionHeader p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.sectionExtra {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timeline li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-4) var(--space-4);
+  border-inline-start: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.timeline li::before {
+  content: "";
+  position: absolute;
+  top: 0.45em;
+  inset-inline-start: -3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+
+.timeline li:last-child {
+  padding-bottom: 0;
+}
+
+.timeline p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.timeline time {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin: 0;
+}
+
+@media (max-width: 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* =====================================================================
+ * 客户分析 4 列中性连通统计带 + 趋势注记
+ * ===================================================================== */
+.analysisStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+.analysisOverviewBar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.analysisCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  min-width: 0;
+  border-inline-start: 1px solid var(--rental-content-divider);
+}
+
+.analysisCell:first-child {
+  border-inline-start: 0;
+}
+
+.analysisLabel {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.analysisValueRow {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.analysisValue {
+  color: var(--rental-content-primary);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.analysisUnit {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.analysisHint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.trendFootnote {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 860px) {
+  .analysisOverviewBar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .analysisCell:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .analysisCell:nth-child(n + 3) {
+    border-top: 1px solid var(--rental-content-divider);
+  }
+}
+
+@media (max-width: 520px) {
+  .analysisOverviewBar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .analysisCell {
+    border-inline-start: 0;
+    border-top: 1px solid var(--rental-content-divider);
+  }
+
+  .analysisCell:first-child {
+    border-top: 0;
+  }
+}
+
+/* =====================================================================
+ * 会员详情统一内容面板卡 & 中性标签（个人会员详情 / 企业会员详情共用）
+ * ===================================================================== */
+.detailStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+.detailPanel {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.detailPanelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--rental-content-divider);
+  background: color-mix(in oklab, var(--background) 42%, var(--surface));
+}
+
+.detailPanelTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.detailPanelTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.detailPanelTitle {
+  margin: 0;
+  color: var(--rental-content-primary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.detailPanelDesc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.detailPanelBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+
+.neutralChip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--rental-content-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 企业授信额度 4 列摘要条 */
+.creditMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--rental-content-divider);
+  background: color-mix(in oklab, var(--background) 34%, var(--surface));
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.creditMetaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.creditMetaItem strong {
+  color: var(--rental-content-primary);
+  font-weight: 500;
+}
+
+/* =====================================================================
+ * 会员增长趋势侧滑面板：3 列中性汇总条 + 6 个月趋势图
+ * ===================================================================== */
+.growthPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+.growthStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+@media (max-width: 520px) {
+  .growthStats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.growthStatCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  min-width: 0;
+  border-inline-start: 1px solid var(--rental-content-divider);
+}
+
+.growthStatCell:first-child {
+  border-inline-start: 0;
+}
+
+@media (max-width: 520px) {
+  .growthStatCell {
+    border-inline-start: 0;
+    border-top: 1px solid var(--rental-content-divider);
+  }
+
+  .growthStatCell:first-child {
+    border-top: 0;
+  }
+}
+
+.growthStatLabel {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.growthStatValueRow {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.growthStatValue {
+  color: var(--rental-content-primary);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.growthStatUnit {
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+/* 兼容独立渲染时的精致折叠卡片 */
+.growthDisclosure {
+  margin-top: var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.growthDisclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--rental-content-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.growthDisclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.growthDisclosureBody {
+  padding: 0 16px 16px;
+}
+
+/* 企业协同审批页签外层工作台容器 */
+.enterpriseTabsScope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+
+.enterprisePanel {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+  min-width: 0;
+}
+
+.enterprisePanel :global(section) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.enterprisePanel :global(h3) {
+  margin: 0;
+  color: var(--rental-content-primary);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.enterprisePanel :global(h4) {
+  margin: 4px 0 0;
+  color: var(--rental-content-primary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.enterprisePanel :global(label) {
+  display: block;
+  color: var(--rental-content-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.enterprisePanel :global(dl) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--rental-content-divider);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+}
+
+.enterprisePanel :global(dl) :global(dt) {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.enterprisePanel :global(dl) :global(dd) {
+  margin: 2px 0 0;
+  color: var(--rental-content-primary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
