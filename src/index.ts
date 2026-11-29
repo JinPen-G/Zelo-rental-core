@@ -4,6 +4,7 @@ export * from "./contracts";
 export * from "./asset-schedule";
 export * from "./asset-controls";
 export * from "./asset-transfers";
+export * from "./asset-operating-profile";
 export * from "./asset-control-evidence";
 export * from "./payment-contracts";
 export * from "./enterprise-booking";

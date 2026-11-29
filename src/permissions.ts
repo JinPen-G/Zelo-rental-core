@@ -15,6 +15,8 @@ const legacyModules: PermissionModule[] = [
         { code: "rental-core:catalog:manage", name: "通用商品目录管理" },
         { code: "rental-core:asset:view", name: "通用资产库存查看" },
         { code: "rental-core:asset:manage", name: "通用资产库存管理" },
+        { code: "rental-core:asset:profile:view", name: "资产经营档案查看", description: "当前资产范围内读取来源、权属登记及修订依据，不含成本利润" },
+        { code: "rental-core:asset:profile:manage", name: "资产经营档案修订", description: "追加来源与权属登记修订，不授予库存、出租、处置或资金权限" },
         { code: "rental-core:asset:transfer:dispatch", name: "车辆调出", description: "按原资产范围及两端地点授权登记在途，不取消订单或改配" },
         { code: "rental-core:asset:transfer:receive", name: "车辆调拨签收", description: "确认到达冻结目的地或已返源，保留其他限制" },
         { code: "rental-core:asset:control:manage", name: "人工管控处理", description: "新建、延期、取消与解除人工管控，保留原工单验收前置" },

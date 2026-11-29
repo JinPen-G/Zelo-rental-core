@@ -2,6 +2,7 @@
 import type { AdminRequestOptions, AdminRuntime } from "@rental-os/platform-admin/runtime";
 import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-os/platform-contracts/files";
 import type {
+  RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
   RentalAssetTransfer, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions,
   DispatchRentalAssetTransferRequest, RentalAssetTransferCommand,
   RentalAsset,
@@ -35,6 +36,9 @@ export function createRentalCatalogApi(
   const locations = createRentalLocationApi(request);
   const workOrders = createRentalWorkOrderApi(request);
   return {
+    assetOperatingProfile: (assetId: string, options?: ReadOptions) => request<RentalAssetOperatingProfileView>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile`, options),
+    saveAssetOperatingProfile: (assetId: string, data: SaveRentalAssetOperatingProfile) => request<RentalAssetOperatingProfileReceipt>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile`, { method: "post", data }),
+    assetOperatingProfileReceipt: (assetId: string, operationId: string) => request<RentalAssetOperatingProfileReceipt>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile/operations/${encodeURIComponent(operationId)}`),
     profile: orders.profile,
     itemGroups: orders.itemGroups,
     pricingGroups: orders.pricingGroups,
