@@ -32,6 +32,8 @@ node scripts/package-rental-host.cjs --development --repo <Zelo目录> --reposit
 
 扩展的公共 AI 发行前置只接受已核 `0.2.0 / 0.2.2 / 0.2.4 / 0.2.6 / 0.2.8`，各自使用精确补丁区间；后两版分别来自固定 Zelo `7f77c3218fced0cf2624a3e5a8cb4f3c9c1f84c8` 和 `784ded68c08a06ff5e5bc63f7dc7955abe0dc947`。这些发行仍使用原公共 AI 数据版本 `0.2.0`、同一 schema、SQL 与来源摘要；Rental 后置扩展及其原账也保持原字节。SDK `0.2.7 / 0.2.9` 与数据发行是不同版本，不能互换。 后继明确接受已冻结商业基线对应的 `[0.2.10, 0.2.11)` 与协作基线对应的 `[0.2.12, 0.2.13)`，分别消费同源 SDK `0.2.11 / 0.2.13`；后置扩展数据和SQL仍不变。未登记的后续发行仍拒绝；此范围声明不替代所选底座、锁、后置迁移账及实际物理结构检查。
 
+外部接入固定 Zelo `59c911cc9ec7adcfd8c06cb673cb3361b116c672` 的公共 AI 数据发行精确接受 `[0.2.14, 0.2.15)`，对应同源 SDK `0.2.15`、公共数据 `0.1.14`；原 AI 数据版本仍为 `0.2.0`。本项不接受未知 `0.2.x`，也不改变任何原 schema、SQL、来源摘要或已应用账。
+
 ### v2 安装观察接点
 
 `@rental-os/rental-api/ai-app-module` 导出 [FreshRentalAiSelection](src/ai-fresh-selection.ts)。`lock` 返回完整 v2 锁的副本；`inspect(transaction)` 每次核实际 Rental/能力包，并复用原 `phasedData` 的迁移顺序、摘要和物理检查，返回 `CoreDataObservation | null` 及后置扩展的原收据、`CoreMigrationExecution | null`、`CorePhysicalDataObservation | null`。缺账、冲突、未完成和读取失败使用固定原因码，不返回原数据库错误，也不推断允许重跑。`data().phasedData` 仍只在整条原门禁通过时返回准入观察。

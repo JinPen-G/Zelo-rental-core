@@ -58,6 +58,8 @@ export function rentalAiExtensionPrerequisites(release: CorePlatformDataCapabili
     publicAi: { minInclusive: "0.2.10", maxExclusive: "0.2.11" } } as const;
   if (release.version === "0.2.12") return { ...RENTAL_AI_EXTENSION_PREREQUISITES,
     publicAi: { minInclusive: "0.2.12", maxExclusive: "0.2.13" } } as const;
+  if (release.version === "0.2.14") return { ...RENTAL_AI_EXTENSION_PREREQUISITES,
+    publicAi: { minInclusive: "0.2.14", maxExclusive: "0.2.15" } } as const;
   throw new Error("Rental AI 扩展不支持该公共数据发行");
 }
 

@@ -1,9 +1,10 @@
 /** Rental 标准应用的仓储组合：同一数据库、Auth/ALS、品类锁与事务事件。
  * 只构造原仓储，不初始化空间、连接数据库或恢复快照；宿主继续负责请求授权和生命周期。 */
 import {
-  getRequestDataScope, getRequestIdentity, getRequestLocationIds, getRequestStaffLocationIds,
+  getRequestDataScope, getRequestLocationIds, getRequestStaffLocationIds,
   getRequestTenantId, getRequestUserId, getRequestWorkspaceId, staffLocationWhere
 } from "@rental-os/platform-server/request-identity";
+import { getRentalHumanRequestIdentity as getRequestIdentity } from "./server-fact-context";
 import { enabledOrganizationSubtreeIds } from "@rental-os/platform-server/organization-location-scope";
 import { RentalCoreConfigRepository, type RentalCoreConfigurationStorage,
   type RentalCoreConfigurationTransaction, type RentalCoreConfigurationContacts } from "./mysql-core-configuration";

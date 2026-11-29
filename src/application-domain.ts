@@ -1,6 +1,7 @@
 /** Rental 核心应用组合：原配置/事实仓储、品类、能力、容量、资金和同一对核心/报价服务。
  * 外部身份、客户政策、文件与通知由宿主显式提供；构造不启服务、计时器或自动初始化业务。 */
-import { getRequestIdentity, getRequestDataScope, getRequestLocationIds, getRequestUserId } from "@rental-os/platform-server/request-identity";
+import { getRequestDataScope, getRequestLocationIds, getRequestUserId } from "@rental-os/platform-server/request-identity";
+import { getRentalHumanRequestIdentity as getRequestIdentity } from "./server-fact-context";
 import { createRentalApplicationRepositories, type RentalRepositoryDatabase,
   type RentalRepositoryTransaction, type RentalRepositoryEvents } from "./application-repositories";
 import { createRentalPrimaryApplications, type RentalPrimaryDependencies, type RentalPrimaryTransaction } from "./mysql-primary-application";
