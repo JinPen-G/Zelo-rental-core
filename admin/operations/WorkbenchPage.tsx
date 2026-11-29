@@ -9,17 +9,14 @@ import { RENTAL_CATALOG_CORE_ID, RENTAL_CATALOG_PAGES } from "../catalog/pages";
 import { useRentalOperationsContext } from "./page-context";
 import { rentalOperationsLocation } from "./pages";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { Activity, ArrowRight, Info, MapPin, Users } from "lucide-react";
 import { formatRentalMoney, type RentalWorkbenchTodo, type RentalWorkspaceReportFilter } from "@rental-os/rental-core";
 import { useLocale } from "@rental-os/platform-admin/locale";
-import { ADMIN_INSIGHT_METRICS } from "@rental-os/platform-admin/ui";
 import { QueryState } from "@rental-os/platform-admin/core";
-import { Alert, AnimatedNumber, App, Button, DonutChart, Segmented } from "@rental-os/platform-admin/ui";
+import { Alert, AnimatedNumber, App, Button, DonutChart, InfoPopover, Segmented } from "@rental-os/platform-admin/ui";
 import { AnimatedIcon } from "@rental-os/platform-admin/ui";
 import { ContentTransition } from "@rental-os/platform-admin/ui";
 import { InventoryOverview } from "./insights/InventoryOverview";
-import { SplitBar } from "./insights/split-bar/SplitBar";
-import { retainedHiddenSegments } from "./insights/chartVisibility";
 import { InsightPanel, RankedFacts, ViewChoice } from "./insights/OperationalCharts";
 import { orderStatusChartColor } from "../orders/orderStatusSemantics";
 import { WorkbenchMetrics } from "./WorkbenchMetrics";
@@ -36,9 +33,8 @@ export function WorkbenchPage() {
 function WorkbenchContent({ scope }: { scope: string }) {
   const { api, session, components: { CustomerPreview } } = useRentalOperationsContext();
   const [period, setPeriod] = useState<OverviewPeriod>("month");
-  const [statusView, setStatusView] = useState("chart");
+  const [pulseTab, setPulseTab] = useState<"orders" | "inventory">("orders");
   const [activeStatus, setActiveStatus] = useState<string | null>(null);
-  const [hiddenStatuses, setHiddenStatuses] = useState<readonly string[]>([]);
   const [locationId, setLocationId] = useState<string>();
   const resolvedPeriod = useRef(period);
   const host = useCorePageHost();
@@ -77,8 +73,6 @@ function WorkbenchContent({ scope }: { scope: string }) {
   if (data && !report.isPlaceholderData) resolvedPeriod.current = period;
   const periodLabel = t(overviewPeriodLabels[report.isPlaceholderData ? resolvedPeriod.current : period]);
   const statusRows = (data?.statusBreakdown ?? []).filter(row => row.count > 0).map(row => ({ ...row, name: t(overviewOrderLabels[row.status] ?? row.status) }));
-  const statusSegments = statusRows.map(row => ({ id: row.status, label: row.name, value: row.count, color: orderStatusChartColor(row.status) }));
-  const visibleSelection = retainedHiddenSegments(statusSegments, hiddenStatuses);
   const status = statusRows.find(row => row.status === activeStatus);
   const facts = data ? overviewOrderFacts(data) : undefined;
   const locations = [...(data?.locationBreakdown ?? [])].sort((a, b) => b.receivableTotal - a.receivableTotal);
@@ -91,6 +85,7 @@ function WorkbenchContent({ scope }: { scope: string }) {
       ? rentalWorkOrderLocation(target.id) : rentalOrderLocation(target.id));
   };
   const refresh = () => Promise.all([showMetrics ? report.refetch() : Promise.resolve(), todos.refetch()]);
+  const effectivePulse = canViewOrders && canViewAssets ? pulseTab : canViewOrders ? "orders" : "inventory";
 
   const pageActions: CoreAdminPageAction<Record<string, unknown>>[] = [{
         id: "refresh", kind: "command", label: t("刷新经营概览"), slot: "content:view-tools",
@@ -107,80 +102,112 @@ function WorkbenchContent({ scope }: { scope: string }) {
           if (result.failed > 0 || result.pending > 0) throw new Error("Reconciliation requires attention");
         },
       });
+
   return <CorePage description={data ? t("更新于 {time}", { time: new Date(data.generatedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : undefined}
       actions={pageActions}
       toolsPlacement="view" tools={<CorePageActions slot="content:view-tools" />}
-      view={showMetrics ? <div className={styles.periodRow}><Segmented aria-label={t("统计期间")} value={period} onChange={value => setPeriod(value as OverviewPeriod)} options={Object.entries(overviewPeriodLabels).map(([value, label]) => ({ value, label: t(label) }))} />
-        <span className={styles.periodCaption} role="status">{report.isPlaceholderData ? t("正在更新所选期间") : t("订单按起租时间统计，待办与库存为当前状态")}</span></div> : undefined}>
+      view={showMetrics ? <div className={styles.periodRow}>
+        <Segmented aria-label={t("统计期间")} value={period} onChange={value => setPeriod(value as OverviewPeriod)} options={Object.entries(overviewPeriodLabels).map(([value, label]) => ({ value, label: t(label) }))} />
+        <InfoPopover title={t("口径说明")} content={t("订单按起租时间统计，待办与库存为当前状态")}>
+          <button type="button" className={viewStyles.infoTrigger} aria-label={t("口径说明")}>
+            <Info size={14} aria-hidden="true" />
+          </button>
+        </InfoPopover>
+        {report.isPlaceholderData && <span className={styles.periodCaption} role="status">{t("正在更新所选期间")}</span>}
+      </div> : undefined}>
     <div className={styles.page}>
       {showMetrics ? <QueryState loading={report.isLoading} error={report.error} onRetry={() => report.refetch({ throwOnError: true })}>
         {data && <WorkbenchMetrics data={data} periodLabel={periodLabel} orders={canViewOrders} assets={canViewAssets} busy={report.isFetching}
           onOpen={target => navigate(target === "orders" ? rentalOrderLocation() : target === "assets" ? { coreId: RENTAL_CATALOG_CORE_ID, pageId: RENTAL_CATALOG_PAGES.assets.id } : rentalOperationsLocation("operationReport"))} />}
       </QueryState> : <Alert type="info" title={t("当前账号仅可查看工作台待办")} description={t("订单、库存和金额指标需要报表查看权限及相应的数据查看权限。")} />}
-      <section className={styles.todoSection}>
-        <QueryState loading={todos.isLoading} error={todos.error} onRetry={() => todos.refetch({ throwOnError: true })}>
-          <WorkbenchTodoQueue items={todos.data?.items ?? []} busy={todos.isFetching || todos.isError} formatAmount={money} canOpen={item => Boolean(overviewTodoTarget(item, access))}
-            onOpen={openTodo} onRefresh={() => todos.refetch({ throwOnError: true })} />
-        </QueryState>
-        {canReconcilePayments && <div className={styles.maintenanceTools}>
-          <CorePageActions slot="content:maintenance-tools" />
-        </div>}
-      </section>
-      {showMetrics && data && <>
-        <div className={styles.analysisGrid} aria-busy={report.isFetching}>
-          {canViewOrders && <InsightPanel title={t("订单状态")} description={`${periodLabel} · ${t("非草稿")}`}
-            actions={<ViewChoice value={statusView} onChange={setStatusView} options={[{ value: "chart", label: t("环图") }, { value: "split", label: t("分段") }, { value: "list", label: t("明细") }]} />}>
-            <ContentTransition value={statusView}>{statusView === "chart" && statusRows.length ? <div className={styles.orderChart}>
-              <DonutChart data={statusRows.map(row => ({ key: row.status, label: row.name, value: row.count, color: orderStatusChartColor(row.status) }))}
-                label={t("订单状态")} unit={t("单")} totalLabel={t("期间订单")} size={ADMIN_INSIGHT_METRICS.donutSize} thickness={ADMIN_INSIGHT_METRICS.donutThickness}
-                activeKey={status?.status ?? null} onActiveChange={setActiveStatus} legendAction="select" groupBelow={0} maxSegments={statusRows.length + 1}
-                otherLabel={t("其他")} emptyLabel={t("暂无订单")} formatValue={value => new Intl.NumberFormat(locale).format(value)} />
-            </div> : statusView === "split" && statusRows.length ? <SplitBar segments={statusSegments} label={t("订单状态")} unit={t("单")} locale={locale} totalLabel={t("图中合计")} hidden={visibleSelection} onHiddenChange={setHiddenStatuses} />
-              : <RankedFacts rows={statusRows.map(row => ({ id: row.status, label: row.name, value: row.count }))} empty={t("暂无订单")} />}</ContentTransition>
-            <div className={styles.orderSelection}><span>{statusView === "chart" && statusRows.length > 0 ? status ? t("已固定查看：{status}", { status: status.name }) : t("悬停查看占比，点击保留选择") : statusView === "split" && visibleSelection.length ? t("图例筛选仅影响图中占比") : ""}</span>
-              {statusView === "chart" && status && <Button size="small" type="text" onClick={() => setActiveStatus(null)}>{t("清除选择")}</Button>}
-              {statusView === "split" && visibleSelection.length > 0 && <Button size="small" type="text" onClick={() => setHiddenStatuses([])}>{t("显示全部分类")}</Button>}
-              <Button size="small" type="text" onClick={() => navigate(rentalOrderLocation())}>{t("订单管理")}<ArrowRight size={14} /></Button>
-            </div>
-            <dl className={viewStyles.snapshotFacts}>
-              <div><dt>{t("履约中")}</dt><dd><AnimatedNumber value={facts!.active} /></dd></div>
-              <div><dt>{t("已关闭")}</dt><dd><AnimatedNumber value={facts!.completed} /></dd></div>
-              <div><dt>{t("异常订单")}</dt><dd><AnimatedNumber value={data.exceptionOrderCount} /></dd></div>
-              <div><dt>{t("平均租期")}</dt><dd>{data.utilization.orderOccupancy.averageHours} <small>{t("小时")}</small></dd></div>
-            </dl>
-          </InsightPanel>}
-          {canViewAssets && <InsightPanel title={t("库存状态（当前快照）")} description={t("库存快照不随报表日期变化")} actions={<Button type="text" size="small" onClick={() => navigate({ coreId: RENTAL_CATALOG_CORE_ID, pageId: RENTAL_CATALOG_PAGES.assets.id })}>{t("资产与库存")}<ArrowRight size={14} /></Button>}>
-            <InventoryOverview utilization={data.utilization} />
-          </InsightPanel>}
-        </div>
-        {canViewOrders && <div className={styles.customerGrid}>
-          <InsightPanel title={t("客户贡献")} description={t("按当前筛选应收金额排序")} actions={<Button type="text" size="small" onClick={() => navigate(rentalOperationsLocation("operationReport"))}>{t("经营报表")}<ArrowRight size={14} /></Button>}>
-            <RankedFacts rows={[...data.customerBreakdown].sort((a, b) => b.receivableTotal - a.receivableTotal).slice(0, 5).map((row, index) => ({
-              id: `${row.customerType}:${row.customerId ?? index}`, label: <CustomerPreview customerId={row.customerId} name={row.customerName} type={row.customerType === "corporate" ? "corporate" : "personal"} snapshot presentation="list" secondary={t(row.orderCount === 1 ? "1 单" : "{count} 单", { count: row.orderCount })} />,
-              value: row.receivableTotal,
-            }))} format={money} empty={t("暂无订单")} />
-            {data.customerBreakdown.length > 0 && <div className={styles.customerFooter}><span>{t("当前期间 {count} 位客户", { count: data.customerBreakdown.length })}</span><span>{t("应收金额不代表实际到账")}</span></div>}
-          </InsightPanel>
-          <InsightPanel title={t("履约地点贡献")} description={t("按当前筛选应收金额排序")}>
-            <RankedFacts rows={locations.slice(0, 5).map(row => ({ id: row.locationId, label: row.locationName, value: row.receivableTotal,
-              note: t(row.orderCount === 1 ? "1 单" : "{count} 单", { count: row.orderCount }),
-              onOpen: locations.length > 1 ? () => setLocationId(row.locationId) : undefined,
-            }))} format={money} empty={t("暂无订单")} />
-            {selectedLocation && <ContentTransition value={selectedLocation.locationId}>
-              <div className={styles.locationDetail} role="region" aria-label={t("地点经营明细")}>
-                {locations.length > 1 && <p>{selectedLocation.locationName}</p>}
-                <dl className={styles.locationFacts}>
-                  <div><dt>{t("订单量")}</dt><dd>{selectedLocation.orderCount}</dd></div>
-                  <div><dt>{t("租赁收入")}</dt><dd>{money(selectedLocation.rentalRevenue)}</dd></div>
-                  <div><dt>{t("优惠金额")}</dt><dd>{money(selectedLocation.discountTotal)}</dd></div>
-                  <div><dt>{t("异常费用")}</dt><dd>{money(selectedLocation.exceptionFeeTotal)}</dd></div>
-                </dl>
+
+      <div className={showMetrics && data ? styles.cockpitGrid : styles.singleColumn}>
+        <section className={styles.todoSection}>
+          <QueryState loading={todos.isLoading} error={todos.error} onRetry={() => todos.refetch({ throwOnError: true })}>
+            <WorkbenchTodoQueue items={todos.data?.items ?? []} busy={todos.isFetching || todos.isError} formatAmount={money} canOpen={item => Boolean(overviewTodoTarget(item, access))}
+              onOpen={openTodo} onRefresh={() => todos.refetch({ throwOnError: true })} />
+          </QueryState>
+          {canReconcilePayments && <div className={styles.maintenanceTools}>
+            <CorePageActions slot="content:maintenance-tools" />
+          </div>}
+        </section>
+
+        {showMetrics && data && (canViewOrders || canViewAssets) && <InsightPanel
+          title={t(effectivePulse === "orders" ? "订单履约状态" : "库存水位")}
+          description={effectivePulse === "orders" ? `${periodLabel} · ${t("非草稿")}` : t("当前快照")}
+          icon={<Activity size={14} />}
+          info={effectivePulse === "inventory" ? { title: t("库存快照说明"), content: t("库存快照不随报表日期变化") } : undefined}
+          actions={canViewOrders && canViewAssets
+            ? <ViewChoice value={pulseTab} onChange={value => setPulseTab(value as "orders" | "inventory")} options={[{ value: "orders", label: t("订单") }, { value: "inventory", label: t("库存") }]} />
+            : undefined}>
+          <ContentTransition value={effectivePulse}>
+            {effectivePulse === "orders" ? <div className={styles.pulseBody} aria-busy={report.isFetching}>
+              {statusRows.length > 0 ? <div className={styles.orderChart}>
+                <DonutChart data={statusRows.map(row => ({ key: row.status, label: row.name, value: row.count, color: orderStatusChartColor(row.status) }))}
+                  label={t("订单状态")} unit={t("单")} totalLabel={t("期间订单")} size={160} thickness={18}
+                  activeKey={status?.status ?? null} onActiveChange={setActiveStatus} legendAction="select" groupBelow={0} maxSegments={statusRows.length + 1}
+                  otherLabel={t("其他")} emptyLabel={t("暂无订单")} formatValue={value => new Intl.NumberFormat(locale).format(value)} />
+              </div> : <div className={viewStyles.compactEmpty}>{t("暂无订单")}</div>}
+              <dl className={`${viewStyles.snapshotFacts} ${viewStyles.twoCol}`}>
+                <div><dt>{t("履约中")}</dt><dd><AnimatedNumber value={facts!.active} /></dd></div>
+                <div><dt>{t("已关闭")}</dt><dd><AnimatedNumber value={facts!.completed} /></dd></div>
+                <div><dt>{t("异常订单")}</dt><dd><AnimatedNumber value={data.exceptionOrderCount} /></dd></div>
+                <div><dt>{t("平均租期")}</dt><dd>{data.utilization.orderOccupancy.averageHours} <small>{t("小时")}</small></dd></div>
+              </dl>
+              <div className={styles.pulseFooter}>
+                <span>{statusRows.length > 0 ? (status ? t("已固定查看：{status}", { status: status.name }) : t("悬停查看占比，点击保留选择")) : ""}</span>
+                <div className={styles.pulseFooterActions}>
+                  {status && <Button size="small" type="text" onClick={() => setActiveStatus(null)}>{t("清除选择")}</Button>}
+                  <Button size="small" type="text" onClick={() => navigate(rentalOrderLocation())}>{t("订单管理")}<ArrowRight size={14} /></Button>
+                </div>
               </div>
-            </ContentTransition>}
-            <p className={styles.scopeNote}>{t("地点与客户名称沿用下单时资料")}</p>
-          </InsightPanel>
-        </div>}
-      </>}
+            </div> : <div className={styles.pulseBody} aria-busy={report.isFetching}>
+              <InventoryOverview utilization={data.utilization} compact />
+              <div className={styles.pulseFooter}>
+                <span />
+                <Button size="small" type="text" onClick={() => navigate({ coreId: RENTAL_CATALOG_CORE_ID, pageId: RENTAL_CATALOG_PAGES.assets.id })}>{t("资产与库存")}<ArrowRight size={14} /></Button>
+              </div>
+            </div>}
+          </ContentTransition>
+        </InsightPanel>}
+      </div>
+
+      {showMetrics && data && canViewOrders && <div className={styles.customerGrid}>
+        <InsightPanel title={t("客户贡献")} icon={<Users size={14} />}
+          description={data.customerBreakdown.length > 0 ? t("当前期间 {count} 位客户", { count: data.customerBreakdown.length }) : t("按当前筛选应收金额排序")}
+          info={{ title: t("口径说明"), content: t("应收金额不代表实际到账") }}
+          actions={<Button type="text" size="small" onClick={() => navigate(rentalOperationsLocation("operationReport"))}>{t("经营报表")}<ArrowRight size={14} /></Button>}>
+          <RankedFacts rows={[...data.customerBreakdown].sort((a, b) => b.receivableTotal - a.receivableTotal).slice(0, 5).map((row, index) => ({
+            id: `${row.customerType}:${row.customerId ?? index}`,
+            label: <CustomerPreview customerId={row.customerId} name={row.customerName} type={row.customerType === "corporate" ? "corporate" : "personal"} snapshot presentation="list" secondary={t(row.orderCount === 1 ? "1 单" : "{count} 单", { count: row.orderCount })} />,
+            value: row.receivableTotal,
+          }))} format={money} empty={t("暂无订单")} />
+        </InsightPanel>
+
+        <InsightPanel title={t("履约地点贡献")} icon={<MapPin size={14} />}
+          description={t("按当前筛选应收金额排序")}
+          info={{ title: t("口径说明"), content: t("地点与客户名称沿用下单时资料") }}>
+          <RankedFacts rows={locations.slice(0, 5).map(row => ({
+            id: row.locationId,
+            label: row.locationName,
+            value: row.receivableTotal,
+            note: t(row.orderCount === 1 ? "1 单" : "{count} 单", { count: row.orderCount }),
+            active: locations.length > 1 && selectedLocation?.locationId === row.locationId,
+            onOpen: locations.length > 1 ? () => setLocationId(row.locationId) : undefined,
+          }))} format={money} empty={t("暂无订单")} />
+          {selectedLocation && <ContentTransition value={selectedLocation.locationId}>
+            <div className={styles.locationDetail} role="region" aria-label={t("地点经营明细")}>
+              {locations.length > 1 && <p>{selectedLocation.locationName}</p>}
+              <dl className={styles.locationFacts}>
+                <div><dt>{t("订单量")}</dt><dd>{selectedLocation.orderCount}</dd></div>
+                <div><dt>{t("租赁收入")}</dt><dd>{money(selectedLocation.rentalRevenue)}</dd></div>
+                <div><dt>{t("优惠金额")}</dt><dd>{money(selectedLocation.discountTotal)}</dd></div>
+                <div><dt>{t("异常费用")}</dt><dd>{money(selectedLocation.exceptionFeeTotal)}</dd></div>
+              </dl>
+            </div>
+          </ContentTransition>}
+        </InsightPanel>
+      </div>}
     </div>
   </CorePage>;
 }

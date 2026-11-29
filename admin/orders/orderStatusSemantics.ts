@@ -11,9 +11,13 @@ export function orderStatusTagColor(status: string) {
   return tone === "active" || tone === "info" ? "processing" : tone === "neutral" ? "default" : tone;
 }
 
-/** Charts use the same meaning as status badges, independent of account accent. */
+/** Restrained 4-family chart palette (Brand Accent steps, Calm Emerald, Muted Amber, Neutral Slate). */
 export function orderStatusChartColor(status: string) {
-  const tone = orderStatusTone(status);
-  const semantic = tone === "active" ? "info" : tone;
-  return `var(--rental-status-${semantic}-ink)`;
+  if (status === "completed") return "var(--rental-status-success-ink)";
+  if (status === "renting") return "var(--accent)";
+  if (status === "ready_for_pickup") return "color-mix(in oklab, var(--accent) 68%, var(--surface))";
+  if (status === "reserved") return "color-mix(in oklab, var(--accent) 40%, var(--surface))";
+  if (status === "pickup_overdue" || status === "no_show") return "var(--rental-status-warning-ink)";
+  if (status === "return_inspection" || status === "settling") return "color-mix(in oklab, var(--rental-status-warning-ink) 62%, var(--surface))";
+  return "var(--rental-status-neutral-ink)";
 }

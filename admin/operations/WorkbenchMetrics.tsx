@@ -1,7 +1,7 @@
 /** Inline exploration of report facts, built from the existing UIArc controls and number motion. */
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, PackageCheck, ReceiptText, ShoppingBag, Wallet, X } from "lucide-react";
 import { formatRentalMoney, type RentalWorkspaceOperationReport } from "@rental-os/rental-core";
 import { AnimatedNumber, Button } from "@rental-os/platform-admin/ui";
 import { AnimatedCountText } from "@rental-os/platform-admin/ui";
@@ -13,7 +13,16 @@ import { overviewOrderFacts } from "./workbenchPresentation";
 import styles from "./WorkbenchOverview.module.css";
 
 type MetricId = "orders" | "receivable" | "revenue" | "inventory";
-type Metric = { id: MetricId; label: string; value: number | string; detail: string };
+type Metric = {
+  id: MetricId;
+  label: string;
+  value: number | string;
+  detail: string;
+  icon: ReactNode;
+  alertNote?: string;
+  subRight?: string;
+  progress?: number;
+};
 
 export function WorkbenchMetrics({ data, periodLabel, orders, assets, busy, onOpen }: {
   data: RentalWorkspaceOperationReport; periodLabel: string; orders: boolean; assets: boolean; busy: boolean;
@@ -25,13 +34,48 @@ export function WorkbenchMetrics({ data, periodLabel, orders, assets, busy, onOp
   const triggers = useRef(new Map<string, HTMLButtonElement>());
   const money = (value: number) => formatRentalMoney(value, data.currency);
   const facts = overviewOrderFacts(data);
+  const totalAvailable = facts.availableAssets + data.utilization.quantityStock.availableTotal;
+  const totalOperable = data.utilization.serializedAssets.operableCount + data.utilization.quantityStock.onHandTotal;
+  const occupancyRatio = totalOperable > 0
+    ? Math.max(0, Math.min(1, (totalOperable - totalAvailable) / totalOperable))
+    : 0;
   const items: Metric[] = [
     ...(orders ? [
-      { id: "orders" as const, label: t("期间订单"), value: data.orderCount, detail: `${periodLabel} · ${t("非草稿")}` },
-      { id: "receivable" as const, label: t("应收金额"), value: money(data.receivableTotal), detail: t("调账后应收") },
-      { id: "revenue" as const, label: t("租赁收入"), value: money(data.rentalRevenue), detail: t("只含租金") },
+      {
+        id: "orders" as const,
+        label: t("期间订单"),
+        value: data.orderCount,
+        detail: `${periodLabel} · ${t("非草稿")}`,
+        icon: <ShoppingBag size={14} />,
+        alertNote: data.exceptionOrderCount > 0 ? `${t("异常订单")} ${data.exceptionOrderCount}` : undefined,
+        subRight: data.exceptionOrderCount === 0 && facts.active > 0 ? `${t("履约中")} ${facts.active}` : undefined,
+      },
+      {
+        id: "receivable" as const,
+        label: t("应收金额"),
+        value: money(data.receivableTotal),
+        detail: data.taxTotal > 0 ? `${t("其中税额")} ${money(data.taxTotal)}` : t("调账后应收"),
+        icon: <ReceiptText size={14} />,
+      },
+      {
+        id: "revenue" as const,
+        label: t("租赁收入"),
+        value: money(data.rentalRevenue),
+        detail: data.discountTotal > 0 ? `${t("优惠金额")} ${money(data.discountTotal)}` : t("只含租金"),
+        icon: <Wallet size={14} />,
+      },
     ] : []),
-    ...(assets ? [{ id: "inventory" as const, label: t("可租库存"), value: facts.availableAssets + data.utilization.quantityStock.availableTotal, detail: t("当前快照") }] : []),
+    ...(assets ? [{
+      id: "inventory" as const,
+      label: t("可租库存"),
+      value: totalAvailable,
+      detail: totalOperable > 0
+        ? `${t("在租占比")} ${(data.utilization.serializedAssets.rentedRatio * 100).toFixed(0)}%`
+        : t("当前快照"),
+      icon: <PackageCheck size={14} />,
+      progress: totalOperable > 0 ? occupancyRatio : undefined,
+      subRight: totalOperable > 0 ? `${totalAvailable} / ${totalOperable}` : undefined,
+    }] : []),
   ];
   const metric = items.find(item => item.id === selected);
   const close = () => { setSelected(undefined); if (selected) triggers.current.get(selected)?.focus(); };
@@ -46,9 +90,22 @@ export function WorkbenchMetrics({ data, periodLabel, orders, assets, busy, onOp
         aria-expanded={selected === item.id} aria-controls={`${id}-detail`} data-selected={selected === item.id || undefined}
         onClick={() => setSelected(previous => previous === item.id ? undefined : item.id)}>
         <span className={styles.metricContent} data-copilot-record={`metric:${item.id}`} data-copilot-label={item.label}>
-          <span className={styles.metricLabel}>{item.label}<ChevronDown size={14} aria-hidden="true" /></span>
+          <span className={styles.metricHeader}>
+            <span className={styles.metricTitleGroup}>
+              <span className={styles.metricIcon} aria-hidden="true">{item.icon}</span>
+              <span className={styles.metricLabel}>{item.label}</span>
+            </span>
+            <ChevronDown size={14} className={styles.metricChevron} aria-hidden="true" />
+          </span>
           <span className={styles.metricValue} data-copilot-field="amount">{typeof item.value === "number" ? <AnimatedNumber value={item.value} /> : <AnimatedCountText text={item.value} />}</span>
-          <span className={styles.metricNote}>{item.detail}</span>
+          {item.progress !== undefined && <span className={styles.metricProgressTrack} aria-hidden="true">
+            <span className={styles.metricProgressFill} style={{ width: `${Math.round(item.progress * 100)}%` }} />
+          </span>}
+          <span className={styles.metricFooterRow}>
+            <span className={styles.metricNote}>{item.detail}</span>
+            {item.alertNote && <span className={styles.metricAlertText}>{item.alertNote}</span>}
+            {!item.alertNote && item.subRight && <span className={styles.metricSubRight}>{item.subRight}</span>}
+          </span>
         </span>
       </Button>)}
     </div>

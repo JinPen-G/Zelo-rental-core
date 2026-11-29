@@ -1,4 +1,4 @@
-import { MetricBand, ViewChoice } from "./insights/OperationalCharts";
+import { MetricBand, ViewChoice, type MetricBandItem } from "./insights/OperationalCharts";
 import insightStyles from "./insights/OperationalCharts.module.css";
 import { ReportAnalysis } from "./insights/ReportAnalysis";
 import { ContentTransition } from "@rental-os/platform-admin/ui";
@@ -12,6 +12,7 @@ import type {
 import { RentalCoreOrderStatus, formatRentalMoney, rentalCurrencySymbol } from "@rental-os/rental-core";
 import { useQuery } from "@tanstack/react-query";
 import { Col, Descriptions, Row, Space, Tag } from "antd";
+import { ReceiptText, ShieldAlert, ShoppingBag, Wallet } from "lucide-react";
 import { AnimatedNumber, DataTableMoney, DataTableText, Tabs } from "@rental-os/platform-admin/ui";
 import { ListFilterBar, ListFilterItem, ListSection, App } from "@rental-os/platform-admin/ui";
 import { Alert, DatePicker, Table, TableRefreshProvider } from "@rental-os/platform-admin/ui";
@@ -206,30 +207,65 @@ function ReportBody({ data }: { data: RentalWorkspaceOperationReport }) {
   const symbol = rentalCurrencySymbol(data.currency);
   // 空空间返回全零是服务端口径；页面如实显示 0，不显示「暂无数据」——
   // 「0 单」与「没查到」是两件事，后者会让人以为报表坏了。
-  const cards = [
-    { label: t("订单量"), value: data.orderCount, precision: 0 },
-    { label: t("租赁收入"), value: data.rentalRevenue, prefix: symbol, precision: 2 },
-    { label: t("优惠金额"), value: data.discountTotal, prefix: symbol, precision: 2 },
-    { label: t("应收金额"), value: data.receivableTotal, prefix: symbol, precision: 2 },
-    // 价内税：税额已含在应收里，两个卡片是同一笔钱的拆分，不是可以相加的两项。
+  const detailCards = [
     { label: t("不含税应收"), value: data.netOfTaxTotal, prefix: symbol, precision: 2 },
     { label: t("其中税额"), value: data.taxTotal, prefix: symbol, precision: 2 },
-    { label: t("异常费用"), value: data.exceptionFeeTotal, prefix: symbol, precision: 2 },
+    { label: t("优惠金额"), value: data.discountTotal, prefix: symbol, precision: 2 },
     { label: t("异常订单"), value: data.exceptionOrderCount, precision: 0 }
   ];
   const assets = data.utilization.serializedAssets;
   const stock = data.utilization.quantityStock;
   const occupancy = data.utilization.orderOccupancy;
+  const hasException = data.exceptionFeeTotal > 0 || data.exceptionOrderCount > 0;
+
+  const kpiItems: MetricBandItem[] = [
+    {
+      label: t("订单量"),
+      value: data.orderCount,
+      icon: <ShoppingBag size={14} />,
+      detail: occupancy.totalHours > 0
+        ? `${t("平均租期")} ${occupancy.averageHours} ${t("小时")} · ${occupancy.totalHours}h`
+        : `${t("平均租期")} ${occupancy.averageHours} ${t("小时")}`,
+    },
+    {
+      label: t("应收金额"),
+      value: money(data.receivableTotal),
+      icon: <ReceiptText size={14} />,
+      detail: data.taxTotal > 0
+        ? `${t("不含税应收")} ${money(data.netOfTaxTotal)} · ${t("其中税额")} ${money(data.taxTotal)}`
+        : t("调账后应收"),
+    },
+    {
+      label: t("租赁收入"),
+      value: money(data.rentalRevenue),
+      icon: <Wallet size={14} />,
+      detail: data.discountTotal > 0 ? `${t("优惠金额")} ${money(data.discountTotal)}` : t("只含租金"),
+    },
+    {
+      label: t("异常费用"),
+      value: money(data.exceptionFeeTotal),
+      icon: <ShieldAlert size={14} />,
+      detail: hasException ? `${t("涉及订单")} ${data.exceptionOrderCount}` : t("无异常扣费"),
+      badge: hasException
+        ? <span className={insightStyles.microPill} data-tone="amber">{t("异常订单")} {data.exceptionOrderCount}</span>
+        : undefined,
+    },
+  ];
 
   return (
     <ContentTransition value={view}>
       <div className={insightStyles.page}>
-        <MetricBand items={cards.slice(0,4).map(card => ({ label: card.label, value: card.precision ? money(card.value) : card.value, detail: card.label === t("应收金额") ? t("调账后应收") : t("当前筛选范围") }))} />
-        <div><ViewChoice value={view} onChange={setView} options={[{ value: "visual", label: t("分析视图") }, { value: "details", label: t("明细视图") }]} /></div>
+        <MetricBand items={kpiItems} />
+        <div className={insightStyles.reportViewHeader}>
+          <ViewChoice value={view} onChange={setView} options={[{ value: "visual", label: t("分析视图") }, { value: "details", label: t("明细视图") }]} />
+          <span className={insightStyles.reportRangeHint}>
+            {t("更新于 {time}", { time: new Date(data.generatedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}
+          </span>
+        </div>
         <div hidden={view !== "visual"}><ReportAnalysis data={data} onDetails={dimension => { setDetailTab(dimension ?? "customers"); setView("details"); }} /></div>
       </div>
       <div hidden={view !== "details"} className={insightStyles.detailViews}>
-        <dl className={insightStyles.snapshotFacts}>{cards.slice(4).map(card => <div key={card.label}><dt>{card.label}</dt><dd>{card.precision ? money(card.value) : <AnimatedNumber value={card.value} />}</dd></div>)}</dl>
+        <dl className={insightStyles.snapshotFacts}>{detailCards.map(card => <div key={card.label}><dt>{card.label}</dt><dd>{card.precision ? money(card.value) : <AnimatedNumber value={card.value} />}</dd></div>)}</dl>
         <Tabs aria-label={t("报表明细")} activeKey={detailTab} onChange={setDetailTab} destroyOnHidden={false} items={[
           { key: "customers", label: t("客户维度"), children: <>
       <ListSection title={t("客户维度")}>
