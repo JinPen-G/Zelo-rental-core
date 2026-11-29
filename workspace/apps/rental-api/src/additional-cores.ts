@@ -11,6 +11,7 @@ import {
   type CoreDeploymentLock, type CoreHttpContribution, type CoreManifest,
   type CoreOpenApiContribution, type CoreServerContribution
 } from "@rental-os/core-contracts";
+import type { CoreTransaction, CoreScopeReference } from "@rental-os/core-contracts";
 import { CORE_ARCHIVE_LIMITS, matchesInstalledCoreArchive } from "@rental-os/core-contracts/archive";
 import { corePrismaMigrationName } from "@rental-os/core-contracts/deployment";
 import { requireCorePackagePin } from "@rental-os/core-contracts/install";
@@ -20,14 +21,17 @@ import type { CoreMysqlDataPlan } from "@rental-os/core-host/mysql-deployment";
 import type { PlatformCoreApplicationInput, PlatformCoreBusinessAudit, PlatformCoreTermPolicy } from "@rental-os/platform-core-host";
 import { mysqlMigrationStatements } from "@rental-os/platform-core-host/mysql-structure";
 import type { RentalAuthenticationSource } from "@rental-os/rental-core/auth-source";
+import type { RentalApplication } from "@rental-os/rental-core/application";
 import type { RentalDatabaseClient, RentalDatabaseTransaction } from "./database";
 
 export interface RentalHostCoreContext {
   readonly database: RentalDatabaseClient;
-  readonly users: RentalAuthenticationSource;
+  readonly users: RentalAuthenticationSource & Pick<RentalApplication["authSource"], "findUserByIdInMysqlTransaction">;
   readonly audit: PlatformCoreBusinessAudit<RentalDatabaseTransaction>;
   readonly term: PlatformCoreTermPolicy<RentalDatabaseTransaction>;
   readonly deployment: CoreDeploymentAvailability;
+  /** 同一HTTP绑定运行时的原opaque句柄；不得另构造第二实例或将对象断言为Native。 */
+  resolveTransaction(transaction: CoreTransaction, scope: CoreScopeReference): RentalDatabaseTransaction;
   /** 复用当前业务事务观察部署，避免持锁后另取根连接等待同一锁。 */
   readonly deploymentForTransaction?: (transaction: RentalDatabaseTransaction) => CoreDeploymentAvailability;
 }
@@ -193,6 +197,7 @@ export function prepareRentalAdditionalCores<Binding = unknown>(
         bound = true;
         const result = bind(Object.freeze({ database: context.database, users: context.users, audit: context.audit,
           term: context.term, deployment: context.deployment,
+          resolveTransaction: context.resolveTransaction,
           deploymentForTransaction: context.deploymentForTransaction }));
         if (!result || !Object.hasOwn(result, "binding") || result.binding == null || result.authorizeContainer !== undefined)
           throw new Error("额外租户 Core 须返回实际 binding，不能提供容器授权或替代 Rental 图");

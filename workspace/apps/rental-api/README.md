@@ -2,6 +2,8 @@
 
 普通入口使用同一所选 Prisma Client 连接 Zelo 公共能力与 Rental 业务。授权、订单、库存、原收据和后台所用接口仍走原处理器。新装 AI 是显式选择；普通入口不会加载 AI 或 MCP。
 
+可选跨Core宿主通过 `composeRentalApplication` 的静态 `receiptCommitted` 将原成功收据交给同一事务参加者，并通过 `extendCoreHttp` / `extendRemoval` 组合公共协作路由与删除前依赖观察。额外租户Core的 `bind(context)` 使用 `context.resolveTransaction` 解析该宿主唯一绑定实例发出的活跃句柄；不能另造绑定运行时或断言请求对象为事务。普通入口不提供这些扩展时保持原服务图，CRM只在独立宿主选择，不进入Rental领域依赖。
+
 先按照[双仓准备步骤](https://github.com/JinPen-G/Zelo-rental-core#源码开发工作区)从固定版本准备 `host` 或 `full`，在解包后的组合根目录安装锁定依赖并执行 `npm run check:types`。构建前按[宿主开发说明](https://github.com/JinPen-G/Zelo/blob/6c41063f8be4d3ac02d4857c87ec2712a5aa6755/apps/rental-api/README.md)分别准备公共与所选 Rental Client，明确设置 `RENTAL_PRISMA_CLIENT` 后执行 `npm run build`；不要使用默认 Prisma Client。构建无需启动服务。部署和运行 `npm run start -w @rental-os/rental-api` 还须准备固定 Core 包、部署锁、数据库和原迁移账。
 
 ## 固定双仓普通开发运行包
@@ -27,6 +29,8 @@ node scripts/package-rental-host.cjs --development --repo <Zelo目录> --reposit
 使用专用空库，按包内说明生成两份 Client、应用锁定的 18 条迁移并初始化 SaaS。设置 `RENTAL_AI_MODE=enabled`，`RENTAL_DEPLOYMENT_LOCK` 指向完整 v2 锁，`RENTAL_PUBLIC_AI_DATA_PACKAGE_DIR` 指向同包的 `public-ai-data`。先执行 [品类初始化](src/ai-fresh-initialize.ts)，再运行 [新装入口](src/ai-fresh-main.ts)。后台使用同一部署锁、数据包及已核标准 Rental 包，执行 `build:fresh`。旧库继续使用原 SQL、原锁与原账，不能直接重跑新装材料。
 
 当前新装扩展为 [20261127000000](prisma/ai-extension/20261127000000-initial.sql)。它只修正 MySQL 对中间 `CHECK` 布尔类型的要求，末态约束与原方案相同；前版 [原 SQL](prisma/ai-extension/20261126000000-initial.sql) 及其 [来源](prisma/ai-extension/provenance.json)保留，不作为可执行的新装文件。
+
+扩展的公共 AI 发行前置只接受已核 `0.2.0 / 0.2.2 / 0.2.4 / 0.2.6 / 0.2.8`，各自使用精确补丁区间；后两版分别来自固定 Zelo `7f77c3218fced0cf2624a3e5a8cb4f3c9c1f84c8` 和 `784ded68c08a06ff5e5bc63f7dc7955abe0dc947`。这些发行仍使用原公共 AI 数据版本 `0.2.0`、同一 schema、SQL 与来源摘要；Rental 后置扩展及其原账也保持原字节。SDK `0.2.7 / 0.2.9` 与数据发行是不同版本，不能互换。未登记的后续发行仍拒绝；此范围声明不替代所选底座、锁、后置迁移账及实际物理结构检查。
 
 ### v2 安装观察接点
 

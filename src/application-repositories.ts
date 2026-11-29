@@ -15,7 +15,7 @@ import { RentalBusinessFactRepository, createRentalQuoteConfigurationReader } fr
 import type { RentalBusinessFactStorage, RentalBusinessFactTransaction, RentalBusinessFactContacts } from "./business-fact-storage";
 import { RentalStateRepository, type RentalSnapshotStore, type RentalSnapshotConfig,
   type RentalSnapshotTransaction } from "./mysql-state";
-import { RentalIdempotencyRepository, type RentalIdempotencyTransaction } from "./mysql-idempotency";
+import { RentalIdempotencyRepository, type RentalIdempotencyTransaction, type RentalReceiptCommitted } from "./mysql-idempotency";
 import { RentalIdempotentActionService, type RentalActionTransactionStore } from "./mysql-idempotent-actions";
 import { assertScopedWrite, resolveScopeWorkspaceId } from "./mysql-workspace-scope";
 import { lockActiveCategoryBinding } from "./mysql-category-write";
@@ -38,6 +38,7 @@ export function createRentalApplicationRepositories<Tx extends RentalRepositoryT
   database: RentalRepositoryDatabase<Tx>;
   configuration: RentalSnapshotConfig;
   events?: RentalRepositoryEvents<Tx>;
+  receiptCommitted?: RentalReceiptCommitted<Tx>;
 }) {
   if (!input.database || !input.configuration || typeof input.configuration.get !== "function") {
     throw new Error("Rental 仓储装配需要同一真实数据库与配置读取器");
@@ -79,7 +80,7 @@ export function createRentalApplicationRepositories<Tx extends RentalRepositoryT
   });
   const receipts = new RentalIdempotencyRepository<Tx>(database, {
     workspaceId: (tenantId, transaction) => resolveScopeWorkspaceId(transaction ?? database, tenantId)
-  });
+  }, input.receiptCommitted);
   const idempotent = new RentalIdempotentActionService<Tx>(database, receipts);
   return Object.freeze({ coreConfiguration, businessConfiguration, coreFacts, businessFacts, state, receipts, idempotent });
 }

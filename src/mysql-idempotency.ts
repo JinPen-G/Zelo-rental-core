@@ -14,6 +14,11 @@ export interface IdempotencyHit {
   response: unknown;
 }
 
+/** 可选可靠业务事件参加者只在原成功收据写入后、原事务提交前运行。 */
+export type RentalReceiptCommitted<Tx> = (transaction: Tx, receipt: {
+  tenantId: string; workspaceId: string; action: string; key: string; orderId: string | null;
+}) => Promise<void>;
+
 export interface RentalIdempotencyStore<TTransaction = RentalIdempotencyTransaction> {
   find(tenantId: string, action: string, key: string, tx?: TTransaction): Promise<
     { requestHash: string; orderId: string | null; response: unknown; status?: string } | undefined
@@ -43,7 +48,8 @@ export interface RentalIdempotencyStore<TTransaction = RentalIdempotencyTransact
 export class RentalIdempotencyRepository<TTransaction extends RentalIdempotencyTransaction = RentalIdempotencyTransaction> implements RentalIdempotencyStore<TTransaction> {
   constructor(
     private readonly store: RentalIdempotencyTransaction,
-    private readonly scope: RentalIdempotencyScope<TTransaction>
+    private readonly scope: RentalIdempotencyScope<TTransaction>,
+    private readonly committed?: RentalReceiptCommitted<TTransaction>
   ) {}
 
   async find(tenantId: string, action: string, key: string, tx?: TTransaction) {
@@ -84,6 +90,7 @@ export class RentalIdempotencyRepository<TTransaction extends RentalIdempotencyT
         response: (input.response ?? null) as InputJsonValue
       }
     });
+    await this.committed?.(tx, { tenantId: input.tenantId, workspaceId, action: input.action, key: input.key, orderId: input.orderId });
   }
 
   async deleteOlderThan(_cutoff: Date): Promise<number> {

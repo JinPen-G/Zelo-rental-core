@@ -2469,7 +2469,11 @@
       "types": "./admin/browser-page-icons.tsx",
       "default": "./admin/browser-page-icons.tsx"
     },
-    "./clients/contribution": "./clients/contribution/index.ts"
+    "./clients/contribution": "./clients/contribution/index.ts",
+    "./collaboration": {
+      "types": "./dist/collaboration.d.ts",
+      "default": "./dist/collaboration.js"
+    }
   },
   "typesVersions": {
     "*": {
@@ -4668,6 +4672,9 @@
       ],
       "clients/contribution": [
         "./clients/contribution/index.ts"
+      ],
+      "collaboration": [
+        "dist/collaboration.d.ts"
       ]
     }
   },

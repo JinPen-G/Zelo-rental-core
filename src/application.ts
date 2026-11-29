@@ -95,6 +95,8 @@ export function createRentalApplication(input: {
   workerAuthority: ParticipantInput["authority"] | ((foundation: RentalDomainFoundation<Transaction>) => ParticipantInput["authority"]);
   fileCleanupAuthority: IntegrationInput["fileCleanupAuthority"];
   participants: RentalApplicationParticipants;
+  /** 普通业务原收据的可靠交接独立于AI，未装配时不启用跨Core事件。 */
+  receiptCommitted?: Parameters<typeof createRentalDomainFoundation<Transaction>>[0]["receiptCommitted"];
 }): RentalApplication {
   if (!input.participants || typeof input.participants.readInspectionMedia !== "function"
     || typeof input.fileCleanupAuthority?.assert !== "function"
@@ -116,7 +118,8 @@ export function createRentalApplication(input: {
     throw new Error("启用 AI 的 Rental 应用缺少原出箱、事务事件或通知草稿读取器");
   }
   const { database, configuration, participants } = input;
-  const foundation = createRentalDomainFoundation<Transaction>({ database, configuration, events: participants.events });
+  const foundation = createRentalDomainFoundation<Transaction>({ database, configuration, events: participants.events,
+    receiptCommitted: input.receiptCommitted });
   const workerAuthority = typeof input.workerAuthority === "function" ? input.workerAuthority(foundation) : input.workerAuthority;
   const authSource = new RentalMysqlAuthenticationRepository(database);
   const tenantAppearance = new TenantAppearanceProfileService(database);
