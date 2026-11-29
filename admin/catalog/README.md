@@ -115,3 +115,11 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 [仓储](../../src/mysql-asset-operating-profile.ts)只写经营档案及逐修订事件；[应用](../../src/asset-operating-profile-application.ts)复用原幂等账、当前授权和同一事务，版本冲突保存明确拒绝收据，失败不留下半份档案。相同原键异参拒绝。原收据按本人账号/空间/资产核对，不因后继修订失效；没有新增Core停用善后许可。页面[恢复驱动](asset-profile-operation.ts)只保存原引用，不保存权属内容，存储/跨页锁不可用不派发，unknown保留且不自动重试。确认成功后刷新失败应重读资料，不重发原修订。
 
 数据版本与追加迁移见[经营档案数据说明](../../prisma/README.md#单件资产经营档案开发数据)。当前切片不包含采购凭证确认、成本、收益、折旧、退出、真实批次与合作授权，不能以档案保存当作这些链路完成。真实登录浏览器及业务数据库并发、旧库升级需单独授权验收。
+
+## 原登记与接收来源
+
+经营档案同时读取原`onboarding`事件：原事件号、当时资产编号、单件数量及实际记录时间。缺少原事件与来源冲突分别显示，不使用首条其他状态变更补证；原事件未记录型号、地点或采购发生时间时保持缺失。当前资产和经营资料仍沿原权限读取，登记事件本身不确认付款或法律权属。
+
+[库存流水](StockOperationsPanel.tsx)的“查看原始入库来源”打开[只读来源浏览](StockReceivingSourcesPanel.tsx)，消费`GET /api/rental/v1/stock-receiving-sources`。它只接受原`receive/single`正数量与完整前后余额，排除盘点增加、调拨、归还、养护释放。使用原流水ID和operationId定位，展示真实已收数量、原型号/地点ID及明确标注的当前名称；batchLabel只是原手工标签，不推导批次余额或剩余成本。[领域合同](../../src/asset-receiving-sources.ts) · [仓储](../../src/mysql-asset-receiving-sources.ts) · [HTTP合同](../../src/http-openapi-asset-receiving-sources.ts)
+
+筛选`itemGroupId/locationId`与当前租户、空间和原地点范围取交集，游标绑定原筛选及记录截止，单页1～100条，默认50。每页独立使用RepeatableRead并复验当前身份；分页不是跨请求长事务或全历史导出，不显示截取数据的全量总额。营业时区来自原空间配置。普通库存读取权限可看来源，不包含采购金额、供应商资料或内部成本；员工仅开放同一GET，Core停用原善后集合保持。页面刷新/失败/空结果/撤权分别呈现，库存作业成功后使来源查询失效。该来源切片没有新增数据表、写入、迁移或付款动作。

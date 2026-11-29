@@ -20,6 +20,7 @@ import { inspectionClosureError } from "./inspection-customer-response";
 import { readFrozenInspectionTemplates, snapshotInspectionTemplate } from "./inspection-template-snapshot";
 import { hasRentalBusinessTenantFence } from "./mysql-business-fence";
 import type { SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
+import type { RentalStockReceivingSourcesQuery } from "./asset-receiving-sources";
 import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
 import type { CreateRentalAssetControlRequest, EmergencyRentalAssetControlRequest, ExtendRentalAssetControlRequest,
   RentalAssetControlCommand, SaveRentalAssetControlTypeRequest } from "./asset-controls";
@@ -1920,6 +1921,16 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!timeZone || !isValidTimeZone(timeZone) || config.tenantId !== tenantId || config.workspaceId !== workspaceId)
       throw new ConflictException("经营档案营业时区缺失或无效");
     if (requestFingerprint(getRequestIdentity()) !== identity) throw new ForbiddenException("经营档案读取期间身份变化");
+    return { ...view, timeZone };
+  }
+  async stockReceivingSources(tenantId: string, query: RentalStockReceivingSourcesQuery) {
+    const workspaceId = this.workspaceOf(tenantId), identity = requestFingerprint(getRequestIdentity());
+    if (!this.factStore.stockReceivingSources || !this.configStore.readReadinessConfiguration) throw new ServiceUnavailableException("入库来源读取未装配");
+    const view = await this.factStore.stockReceivingSources(tenantId, query);
+    const config = await this.configStore.readReadinessConfiguration(tenantId, workspaceId), timeZone = config.businessSettings?.calendar.timeZone;
+    if (!timeZone || !isValidTimeZone(timeZone) || config.tenantId !== tenantId || config.workspaceId !== workspaceId)
+      throw new ConflictException("入库来源营业时区缺失或无效");
+    if (requestFingerprint(getRequestIdentity()) !== identity) throw new ForbiddenException("入库来源读取期间身份变化");
     return { ...view, timeZone };
   }
   saveAssetOperatingProfile(tenantId: string, assetId: string, input: SaveRentalAssetOperatingProfile, tx: TTransaction) {

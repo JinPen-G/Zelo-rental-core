@@ -56,6 +56,8 @@ import type { RentalAssetSchedule, RentalAssetScheduleQuery } from "./asset-sche
 import { readRentalAssetSchedule } from "./mysql-asset-schedule";
 import { RentalAssetOperatingProfileRepository } from "./mysql-asset-operating-profile";
 import type { SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
+import { readStockReceivingSources } from "./mysql-asset-receiving-sources";
+import type { RentalStockReceivingSourcesQuery } from "./asset-receiving-sources";
 import { RentalAssetTransferRepository } from "./mysql-asset-transfers";
 import { readAssetTransfers } from "./mysql-asset-transfer-read";
 import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
@@ -319,6 +321,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   readAssetSchedule?: RentalCoreFactRepository<TTransaction>["readAssetSchedule"];
   assetOperatingProfile?: RentalCoreFactRepository<TTransaction>["assetOperatingProfile"];
   saveAssetOperatingProfile?: RentalCoreFactRepository<TTransaction>["saveAssetOperatingProfile"];
+  stockReceivingSources?: RentalCoreFactRepository<TTransaction>["stockReceivingSources"];
   assetTransferOptions?: RentalCoreFactRepository<TTransaction>["assetTransferOptions"];
   listAssetTransfers?: RentalCoreFactRepository<TTransaction>["listAssetTransfers"];
   assetTransferHistory?: RentalCoreFactRepository<TTransaction>["assetTransferHistory"];
@@ -565,6 +568,9 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   private operatingProfileRepository() {
     return new RentalAssetOperatingProfileRepository(this.store, this.contacts,
       (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId));
+  }
+  stockReceivingSources(tenantId: string, query: RentalStockReceivingSourcesQuery) {
+    return readStockReceivingSources(this.store, this.contacts, tenantId, query, () => this.staffLocationWhere());
   }
   assetOperatingProfile(tenantId: string, assetId: string) { return this.operatingProfileRepository().read(tenantId, assetId); }
   saveAssetOperatingProfile(tenantId: string, assetId: string, input: SaveRentalAssetOperatingProfile, tx: TTransaction) {

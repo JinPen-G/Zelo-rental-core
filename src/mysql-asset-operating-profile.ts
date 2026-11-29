@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { RequestIdentity } from "@rental-os/platform-server/request-identity";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
+import { readAssetRegistrationSource } from "./mysql-asset-receiving-sources";
 import { ASSET_PROFILE_READ_CODES, AssetOperatingProfileSchema, AssetOperatingProfileEventSchema,
   SaveAssetOperatingProfileSchema, assetProfileId, type RentalAssetOperatingProfile,
   type RentalAssetOperatingProfileView, type SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
@@ -54,6 +55,7 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
     return this.store.$transaction(async tx => {
       const scope = await this.scope(tx, tenantId, assetId, false), workspaceId = scope.workspaceId;
       const asset = await this.asset(tx, tenantId, workspaceId, assetId);
+      const registration = await readAssetRegistrationSource(tx, tenantId, workspaceId, assetId);
       const rows = await tx.$queryRaw<Row[]>(sql`SELECT tenantId,workspaceId,assetId,revision,body FROM rental_asset_operating_profiles
         WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND assetId=${assetId}`);
       if (rows.length > 1) throw new ServiceUnavailableException("经营档案原事实不唯一");
@@ -76,7 +78,7 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
       for (let i = 1; i < history.length; i++) if (!isDeepStrictEqual(history[i - 1].before, history[i].after))
         throw new ServiceUnavailableException("经营档案修订前像不一致");
       await scope.current();
-      return { assetId, profile, custody: { locationId: asset.locationId, locationName: asset.location.name }, history, historyTruncated: events.length > 200 };
+      return { assetId, profile, registration, custody: { locationId: asset.locationId, locationName: asset.location.name }, history, historyTruncated: events.length > 200 };
     }, { isolationLevel: "RepeatableRead" });
   }
   async save(tenantId: string, assetId: string, value: SaveRentalAssetOperatingProfile, tx: Tx) {

@@ -86,6 +86,7 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
     return verb === "GET";
   }
   if (path === "/rental/v1/stock-operations") return verb === "POST";
+  if (path === "/rental/v1/stock-receiving-sources") return verb === "GET";
   if (/^\/rental\/v1\/assets\/[^/]+(?:\/status-history)?$/u.test(path)) return verb === "GET" || (verb === "PUT" && !path.endsWith("/status-history"));
   if (/^\/rental\/v1\/stock-dispositions\/[^/]+\/restore$/u.test(path)) return verb === "POST";
   if (/^\/rental\/v1\/stock-dispositions\/[^/]+\/write-off$/u.test(path)) return verb === "POST";
