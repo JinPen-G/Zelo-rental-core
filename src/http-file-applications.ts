@@ -7,6 +7,7 @@ import type {
   FileAssetSummary, FileDownloadUrlSummary, FileUploadCleanupSummary, FileUploadSessionSummary
 } from "@rental-os/platform-contracts/files";
 import type { FileStorageOwner } from "@rental-os/platform-server/files";
+import type { RentalAssetControlFileApplication } from "./file-application-asset-control";
 
 export const RENTAL_FILES_LEDGER = Symbol.for("rental-core.http.files.ledger");
 export const RENTAL_FILES_STORAGE = Symbol.for("rental-core.http.files.storage");
@@ -19,6 +20,7 @@ export interface RentalFileLedgerHttpApplication {
 }
 
 export interface RentalFileStorageHttpApplication {
+  readonly assetControlEvidence?: Pick<RentalAssetControlFileApplication, "create" | "complete" | "list" | "observe" | "download" | "reconcile">;
   createUploadSession(tenantId: string, input: CreateFileUploadSessionRequest, owner?: FileStorageOwner): Promise<FileUploadSessionSummary>;
   completeUpload(tenantId: string, sessionId: string, input: CompleteFileUploadRequest, owner?: FileStorageOwner): Promise<FileAssetSummary>;
   cleanupExpiredUploadSessions(tenantId: string, limit?: number): Promise<FileUploadCleanupSummary>;

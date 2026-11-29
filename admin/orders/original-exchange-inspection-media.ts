@@ -53,6 +53,8 @@ function putTarget(url: string, headers: Record<string, string>, mimeType: strin
   if ([s3, oss, cos].filter(Boolean).length !== 1 || !headers || Object.keys(headers).length !== 1 || headers["Content-Type"] !== mimeType) throw new Error("影像上传签名或请求头不符合原契约");
   return { url: target.href, headers: { "Content-Type": mimeType } };
 }
+/** 其他Rental原证据上传复用相同公共签名运输约束，不复制供应商签名解析。 */
+export { putTarget as originalEvidencePutTarget };
 export function useOriginalExchangeInspectionMedia(context: RentalOrderOperationContext, orderId: string, operationToken?: string, viewKey = "") {
   const enterpriseOperatorIdentity = () => rentalOrderSessionIdentity(context.getSession(), context.runtime.currentSessionEpoch());
   const currentSessionSignal = context.runtime.currentSessionSignal;
