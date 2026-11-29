@@ -23,7 +23,7 @@ import { ScheduleExtensionPreparation } from "./ScheduleExtensionPreparation";
 import styles from "./AssetSchedulePage.module.css";
 
 const kindLabels: Record<RentalAssetScheduleEntry["kind"], string> = { reservation: "已分配预约", rental: "租用中", preparation: "交付准备",
-  turnaround: "归还周转", work_order: "养护工单", asset_hold: "当前库存限制", manual_control: "人工管控" };
+  turnaround: "归还周转", work_order: "养护工单", asset_hold: "当前库存限制", manual_control: "人工管控", transfer: "车辆调拨" };
 const workOrderLabels: Record<RentalWorkOrderType, string> = { cleaning: "清洁工单", restock: "补货/缺件工单", calibration: "校准工单", repair: "维修工单" };
 const statusLabels: Record<string, string> = { available: "可用", reserved: "已预占", rented: "租赁中", inspection: "检查中", maintenance: "维护中", disabled: "停用" };
 
@@ -80,7 +80,7 @@ function AssetScheduleBody({ api, scopeKey, currentScopeKey, assetId, clearAsset
     if (query.isFetching || preparation && preparation.snapshot !== data) setPreparation(undefined);
   }, [data, query.isFetching, preparation]);
   const label = (entry: RentalAssetScheduleEntry) => `${t(entry.kind === "work_order" && entry.workOrderType ? workOrderLabels[entry.workOrderType]
-    : ["reservation", "rental"].includes(entry.kind) && entry.order ? orderStatusLabels[entry.order.status] : kindLabels[entry.kind])}${entry.sourceNo ? ` · ${entry.sourceNo}` : ""}${entry.overdue ? ` · ${t(entry.kind === "manual_control" ? "逾期未解除" : "逾期未还")}` : ""}`;
+    : ["reservation", "rental"].includes(entry.kind) && entry.order ? orderStatusLabels[entry.order.status] : kindLabels[entry.kind])}${entry.sourceNo ? ` · ${entry.sourceNo}` : ""}${entry.overdue ? ` · ${t(entry.kind === "manual_control" ? "逾期未解除" : entry.kind === "transfer" ? "逾期未签收" : "逾期未还")}` : ""}`;
   const overlapLabel = (asset: RentalAssetScheduleRow) => t("{count} 段预占重叠", { count: asset.overlaps.length });
   const format = (value: string | null | undefined) => value && timeZone
     ? new Intl.DateTimeFormat(locale, { timeZone, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value)) : t("时间未定");
@@ -101,6 +101,10 @@ function AssetScheduleBody({ api, scopeKey, currentScopeKey, assetId, clearAsset
     if (!entry.sourceId) return;
     if (entry.source === "order") navigate(rentalOrderLocation(entry.sourceId), { resource: "order", action: "view" });
     if (entry.source === "work_order") navigate(rentalWorkOrderLocation(entry.sourceId), { resource: "maintenance", action: "view" });
+    if (entry.source === "asset_transfer" && isCurrentSnapshot() && canOpen({ coreId: "rental", pageId: "asset-transfers" })) {
+      const path = resolveCorePageLocation(live.current.host.pages, { coreId: "rental", pageId: "asset-transfers" });
+      live.current.host.navigate(`${path}?${new URLSearchParams({ transferId: entry.sourceId })}`);
+    }
     if (entry.source === "asset_control" && isCurrentSnapshot() && canOpen({ coreId: "rental", pageId: "asset-controls" })) {
       const path = resolveCorePageLocation(live.current.host.pages, { coreId: "rental", pageId: "asset-controls" });
       live.current.host.navigate(`${path}?${new URLSearchParams({ controlId: entry.sourceId })}`);
@@ -108,6 +112,7 @@ function AssetScheduleBody({ api, scopeKey, currentScopeKey, assetId, clearAsset
   };
   const selectableSource = (entry: RentalAssetScheduleEntry) => Boolean(canRead() && entry.sourceId && ((entry.source === "order" && live.current.host.canAccess("rental", [{ resource: "order", action: "view" }]))
     || (entry.source === "work_order" && live.current.host.canAccess("rental", [{ resource: "maintenance", action: "view" }]))
+    || (entry.source === "asset_transfer" && canOpen({ coreId: "rental", pageId: "asset-transfers" }))
     || (entry.source === "asset_control" && canOpen({ coreId: "rental", pageId: "asset-controls" }))));
   const orderPermissions = () => ({
     operate: live.current.host.canAccess("rental", [{ resource: "order", action: "operate" }]),
@@ -233,6 +238,11 @@ function AssetScheduleBody({ api, scopeKey, currentScopeKey, assetId, clearAsset
           { key: "status", label: t("资产状态"), value: t(statusLabels[selected.asset.status]) }]} />}
         {selected.asset && canOpen(rentalAssetLocation(selected.asset.id)) && <Button
           onClick={() => navigate(rentalAssetLocation(selected.asset!.id), { resource: "asset", action: "view" })}>{t("资产详情")}</Button>}
+        {selected.asset && canOpen({ coreId: "rental", pageId: "asset-transfers" }) && <Button onClick={() => {
+          if (!isCurrentSnapshot(selected.snapshot) || !canOpen({ coreId: "rental", pageId: "asset-transfers" })) return;
+          const path = resolveCorePageLocation(live.current.host.pages, { coreId: "rental", pageId: "asset-transfers" });
+          live.current.host.navigate(`${path}?${new URLSearchParams({ assetId: selected.asset!.id })}`);
+        }}>{t("该资产的调拨")}</Button>}
         {selected.asset && canOpen({ coreId: "rental", pageId: "asset-controls" }) && <Button onClick={() => {
           if (!isCurrentSnapshot(selected.snapshot) || !canOpen({ coreId: "rental", pageId: "asset-controls" })) return;
           const path = resolveCorePageLocation(live.current.host.pages, { coreId: "rental", pageId: "asset-controls" });
@@ -261,7 +271,7 @@ function AssetScheduleBody({ api, scopeKey, currentScopeKey, assetId, clearAsset
           {entry.kind === "asset_hold" && <Alert type="info" showIcon title={t("当前库存限制的起止区间未登记；计划结束不能证明已恢复可租。")}/>}
           {entry.kind === "work_order" && <p className={styles.help}>{t("工单条带表示处理过程，实际库存限制须结合当前资产状态及原验收结果。")}</p>}
           {entry.bufferBasis === "legacy_missing" && <p className={styles.help}>{t("历史规则缺失，缓冲沿原库存兼容口径。")}</p>}
-          {entry.source === "order" ? renderOrderActions(entry, selected.asset) : selectableSource(entry) && <Button onClick={() => openSource(entry)}>{t(entry.source === "asset_control" ? "管控详情" : "查看工单")}</Button>}
+          {entry.source === "order" ? renderOrderActions(entry, selected.asset) : selectableSource(entry) && <Button onClick={() => openSource(entry)}>{t(entry.source === "asset_control" ? "管控详情" : entry.source === "asset_transfer" ? "调拨详情" : "查看工单")}</Button>}
           {entry.source === "restricted" && <p className={styles.help}>{t("来源读取受限")}</p>}
         </div>)}
       </div>}

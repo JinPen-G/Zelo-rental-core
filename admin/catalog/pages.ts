@@ -43,6 +43,12 @@ export const RENTAL_CATALOG_PAGES = {
     parent: "assets",
     permissions: rentalPagePermissions("asset-detail"),
   },
+  transfers: {
+    id: "asset-transfers", path: "/asset-transfers",
+    title: { default: "车辆调拨", translations: { "en-US": "Asset transfers" } },
+    permissions: rentalPagePermissions("asset-transfers"),
+    menu: { group: RENTAL_WORK_ORDER_PAGES.workOrders.menu.group, order: RENTAL_WORK_ORDER_PAGES.workOrders.menu.order - 2 },
+  },
   controls: {
     id: "asset-controls", path: "/asset-controls",
     title: { default: "人工管控中心", translations: { "en-US": "Asset controls" } },

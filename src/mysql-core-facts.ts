@@ -54,6 +54,9 @@ import { readRentalFulfillmentAdmission } from "./mysql-fulfillment-admission";
 import { bufferedRentalPeriod, peakReservedQuantity, reservedRentalPeriod } from "./occupancy";
 import type { RentalAssetSchedule, RentalAssetScheduleQuery } from "./asset-schedule";
 import { readRentalAssetSchedule } from "./mysql-asset-schedule";
+import { RentalAssetTransferRepository } from "./mysql-asset-transfers";
+import { readAssetTransfers } from "./mysql-asset-transfer-read";
+import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
 import { RentalAssetControlRepository } from "./mysql-asset-controls";
 import { readAssetControlReservations, readAssetControls, readWorkOrderControlSources } from "./mysql-asset-control-read";
 import type { CreateRentalAssetControlRequest, EmergencyRentalAssetControlRequest, ExtendRentalAssetControlRequest,
@@ -312,6 +315,11 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   lockInventoryTargets(tenantId: string, locationId: string, targets: InventoryLockTarget[], tx: TTransaction): Promise<void>;
   activeReservations(tenantId: string, tx?: TTransaction): Promise<ActiveReservationRow[]>;
   readAssetSchedule?: RentalCoreFactRepository<TTransaction>["readAssetSchedule"];
+  assetTransferOptions?: RentalCoreFactRepository<TTransaction>["assetTransferOptions"];
+  listAssetTransfers?: RentalCoreFactRepository<TTransaction>["listAssetTransfers"];
+  assetTransferHistory?: RentalCoreFactRepository<TTransaction>["assetTransferHistory"];
+  dispatchAssetTransfer?: RentalCoreFactRepository<TTransaction>["dispatchAssetTransfer"];
+  finishAssetTransfer?: RentalCoreFactRepository<TTransaction>["finishAssetTransfer"];
   assetControlTypes?: RentalCoreFactRepository<TTransaction>["assetControlTypes"];
   saveAssetControlType?: RentalCoreFactRepository<TTransaction>["saveAssetControlType"];
   listAssetControls?: RentalCoreFactRepository<TTransaction>["listAssetControls"];
@@ -549,6 +557,21 @@ function toWorkOrder(row: Prisma.RentalWorkOrderGetPayload<{}>): RentalWorkOrder
 export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransaction = RentalCoreFactTransaction> implements RentalCoreFactStore<TTransaction> {
   constructor(private readonly store: RentalCoreFactStorage<TTransaction>,
     private readonly contacts: RentalCoreFactContacts<TTransaction>) {}
+
+  private transferRepository() {
+    return new RentalAssetTransferRepository(this.store, this.contacts, {
+      assetWhere: (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId),
+      lockInventory: (tenantId, locationId, targets, tx) => this.lockInventoryTargets(tenantId, locationId, targets, tx),
+      reservations: (tenantId, tx) => this.activeReservations(tenantId, tx)
+    });
+  }
+  assetTransferOptions(tenantId: string) { return this.transferRepository().options(tenantId); }
+  listAssetTransfers(tenantId: string, assetId?: string) { return this.transferRepository().list(tenantId, assetId); }
+  assetTransferHistory(tenantId: string, id: string) { return this.transferRepository().history(tenantId, id); }
+  dispatchAssetTransfer(tenantId: string, input: DispatchRentalAssetTransferRequest, tx: TTransaction) { return this.transferRepository().dispatch(tenantId, input, tx); }
+  finishAssetTransfer(tenantId: string, id: string, action: "receive" | "return_to_source", input: RentalAssetTransferCommand, tx: TTransaction) {
+    return this.transferRepository().finish(tenantId, id, action, input, tx);
+  }
 
   private controlRepository() {
     return new RentalAssetControlRepository(this.store, this.contacts, {
@@ -1301,6 +1324,10 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
       }
 
       // 配货会重算整组分配，整表替换比逐条对齐更不容易留下孤立行。
+      const activeAssetIds = order.allocations.filter(row => IN_USE_ALLOCATION_STATES.includes(row.status))
+        .flatMap(row => row.assetId ? [row.assetId] : []);
+      if ((await readAssetTransfers(client, order.tenantId, workspaceId, activeAssetIds, true)).length)
+        throw new ConflictException("车辆正在调拨，不能保存新的在用分配");
       await client.rentalAllocation.deleteMany({ where: { orderId: order.id } });
       for (const allocation of order.allocations) {
         const existingAllocation = await client.rentalAllocation.findUnique({ where: { id: allocation.id }, select: { orderId: true } });
@@ -1323,6 +1350,8 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
       }
 
       for (const change of assetChanges) {
+        if ((await readAssetTransfers(client, order.tenantId, workspaceId, [change.assetId], true)).length)
+          throw new ConflictException("车辆正在调拨，不能推进该车辆履约或迁移地点");
         let targetStatus = upper<$Enums.RentalAssetState>(change.status);
         const before = currentAssetStatus.get(change.assetId);
         if (!before) throw new ConflictException("订单关联资产不存在或已不属于当前经营空间");
@@ -1770,6 +1799,8 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   }
 
   async listAssets(tenantId: string, tx?: TTransaction): Promise<RentalAsset[]> {
+    // 签收会同时迁移地点并结束在途；资产与限制须来自同一快照，避免拼出旧地点的空闲车辆。
+    if (!tx) return this.store.$transaction(client => this.listAssets(tenantId, client), { isolationLevel: "RepeatableRead" });
     const client = tx ?? this.store;
     const workspaceId = await this.contacts.resolveWorkspaceId(client, tenantId);
     const rows = await client.rentalAsset.findMany({
@@ -1777,7 +1808,11 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
       include: { itemGroup: { select: { code: true, name: true } }, location: { select: { name: true } } },
       orderBy: { createdAt: "desc" }
     });
+    const transfers = await readAssetTransfers(client, tenantId, workspaceId, rows.map(row => row.id), true);
     return rows.map((row) => ({
+      ...(() => { const transfer = transfers.find(value => value.assetId === row.id); return transfer ? {
+        transfer: { status: "in_transit" as const, dispatchedAt: transfer.dispatchedAt, plannedArrivalAt: transfer.plannedArrivalAt }
+      } : {}; })(),
       id: row.id,
       tenantId: row.tenantId,
       itemGroupId: row.itemGroupId,
@@ -1861,6 +1896,8 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
         if (existing) {
           const current = (await this.lockAssetRows(tx, asset.tenantId, workspaceId, [asset.id])).get(asset.id)!;
           existing.status = current.status;
+          if ((await readAssetTransfers(tx, asset.tenantId, workspaceId, [asset.id], true)).length)
+            throw new ConflictException("车辆正在调拨，请先沿原调拨签收或确认返源，不能以资料维护改写在途事实");
           if (data.status === "AVAILABLE") {
             const dispositions = await tx.$queryRaw<Array<{ id: string }>>(sql`SELECT id FROM rental_stock_dispositions
               FORCE INDEX (rental_stock_dispositions_asset_status_idx)

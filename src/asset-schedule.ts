@@ -12,7 +12,7 @@ export interface RentalAssetScheduleQuery {
   page?: number;
 }
 
-export type RentalAssetScheduleKind = "reservation" | "rental" | "preparation" | "turnaround" | "work_order" | "asset_hold" | "manual_control";
+export type RentalAssetScheduleKind = "reservation" | "rental" | "preparation" | "turnaround" | "work_order" | "asset_hold" | "manual_control" | "transfer";
 export interface RentalAssetScheduleEntry {
   /** 仅在本次投影中稳定；受限来源不得通过此键暴露原对象编号。 */
   id: string;
@@ -21,7 +21,7 @@ export interface RentalAssetScheduleEntry {
   endAt: string | null;
   plannedEndAt?: string;
   overdue: boolean;
-  source: "order" | "work_order" | "asset_status" | "restricted" | "asset_control";
+  source: "order" | "work_order" | "asset_status" | "restricted" | "asset_control" | "asset_transfer";
   sourceId?: string;
   sourceNo?: string;
   /** 仅在原订单可读时提供同一快照的事实，供原页面定位与核对准备依据；不代表动作已获准执行。 */

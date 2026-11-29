@@ -17,6 +17,7 @@ import { ASSET_CONTROL_READ_CODES, RENTAL_ASSET_CONTROL_DEFAULT_TYPES, type Rent
   type ExtendRentalAssetControlRequest, type SaveRentalAssetControlTypeRequest } from "./asset-controls";
 import { assertAssetControlCommand, assertAssetControlType, prepareAssetControl, changeAssetControl,
   assetControlOccupancies, ASSET_CONTROL_UNRELEASED_END } from "./asset-control-policy";
+import { readAssetTransfers, assetTransferPeriods } from "./mysql-asset-transfer-read";
 import { decodeAssetControl, readAssetControls, type AssetControlRow } from "./mysql-asset-control-read";
 
 export type AssetControlAuthority = "read" | "manage" | "configure" | "emergency";
@@ -196,7 +197,8 @@ export class RentalAssetControlRepository<Tx extends RentalCoreFactTransaction> 
     const assigned = allocations.filter(row => !original.some(reservation => reservation.orderId === row.orderId)
       || overlap.some(reservation => reservation.orderId === row.orderId)).map(row => row.orderId);
     const eligible = new Set(assets.map(row => row.id));
-    const holds = assetControlOccupancies([...existing.filter(row => row.id !== control.id), control])
+    const transfers = await readAssetTransfers(tx, control.tenantId, control.workspaceId, undefined, true);
+    const holds = assetControlOccupancies([...existing.filter(row => row.id !== control.id), control], assetTransferPeriods(transfers))
       .filter(row => eligible.has(row.assetId));
     const shortage = peakReservedQuantity([...original, ...holds], control.startAt, ASSET_CONTROL_UNRELEASED_END) > assets.length;
     const conflicts = [...new Set([...assigned, ...(shortage ? overlap.flatMap(row => row.orderId ? [row.orderId] : []) : [])])];

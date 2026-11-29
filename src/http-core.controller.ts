@@ -103,6 +103,9 @@ import { exchangePickupInspectionRequirements } from "./exchange-inspection";
 import { PlatformOperationLogService } from "@rental-os/platform-server/operation-log";
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { rentalNativeResponse } from "./http-native-response";
+import { RentalAssetTransferApplication } from "./asset-transfer-application";
+import type { AssetTransferAction } from "./asset-transfers";
+import { AssetTransferCommandDto, DispatchAssetTransferDto } from "./asset-transfer.dto";
 import { RentalAssetControlApplication, type AssetControlAction } from "./asset-control-application";
 import { AssetControlCommandDto, CreateAssetControlDto, EmergencyAssetControlDto, ExtendAssetControlDto, SaveAssetControlTypeDto } from "./asset-control.dto";
 
@@ -963,6 +966,31 @@ export class RentalCoreController {
   @Post("stock-dispositions/:dispositionId/restore") restoreDisposition(@Req() req: AuthenticatedRequest, @Param("dispositionId") dispositionId: string) { return this.factResponse(this.service.restoreStockDisposition(req.user.tenantId, dispositionId, req.user.displayName)); }
   @Post("stock-dispositions/:dispositionId/write-off") writeOffDisposition(@Req() req: AuthenticatedRequest, @Param("dispositionId") dispositionId: string, @Body() body: WriteOffRentalStockDispositionDto) { return this.factResponse(this.service.writeOffStockDisposition(req.user.tenantId, dispositionId, body.reason, req.user.displayName)); }
   @Put("stock-balances") saveStock(@Req() req: AuthenticatedRequest, @Body() body: SaveRentalStockBalanceDto) { return this.committed(req.user.tenantId, this.service.saveStockBalance(req.user.tenantId, body)); }
+  private assetTransferApplication() { return new RentalAssetTransferApplication(this.service, this.idempotent); }
+  @Get("asset-transfer-options") assetTransferOptions(@Req() req: AuthenticatedRequest) { return this.service.assetTransferOptions(req.user.tenantId); }
+  @Get("asset-transfers") assetTransfers(@Req() req: AuthenticatedRequest, @Query("assetId") assetId?: string) {
+    return this.service.listAssetTransfers(req.user.tenantId, assetId);
+  }
+  @Get("asset-transfers/:id/history") assetTransferHistory(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.assetTransferHistory(req.user.tenantId, id);
+  }
+  @Get("asset-transfer-operations/:operationId") assetTransferReceipt(@Req() req: AuthenticatedRequest,
+    @Param("operationId") operationId: string, @Query("action") action: AssetTransferAction, @Query("targetId") targetId: string) {
+    return this.assetTransferApplication().read(req.user.tenantId, req.user.id, action, operationId, targetId);
+  }
+  @Post("asset-transfers") dispatchAssetTransfer(@Req() req: AuthenticatedRequest, @Body() body: DispatchAssetTransferDto) {
+    return this.assetTransferApplication().execute(req.user.tenantId, req.user.id, "dispatch", body.assetId, body,
+      tx => this.service.dispatchAssetTransfer(req.user.tenantId, body, tx));
+  }
+  @Post("asset-transfers/:id/receive") receiveAssetTransfer(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Body() body: AssetTransferCommandDto) {
+    return this.assetTransferApplication().execute(req.user.tenantId, req.user.id, "receive", id, body,
+      tx => this.service.finishAssetTransfer(req.user.tenantId, id, "receive", body, tx));
+  }
+  @Post("asset-transfers/:id/return-to-source") returnAssetTransfer(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Body() body: AssetTransferCommandDto) {
+    return this.assetTransferApplication().execute(req.user.tenantId, req.user.id, "return_to_source", id, body,
+      tx => this.service.finishAssetTransfer(req.user.tenantId, id, "return_to_source", body, tx));
+  }
+
   private assetControlApplication() { return new RentalAssetControlApplication(this.service, this.idempotent); }
   @Get("asset-control-types") assetControlTypes(@Req() req: AuthenticatedRequest) { return this.service.assetControlTypes(req.user.tenantId); }
   @Get("asset-control-options") assetControlOptions(@Req() req: AuthenticatedRequest) { return this.service.assetControlOptions(req.user.tenantId); }

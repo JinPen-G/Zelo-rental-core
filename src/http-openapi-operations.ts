@@ -3,6 +3,7 @@ import { STAFF_UPLOAD_OBSERVATION_HTTP } from "@rental-os/shared";
 import { RENTAL_EXCHANGE_INSPECTION_OPERATIONS } from "./http-openapi-rental-exchange-inspection-preparation.schemas";
 import { RENTAL_MARKETING_OPERATIONS } from "./http-openapi-marketing-schemas";
 import { RENTAL_INTEGRATION_LEDGER_HTTP_OPERATIONS } from "./http-openapi-integration-operations";
+import { RENTAL_ASSET_TRANSFER_OPERATIONS } from "./http-openapi-asset-transfers";
 import { RENTAL_ASSET_CONTROL_OPERATIONS } from "./http-openapi-asset-controls";
 import { ENTERPRISE_COMPONENT_SCHEMAS } from "./http-openapi-enterprise-schemas";
 
@@ -1477,5 +1478,6 @@ export const RENTAL_HTTP_OPERATIONS: ContractOperation[] = [
         versionId: { type: "string", maxLength: 191 }, versionLabel: { type: "string", maxLength: 64 }, recommended: booleanSchema, defaultWorkspaceName: { type: "string", maxLength: 100 } },
       ["categoryCode", "name", "recommended", "defaultWorkspaceName"], false) } }, ["structureVersion", "source", "truncated", "options"], false) },
   ...RENTAL_INTEGRATION_LEDGER_HTTP_OPERATIONS,
+  ...RENTAL_ASSET_TRANSFER_OPERATIONS,
   ...RENTAL_ASSET_CONTROL_OPERATIONS
 ];

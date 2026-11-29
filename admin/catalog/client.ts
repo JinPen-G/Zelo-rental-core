@@ -2,6 +2,8 @@
 import type { AdminRequestOptions, AdminRuntime } from "@rental-os/platform-admin/runtime";
 import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-os/platform-contracts/files";
 import type {
+  RentalAssetTransfer, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions,
+  DispatchRentalAssetTransferRequest, RentalAssetTransferCommand,
   RentalAsset,
   RentalAssetSchedule,
   RentalAssetScheduleQuery,
@@ -53,6 +55,14 @@ export function createRentalCatalogApi(
     itemGroupImageBlob: (id: string, imageId: string, options?: ReadOptions) =>
       requestImage("/rental/v1/item-groups/" + id + "/images/" + imageId, options),
     assets: (options?: ReadOptions) => request<RentalAsset[]>("/rental/v1/assets", options),
+    assetTransfers: (assetId?: string, options?: ReadOptions) => request<RentalAssetTransfer[]>("/rental/v1/asset-transfers", { params: { assetId }, ...options }),
+    assetTransferOptions: (options?: ReadOptions) => request<RentalAssetTransferOptions>("/rental/v1/asset-transfer-options", options),
+    assetTransferHistory: (id: string, options?: ReadOptions) => request<RentalAssetTransferEvent[]>(`/rental/v1/asset-transfers/${encodeURIComponent(id)}/history`, options),
+    assetTransferReceipt: (operationId: string, action: RentalAssetTransferEvent["action"], targetId: string) =>
+      request<RentalAssetTransferReceipt>(`/rental/v1/asset-transfer-operations/${encodeURIComponent(operationId)}`, { params: { action, targetId } }),
+    dispatchAssetTransfer: (data: DispatchRentalAssetTransferRequest) => request<RentalAssetTransferReceipt>("/rental/v1/asset-transfers", { method: "post", data }),
+    finishAssetTransfer: (id: string, action: "receive" | "return_to_source", data: RentalAssetTransferCommand) =>
+      request<RentalAssetTransferReceipt>(`/rental/v1/asset-transfers/${encodeURIComponent(id)}/${action === "receive" ? "receive" : "return-to-source"}`, { method: "post", data }),
     assetControls: (assetId?: string, options?: ReadOptions) => request<RentalAssetControl[]>("/rental/v1/asset-controls", { params: { assetId }, ...options }),
     assetControlEvidence: (id: string, options?: ReadOptions) => request<AssetControlEvidenceFile[]>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence`, options),
     createControlEvidence: (id: string, data: CreateAssetControlEvidenceRequest, options?: ReadOptions) => request<FileUploadSessionSummary>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/uploads`, { method: "post", data, ...options }),

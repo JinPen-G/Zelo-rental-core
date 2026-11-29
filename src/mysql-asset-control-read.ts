@@ -1,9 +1,10 @@
-/** 人工管控原事实读取。库存只消费区间与资产标识，计划结束不会截断未解除的占用。 */
+/** 人工管控原事实读取；库存出口合并同车管控与在途调拨区间。计划结束不会截断未解除占用。 */
 import { ConflictException, ServiceUnavailableException } from "@nestjs/common";
 import { sqltag as sql, join, empty } from "@prisma/client/runtime/library";
 import type { RentalCoreFactTransaction } from "./core-fact-storage";
 import type { RentalAssetControl } from "./asset-controls";
 import type { RentalWorkOrder } from "./contracts";
+import { readAssetTransfers, assetTransferPeriods } from "./mysql-asset-transfer-read";
 import { assertAssetControlType, assetControlOccupancies } from "./asset-control-policy";
 
 export interface AssetControlRow {
@@ -41,12 +42,14 @@ export async function readAssetControls(client: Pick<RentalCoreFactTransaction, 
 export async function readAssetControlReservations(client: Pick<RentalCoreFactTransaction, "$queryRaw" | "rentalAsset">,
   tenantId: string, workspaceId: string, assetIds?: readonly string[]) {
   const controls = await readAssetControls(client, tenantId, workspaceId, assetIds, true);
-  if (!controls.length) return [];
+  const transfers = await readAssetTransfers(client, tenantId, workspaceId, assetIds, true);
+  if (!controls.length && !transfers.length) return [];
   // 原维护/停用已经从总容量排除，不能重复扣减。地点使用当前资产，移动不能绕过原限制。
   const assets = await client.rentalAsset.findMany({ where: { tenantId, workspaceId,
-    id: { in: [...new Set(controls.map(row => row.assetId))] }, status: { notIn: ["MAINTENANCE", "DISABLED"] } },
+    id: { in: [...new Set([...controls, ...transfers].map(row => row.assetId))] }, status: { notIn: ["MAINTENANCE", "DISABLED"] } },
     select: { id: true, itemGroupId: true, locationId: true } });
-  return assetControlOccupancies(controls).flatMap(period => {
+  // 保留原占用来源分类供旧准入排除后重算完整限制；调拨详情由独立原事实读口解释。
+  return assetControlOccupancies(controls, assetTransferPeriods(transfers)).flatMap(period => {
     const asset = assets.find(row => row.id === period.assetId);
     return asset ? [{ assetIds: [asset.id], itemGroupId: asset.itemGroupId, locationId: asset.locationId,
       quantity: 1, startAt: period.startAt, endAt: period.endAt, source: "asset_control" as const }] : [];

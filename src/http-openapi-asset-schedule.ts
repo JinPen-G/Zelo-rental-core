@@ -3,9 +3,9 @@ import { RentalCoreOrderStatus, RENTAL_FULFILLMENT_MODES, RENTAL_WORK_ORDER_TYPE
 
 const optionalTime: SchemaObject = { type: "string", format: "date-time", nullable: true };
 export const RENTAL_ASSET_SCHEDULE_SCHEMAS: Record<string, SchemaObject> = {
-  RentalAssetScheduleEntry: objectOf({ id: stringSchema, kind: { type: "string", enum: ["reservation", "rental", "preparation", "turnaround", "work_order", "asset_hold", "manual_control"] },
+  RentalAssetScheduleEntry: objectOf({ id: stringSchema, kind: { type: "string", enum: ["reservation", "rental", "preparation", "turnaround", "work_order", "asset_hold", "manual_control", "transfer"] },
     startAt: optionalTime, endAt: optionalTime, plannedEndAt: { type: "string", format: "date-time" }, overdue: booleanSchema,
-    source: { type: "string", enum: ["order", "work_order", "asset_status", "restricted", "asset_control"] }, sourceId: stringSchema, sourceNo: stringSchema,
+    source: { type: "string", enum: ["order", "work_order", "asset_status", "restricted", "asset_control", "asset_transfer"] }, sourceId: stringSchema, sourceNo: stringSchema,
     order: objectOf({ status: { type: "string", enum: Object.values(RentalCoreOrderStatus) },
       fulfillmentMode: { type: "string", enum: [...RENTAL_FULFILLMENT_MODES] }, effectiveEndAt: { type: "string", format: "date-time" } }, ["status", "fulfillmentMode"]),
     status: stringSchema, assigneeName: stringSchema, workOrderType: { type: "string", enum: [...RENTAL_WORK_ORDER_TYPES] },

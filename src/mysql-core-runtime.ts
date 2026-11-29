@@ -19,6 +19,7 @@ import { selectDamageWaiver } from "./damage-waiver";
 import { inspectionClosureError } from "./inspection-customer-response";
 import { readFrozenInspectionTemplates, snapshotInspectionTemplate } from "./inspection-template-snapshot";
 import { hasRentalBusinessTenantFence } from "./mysql-business-fence";
+import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
 import type { CreateRentalAssetControlRequest, EmergencyRentalAssetControlRequest, ExtendRentalAssetControlRequest,
   RentalAssetControlCommand, SaveRentalAssetControlTypeRequest } from "./asset-controls";
 import type { RentalBusinessContext as BusinessContext } from "./configuration-basis";
@@ -1896,6 +1897,38 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
   async listWorkOrderAssignees(tenantId: string, locationId?: string): Promise<RentalWorkOrderAssignee[]> {
     this.workspaceOf(tenantId);
     return this.factStore.listWorkOrderAssignees(tenantId, locationId);
+  }
+
+  async assetTransferOptions(tenantId: string) {
+    const workspaceId = this.workspaceOf(tenantId), identity = requestFingerprint(getRequestIdentity());
+    if (!this.factStore.assetTransferOptions || !this.configStore.readReadinessConfiguration) throw new ServiceUnavailableException("车辆调拨原事实读写未装配");
+    const options = await this.factStore.assetTransferOptions(tenantId);
+    const config = await this.configStore.readReadinessConfiguration(tenantId, workspaceId);
+    const timeZone = config.businessSettings?.calendar.timeZone ?? DEFAULT_BUSINESS_TIME_ZONE;
+    if (!config.businessSettings || config.tenantId !== tenantId || config.workspaceId !== workspaceId || !isValidTimeZone(timeZone))
+      throw new ConflictException("调拨经营时区配置缺失或无效");
+    if (requestFingerprint(getRequestIdentity()) !== identity) throw new ForbiddenException("调拨选项读取期间身份变化");
+    return { ...options, timeZone };
+  }
+  listAssetTransfers(tenantId: string, assetId?: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.listAssetTransfers) throw new ServiceUnavailableException("车辆调拨原事实读写未装配");
+    return this.factStore.listAssetTransfers(tenantId, assetId);
+  }
+  assetTransferHistory(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.assetTransferHistory) throw new ServiceUnavailableException("车辆调拨原事实读写未装配");
+    return this.factStore.assetTransferHistory(tenantId, id);
+  }
+  dispatchAssetTransfer(tenantId: string, input: DispatchRentalAssetTransferRequest, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.dispatchAssetTransfer || !tx) throw new ServiceUnavailableException("车辆调拨原事实读写未装配");
+    return this.factStore.dispatchAssetTransfer(tenantId, input, tx);
+  }
+  finishAssetTransfer(tenantId: string, id: string, action: "receive" | "return_to_source", input: RentalAssetTransferCommand, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.finishAssetTransfer || !tx) throw new ServiceUnavailableException("车辆调拨原事实读写未装配");
+    return this.factStore.finishAssetTransfer(tenantId, id, action, input, tx);
   }
 
   assetControlTypes(tenantId: string) {

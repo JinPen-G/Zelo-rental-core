@@ -5655,6 +5655,8 @@ export interface SaveRentalItemGroupRequest {
 }
 
 export interface RentalAsset {
+  /** 当前在途限制的最小投影；地点/原对象详情另走调拨双地点权限。 */
+  transfer?: { status: "in_transit"; dispatchedAt: string; plannedArrivalAt?: string };
   id: string;
   tenantId: string;
   itemGroupId: string;
@@ -7316,3 +7318,5 @@ export function defaultRentalNoShowRule(): RentalNoShowRule {
     feeValue: 0
   };
 }
+
+export type { RentalAssetTransfer, RentalAssetTransferCommand, DispatchRentalAssetTransferRequest, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions } from "./asset-transfers";

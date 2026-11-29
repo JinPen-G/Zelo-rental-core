@@ -75,11 +75,14 @@ export function assetControlPeriod(control: Pick<RentalAssetControl, "policy" | 
 }
 
 /** 同车多条限制取区间并集后只占一辆，调用方再与原订单峰值一起计算。 */
-export function assetControlOccupancies(controls: readonly RentalAssetControl[]) {
+export function assetControlOccupancies(controls: readonly RentalAssetControl[], additional: readonly { assetId: string; startAt: string; endAt: string }[] = []) {
   const groups = new Map<string, Array<{ startAt: string; endAt: string }>>();
   for (const control of controls) {
     const period = assetControlPeriod(control); if (!period) continue;
     const rows = groups.get(control.assetId) ?? []; rows.push(period); groups.set(control.assetId, rows);
+  }
+  for (const period of additional) {
+    const rows = groups.get(period.assetId) ?? []; rows.push({ startAt: period.startAt, endAt: period.endAt }); groups.set(period.assetId, rows);
   }
   return [...groups].flatMap(([assetId, periods]) => {
     periods.sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));

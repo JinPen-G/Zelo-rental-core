@@ -103,6 +103,9 @@ function AssetDetailBody({ api, scopeKey, currentScopeKey, assetId }: RentalCata
   };
   if (current && canOpen(controls)) actions.push({ id: "asset-controls", kind: "open", label: { default: t("人工管控中心") },
     permissions: RENTAL_CATALOG_PAGES.controls.permissions, open: () => navigate(controls, true) });
+  const transfers = { coreId: "rental", pageId: RENTAL_CATALOG_PAGES.transfers.id };
+  if (current && canOpen(transfers)) actions.push({ id: "asset-transfers", kind: "open", label: { default: t("车辆调拨") },
+    permissions: RENTAL_CATALOG_PAGES.transfers.permissions, open: () => navigate(transfers, true) });
   const title = current?.assetNo ?? t("资产详情");
   return <RecordDetailLayout title={title} onBack={() => navigate(rentalAssetLocation())}
     header={<CorePage title={title} actions={actions}>{null}</CorePage>}
@@ -114,6 +117,8 @@ function AssetDetailBody({ api, scopeKey, currentScopeKey, assetId }: RentalCata
     {!canRead() ? <Alert type="warning" showIcon title={t("资产读取受限")} /> : <QueryState loading={asset.isLoading} error={asset.error}
       onRetry={() => { assertRead(); return asset.refetch({ throwOnError: true }); }} transitionKey={`${scopeKey}:${assetId}`}>
       {!current ? <Alert type="warning" showIcon title={t("未找到当前范围内的资产")} /> : <RecordDetailStack>
+        {current.transfer && <Alert type="warning" showIcon title={t("车辆正在调拨，当前不可出租")}
+          description={<>{t("实际调出")}：{recordedTime(current.transfer.dispatchedAt)} · {t("预计到达")}：{current.transfer.plannedArrivalAt ? recordedTime(current.transfer.plannedArrivalAt) : "—"}</>} />}
         {(current.status === "maintenance" || current.status === "inspection" || current.status === "disabled") && <Alert type="warning" showIcon
           title={t("该资产当前存在库存限制")} description={t("工单完成或计划时间到达不等于恢复可租，请以原验收和库存结果为准。")} />}
         {controlQuery.isError ? tab !== "controls" && <Alert type="warning" showIcon title={t("人工管控读取失败，当前限制尚未核明")}

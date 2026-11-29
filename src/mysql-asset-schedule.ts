@@ -7,6 +7,7 @@ import type { RentalCoreFactContacts, RentalCoreFactTransaction } from "./core-f
 import { RentalAssetStatus, RentalCoreOrderStatus, RENTAL_FULFILLMENT_MODES, RENTAL_WORK_ORDER_TYPES, type RentalRuleConfig } from "./contracts";
 import type { RentalAssetSchedule, RentalAssetScheduleEntry, RentalAssetScheduleQuery } from "./asset-schedule";
 import { peakReservedQuantity, reservedQuantityPeriods, reservedRentalPeriod } from "./occupancy";
+import { readAssetTransfers, assetTransferPeriods } from "./mysql-asset-transfer-read";
 import { readAssetControls } from "./mysql-asset-control-read";
 import { assetControlOccupancies } from "./asset-control-policy";
 
@@ -80,6 +81,7 @@ export async function readRentalAssetSchedule<Tx extends RentalCoreFactTransacti
   const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const visibleIds = visible.map(row => row.id);
   const controls = await readAssetControls(client, tenantId, workspaceId, assets.map(row => row.id));
+  const transfers = await readAssetTransfers(client, tenantId, workspaceId, assets.map(row => row.id));
   const visibleControls = controls.filter(control => visibleIds.includes(control.assetId) && control.status !== "cancelled"
     && Date.parse(control.startAt) < to && (!control.endedAt || Date.parse(control.endedAt) > from));
   const controlWorkOrderIds = [...new Set(visibleControls.flatMap(control => control.workOrderId ? [control.workOrderId] : []))];
@@ -137,6 +139,13 @@ export async function readRentalAssetSchedule<Tx extends RentalCoreFactTransacti
       if (fact.entry.endAt && Date.parse(fact.period.endAt) > Date.parse(fact.entry.endAt)) entries.push({ ...fact.entry,
         id: `${fact.entry.id}-turnaround`, kind: "turnaround", startAt: fact.entry.endAt, endAt: fact.period.endAt, overdue: false });
     }
+    for (const transfer of transfers.filter(row => row.assetId === asset.id)) {
+      const readable = locationIds === undefined || [transfer.fromLocationId, transfer.toLocationId].every(id => locationIds.includes(id));
+      entries.push({ id: `transfer-${entries.length}`, kind: "transfer", source: readable ? "asset_transfer" : "restricted",
+        ...(readable ? { sourceId: transfer.id, sourceNo: `${transfer.fromLocationName} → ${transfer.toLocationName}` } : {}),
+        startAt: transfer.dispatchedAt, endAt: transfer.endedAt ?? null, plannedEndAt: transfer.plannedArrivalAt, status: transfer.status,
+        overdue: transfer.status === "in_transit" && Boolean(transfer.plannedArrivalAt && Date.parse(transfer.plannedArrivalAt) < now.getTime()) });
+    }
     for (const control of visibleControls.filter(control => control.assetId === asset.id)) {
       const workOrder = workOrders.find(work => work.id === control.workOrderId && work.assetId === asset.id);
       entries.push({ id: `control-${control.id}`, kind: "manual_control", source: "asset_control", sourceId: control.id,
@@ -169,7 +178,7 @@ export async function readRentalAssetSchedule<Tx extends RentalCoreFactTransacti
     const reservedPeak = peakReservedQuantity(matching.map(fact => ({ ...fact.period, quantity: fact.quantity })), query.startAt, query.endAt);
     const eligible = new Set(assets.filter(row => row.itemGroupId === asset.itemGroupId && row.locationId === asset.locationId
       && row.status !== "MAINTENANCE" && row.status !== "DISABLED").map(row => row.id));
-    const holds = assetControlOccupancies(controls).filter(row => eligible.has(row.assetId));
+    const holds = assetControlOccupancies(controls, assetTransferPeriods(transfers.filter(row => row.status === "in_transit"))).filter(row => eligible.has(row.assetId));
     const controlPeak = peakReservedQuantity(holds, query.startAt, query.endAt);
     const occupiedPeak = peakReservedQuantity([...matching.map(fact => ({ ...fact.period, quantity: fact.quantity })), ...holds], query.startAt, query.endAt);
     const unassignedPeak = peakReservedQuantity(matching.map(fact => ({ ...fact.period, quantity: fact.unassigned })), query.startAt, query.endAt);

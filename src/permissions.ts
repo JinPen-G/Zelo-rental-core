@@ -3,6 +3,7 @@
 import type { CoreManifest, CorePageDescriptor } from "@rental-os/core-contracts";
 import type { PermissionModule, SystemUserRow } from "@rental-os/platform-contracts";
 import { RENTAL_CORE_ID } from "./core-identity";
+import { ASSET_TRANSFER_READ_CODES } from "./asset-transfers";
 import { ASSET_CONTROL_READ_CODES } from "./asset-controls";
 
 const legacyModules: PermissionModule[] = [
@@ -14,6 +15,8 @@ const legacyModules: PermissionModule[] = [
         { code: "rental-core:catalog:manage", name: "通用商品目录管理" },
         { code: "rental-core:asset:view", name: "通用资产库存查看" },
         { code: "rental-core:asset:manage", name: "通用资产库存管理" },
+        { code: "rental-core:asset:transfer:dispatch", name: "车辆调出", description: "按原资产范围及两端地点授权登记在途，不取消订单或改配" },
+        { code: "rental-core:asset:transfer:receive", name: "车辆调拨签收", description: "确认到达冻结目的地或已返源，保留其他限制" },
         { code: "rental-core:asset:control:manage", name: "人工管控处理", description: "新建、延期、取消与解除人工管控，保留原工单验收前置" },
         { code: "rental-core:asset:control:configure", name: "人工管控类型配置" },
         { code: "rental-core:asset:control:emergency", name: "紧急停租", description: "明确确认后记录不可用事实与待处理订单冲突，不自动取消、退款或调车" },
@@ -135,6 +138,7 @@ export const RENTAL_PAGE_ACCESS = {
   assets: workspace("rental-core:asset:view", "资产与库存"),
   "asset-schedule": workspace("rental-core:asset:view", "资产排班"),
   "asset-detail": workspace("rental-core:asset:view", "资产详情"),
+  "asset-transfers": page("asset-transfers", "车辆调拨", "workspace", ASSET_TRANSFER_READ_CODES),
   "asset-controls": page("asset-controls", "人工管控中心", "workspace", ASSET_CONTROL_READ_CODES),
   "pricing-groups": workspace("rental-os:price:manage", "定价分组"),
   pricing: workspace("rental-os:price:manage", "价格管理"),

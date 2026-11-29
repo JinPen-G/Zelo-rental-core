@@ -4,6 +4,7 @@ import { ForbiddenException, UnauthorizedException, type CanActivate, type Execu
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { SystemUserRow } from "@rental-os/platform-contracts";
 import { RentalCategoryCode, type RentalCapability } from "./contracts";
+import { ASSET_TRANSFER_READ_CODES } from "./asset-transfers";
 import { ASSET_CONTROL_READ_CODES } from "./asset-controls";
 import type { RentalAuthService } from "./auth-service";
 import type { ClientAuthService } from "./mysql-client-auth";
@@ -851,6 +852,11 @@ function requiredPermissions(method: string, path: string) {
   }
   if (path === "/rental/v1/item-groups" || path.startsWith("/rental/v1/item-groups/")) {
     return method === "GET" ? ["rental-core:catalog:view", "rental-core:catalog:manage", "rental-os:order:view", "rental-os:order:create"] : ["rental-core:catalog:manage"];
+  }
+  if (path === "/rental/v1/asset-transfer-options" || path.startsWith("/rental/v1/asset-transfer-operations/")) return [...ASSET_TRANSFER_READ_CODES];
+  if (path === "/rental/v1/asset-transfers" || path.startsWith("/rental/v1/asset-transfers/")) {
+    if (method === "GET") return [...ASSET_TRANSFER_READ_CODES];
+    return [path === "/rental/v1/asset-transfers" ? "rental-core:asset:transfer:dispatch" : "rental-core:asset:transfer:receive"];
   }
   if (path === "/rental/v1/asset-control-types") return method === "GET" ? [...ASSET_CONTROL_READ_CODES] : ["rental-core:asset:control:configure"];
   if (path === "/rental/v1/asset-control-options" || path === "/rental/v1/asset-control-assignees") return [...ASSET_CONTROL_READ_CODES];

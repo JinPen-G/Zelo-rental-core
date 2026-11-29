@@ -93,3 +93,12 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 类型检查消费 Rental 后台与原宿主入口。现有列表交互、导航术语和后台结构断言定位同一业务正文，原路由边界继续留在旧宿主。浏览器、真实 HTTP、对象存储与完整标准 Core 装配分别验收。[类型配置](<../tsconfig.json>) · [列表交互](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/admin-list-interactions.test.cjs>) · [导航术语](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/admin-navigation-terminology.test.cjs>) · [后台检查器](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/scripts/validate-react-admin.cjs>)
 
 管控的未来开始与计划结束沿Rental后台共用[营业时点转换](../business-date.ts)和公共DatePicker确认入口。新输入遇夏令时重复/不存在时点保留输入并拒绝提交，不按浏览器时区猜选；编辑期间营业时区变化也须重新核对。计划结束仍只是计划，不自动解除管控。
+
+
+## 车辆调拨
+
+[调拨页面](AssetTransfersPage.tsx)通过同一后台贡献注册`/asset-transfers`，复用公共CorePage、表格、抽屉、表单、营业时区日期适配和原键恢复；[客户端](client.ts)读取正式`/api/rental/v1/asset-transfers`及`asset-transfer-options`。可按资产、在途/已签收/已返源筛选，查看两端地点、实际/预计时点、原因、修订及原操作履历。甘特条带和资产详情均可进入同车记录，详情常显在途限制。
+
+调出使用`asset.transfer:dispatch`，签收/确认返源使用`asset.transfer:receive`；服务端同时核原资产数据范围和两端当前地点权。调出仅接当前可用单件资产，拒绝既有分配、管控、未完工单/处置或来源地点未来预约峰值不足。在途无自动到期，实际到达必须确认；签收才迁移地点，确认返源只结束本条。其他限制、订单和金额保持原权威。
+
+动作先保存本账号/空间的原操作引用；失败保留输入，未知结果用`asset-transfer-operations/:operationId?action=...&targetId=...`只读核对，不能通过关闭/刷新或换键重发。该读口继续要求当前Core准入与两端/资产读取范围，未新增Core停用善后许可。业务事实和原收据在同一事务，提交后等待资产、库存、排班、工单候选和管控相关读取刷新。新数据要求见[六份迁移与升级边界](../../prisma/README.md#单件资产调拨开发数据)。
