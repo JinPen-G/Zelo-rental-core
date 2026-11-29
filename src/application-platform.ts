@@ -20,6 +20,8 @@ export function createRentalPlatformApplications(application: RentalApplication,
   coreHttp?: RegisteredCoreHttpAccess;
   /** 精确原SaaS创建入口，由同一初始化应用在原事务复验；不作为普通业务准入豁免。 */
   tenantBootstrapHttp?: RegisteredCoreHttpAccess;
+  /** 同根选装服务/签名入口的精确方法和路径，必须由同一原Guard实际认证；不是匿名放行。 */
+  externalHttp?: { registered(method: string, path: string): boolean };
 }): PlatformApplicationBindings & { routesToPlatform(request: RentalPlatformRequest): boolean } {
   const managedCoreAccess = input.coreHttp ?? createPlatformCoreHttpAccess(input.core);
   const bootstrap = input.tenantBootstrapHttp;
@@ -43,7 +45,9 @@ export function createRentalPlatformApplications(application: RentalApplication,
   const routesToPlatform = (request: RentalPlatformRequest): boolean => {
     const path = matchableRequestPath(request.url);
     const staff = request.staffApiRequest === true || path === "/staff/v1" || path.startsWith("/staff/v1/");
-    return !staff && Boolean(platformHttpPolicy(request.method, path) || coreAccess.registered(request.method, path, "operator"));
+    const method = request.method.toUpperCase();
+    return !staff && Boolean(platformHttpPolicy(method, path) || coreAccess.registered(method, path, "operator")
+      || input.externalHttp?.registered(method, path));
   };
   const guard: CanActivate = {
     canActivate(context: ExecutionContext) {

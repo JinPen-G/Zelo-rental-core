@@ -66,7 +66,7 @@ export function rentalHostReleaseOpenApi(file: string | undefined): CoreOpenApiS
 }
 
 export function createRentalHostOpenApi(lockValue: CoreDeploymentLock, policy: Policy = createRentalHostHttpPolicy(),
-  additional: readonly CoreOpenApiSource[] = []) {
+  additional: readonly CoreOpenApiSource[] = [], options: { commerce?: boolean } = {}) {
   const lock = CoreDeploymentLockSchema.parse(lockValue);
   const rental = lock.cores.find(pin => pin.manifest.id === "rental"), extras = lock.cores.filter(pin => pin.manifest.id !== "rental");
   if (!rental || additional.length !== extras.length
@@ -77,7 +77,7 @@ export function createRentalHostOpenApi(lockValue: CoreDeploymentLock, policy: P
   // 宿主始终把已审定的规范路径交给同一原处理器；两种文档入口均发布实际挂载范围。
   const portable = createRentalPortableHttp(policy, contribution).contribution;
   const openApi = { ...contribution, paths: { ...contribution.paths, ...portable.paths } };
-  const result = composeCoreOpenApi(createPlatformCorePackageOpenApi(createPlatformCoreOpenApi(createPlatformOpenApi())),
+  const result = composeCoreOpenApi(createPlatformCorePackageOpenApi(createPlatformCoreOpenApi(createPlatformOpenApi(options))),
     [{ manifest: rental.manifest, contribution: openApi }, ...additional], { rental: legacyRoutes });
   if (!result.document) throw new Error(result.issues.map(issue => `${issue.field}: ${issue.message}`).join("\n"));
   result.document["x-rentalDocumentationGaps"] = documentationGaps;

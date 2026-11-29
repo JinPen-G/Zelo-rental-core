@@ -4,6 +4,8 @@
 
 可选跨Core宿主通过 `composeRentalApplication` 的静态 `receiptCommitted` 将原成功收据交给同一事务参加者，并通过 `extendCoreHttp` / `extendRemoval` 组合公共协作路由与删除前依赖观察。额外租户Core的 `bind(context)` 使用 `context.resolveTransaction` 解析该宿主唯一绑定实例发出的活跃句柄；不能另造绑定运行时或断言请求对象为事务。普通入口不提供这些扩展时保持原服务图，CRM只在独立宿主选择，不进入Rental领域依赖。
 
+`createRentalHostModule` 只创建一份 `PlatformServerModule`，通过 `additionalHttp(assembly, platform)` 交给选装模块复用；原单参数回调仍兼容。受信源码可通过 `assemblyDependencies` 注入同一Recorder，通过 `platform.imports / commerce / guardProvider` 装配原公共选项；`applicationsProvider` 仍固定读取原 `host.platform`，不允许替换成第二Auth/Client/保险箱。可选 `externalHttp.registered(method,path)` 与同一 `routesToPlatform` 供原请求middleware和Guard共同使用，只登记实际服务操作及签名接收的精确方法/路径，不接受宽前缀放行。原请求排空、staff路由隔离与 `rawBody:true` 保持；签名由原Webhook控制器核原字节。`createRentalHostOpenApi` 的末项 `{ commerce:true }` 只由实际选装经营模块的宿主传入。默认普通/AI宿主不传这些选项时行为不变。
+
 先按照[双仓准备步骤](https://github.com/JinPen-G/Zelo-rental-core#源码开发工作区)从固定版本准备 `host` 或 `full`，在解包后的组合根目录安装锁定依赖并执行 `npm run check:types`。构建前按[宿主开发说明](https://github.com/JinPen-G/Zelo/blob/6c41063f8be4d3ac02d4857c87ec2712a5aa6755/apps/rental-api/README.md)分别准备公共与所选 Rental Client，明确设置 `RENTAL_PRISMA_CLIENT` 后执行 `npm run build`；不要使用默认 Prisma Client。构建无需启动服务。部署和运行 `npm run start -w @rental-os/rental-api` 还须准备固定 Core 包、部署锁、数据库和原迁移账。
 
 ## 固定双仓普通开发运行包

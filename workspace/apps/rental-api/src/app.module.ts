@@ -48,22 +48,27 @@ export interface RentalAiHostModule<Host extends RentalHostAssembly> {
 
 export function createRentalHostModule<Host extends RentalHostAssembly>(input: {
   lock: CoreDeploymentLock;
-  assemble(database: RentalDatabaseClient, configuration: ConfigService): Host;
+  assemble(database: RentalDatabaseClient, configuration: ConfigService, ...dependencies: any[]): Host;
+  /** 受信静态装配的额外依赖（如唯一Recorder）；不从请求/清单加载运行代码。 */
+  assemblyDependencies?: { imports?: DynamicModule["imports"]; inject?: import("@nestjs/common").FactoryProvider["inject"] };
+  /** 只扩展同一公共实例；applicationsProvider始终由原Rental宿主持有。 */
+  platform?: Pick<Parameters<typeof PlatformServerModule.register>[0], "imports" | "commerce" | "guardProvider">;
   createPolicy(authorization: ReturnType<typeof createRentalAuthorization>): RentalHttpAccessPolicy;
   openApi(lock: CoreDeploymentLock, policy: RentalHttpAccessPolicy): ReturnType<typeof createRentalHostOpenApi>;
   ai?: RentalAiHostModule<Host>;
   legacyAccess?: boolean;
   installationStatus?: boolean;
   /** 静态宿主用导出的同一组装令牌接各 Core 自有模块；不重建 Rental 或公共服务。 */
-  additionalHttp?(assembly: DynamicModule): readonly DynamicModule[];
+  additionalHttp?(assembly: DynamicModule, platform: DynamicModule): readonly DynamicModule[];
 }): DynamicModule {
   const policy = input.createPolicy(createRentalAuthorization(shared));
   // 核查不创建 Client，不预热；只有真实 handler 与审定接点对应才接受装配。
   policy.assertReviewed();
   const assembly: DynamicModule = { module: RentalAssemblyModule,
-    imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), RentalDatabaseModule],
+    imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), RentalDatabaseModule,
+      ...(input.assemblyDependencies?.imports ?? [])],
     providers: [
-      { provide: RENTAL_HOST_ASSEMBLY, inject: [RentalDatabaseClient, ConfigService], useFactory: input.assemble },
+      { provide: RENTAL_HOST_ASSEMBLY, inject: [RentalDatabaseClient, ConfigService, ...(input.assemblyDependencies?.inject ?? [])], useFactory: input.assemble },
       { provide: RENTAL_HTTP_REQUEST_SCOPE, inject: [RENTAL_HOST_ASSEMBLY],
         useFactory: (host: Host) => {
           const currentPolicy = input.createPolicy(host.authorization);
@@ -96,11 +101,13 @@ export function createRentalHostModule<Host extends RentalHostAssembly>(input: {
   const document = input.openApi(input.lock, policy);
   const openApiDocument = input.legacyAccess ? withRentalLegacyOpenApi(document)
     : input.installationStatus ? withRentalInstallationOpenApi(document) : document;
+  const platform = PlatformServerModule.register({ imports: [assembly, RentalDatabaseModule, core, packages, ...(input.platform?.imports ?? [])],
+    inject: [RentalDatabaseClient], useFactory: (database: RentalDatabaseClient) => database,
+    commerce: input.platform?.commerce, guardProvider: input.platform?.guardProvider,
+    applicationsProvider: { provide: "rental.platform.applications", inject: [RENTAL_HOST_ASSEMBLY],
+      useFactory: (host: Host) => host.platform }, openApiDocument });
   return { module: RentalAppModule, imports: [assembly, httpApplications, core, packages, ...(legacy ? [legacy] : []), ...(installation ? [installation] : []),
-    PlatformServerModule.register({ imports: [assembly, RentalDatabaseModule, core, packages], inject: [RentalDatabaseClient],
-      useFactory: (database: RentalDatabaseClient) => database,
-      applicationsProvider: { provide: "rental.platform.applications", inject: [RENTAL_HOST_ASSEMBLY],
-        useFactory: (host: Host) => host.platform }, openApiDocument }),
+    platform,
     RentalHttpModule.registerFactory({ imports: [httpApplications], inject: [HTTP_APPLICATIONS],
       useFactory: (http: ReturnType<typeof createRentalHttpApplicationViews>) => http }),
     RentalPaymentsHttpModule.registerFactory({ imports: [assembly, httpApplications], inject: [RENTAL_HOST_ASSEMBLY, HTTP_APPLICATIONS],
@@ -112,7 +119,7 @@ export function createRentalHostModule<Host extends RentalHostAssembly>(input: {
     RentalHttpExtensionsModule.registerFactory({ imports: [assembly], inject: [RENTAL_HOST_ASSEMBLY], useFactory: (host: Host) => host.extensions }),
     RentalCustomersHttpModule.registerFactory({ imports: [assembly], inject: [RENTAL_HOST_ASSEMBLY], useFactory: (host: Host) => host.customers }),
     RentalWorkspacesHttpModule.registerFactory({ imports: [assembly], inject: [RENTAL_HOST_ASSEMBLY], useFactory: (host: Host) => host.workspaces }),
-    ...(input.additionalHttp?.(assembly) ?? [])
+    ...(input.additionalHttp?.(assembly, platform) ?? [])
   ] };
 }
 

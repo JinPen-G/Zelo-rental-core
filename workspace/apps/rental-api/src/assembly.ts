@@ -116,6 +116,8 @@ export function composeRentalApplication<Binding = never, Additional = unknown>(
   /** 静态普通协作沿同一原收据事务交接；未选装不加载其他Core或自动化。 */
   receiptCommitted?: Parameters<typeof createRentalApplication>[0]["receiptCommitted"];
   extendCoreHttp?(access: RegisteredCoreHttpAccess): RegisteredCoreHttpAccess;
+  /** 同一公共请求作用域与选装Guard共同消费的精确服务/签名路由。 */
+  externalHttp?: Parameters<typeof createRentalPlatformApplications>[1]["externalHttp"];
   extendRemoval?(source: CorePlatformRemovalSource): CorePlatformRemovalSource;
   /** 仅固定宿主显式选择；不读取客户端/环境变量来豁免新装账。 */
   legacy?: LegacyRentalDataSelection;
@@ -283,7 +285,7 @@ export function composeRentalApplication<Binding = never, Additional = unknown>(
     customers,
     workspaces,
     platform: createRentalPlatformApplications(rental, { core, coreHttp, legacyGuard: guard,
-      tenantBootstrapHttp: workspaces.tenantBootstrapHttpAccess }),
+      tenantBootstrapHttp: workspaces.tenantBootstrapHttpAccess, externalHttp: input.externalHttp }),
     payments: { runtime: rental.integrations.payments, statements: rental.integrations.statements, core: rental.primary.core },
     jobs: rental.integrations.ledger, notifications: rental.integrations.ledger,
     permissionStartup, legacyAccess, installation,
