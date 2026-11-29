@@ -18,6 +18,7 @@ import { safeDisplayText } from "@rental-os/ai-native-admin/source/ai-native/saf
 import { VisibleObservationBoundary } from "@rental-os/ai-native-admin/source/ai-native/VisibleObservationBoundary";
 import { formatAmount, formatTimestamp } from "@rental-os/ai-native-admin/source/ai-native/formatters";
 import { OriginalOrderReceiptLink } from './OriginalOrderReceiptLink';
+import styles from "@rental-os/ai-native-admin/source/ai-native/AiManagement.module.css";
 
 const amountLabels = { rentalAmount: "租金", discountAmount: "折扣", couponAmount: "优惠券", serviceAmount: "服务费",
   fulfillmentAmount: "履约费", depositAmount: "押金", preAuthAmount: "预授权", payableAmount: "应付", receivableAmount: "应收" } as const;
@@ -147,7 +148,7 @@ export function TaskActionResults({ steps, observations, identity, current, onAc
   if (!steps.length) return null;
   return <section aria-label={t('已登记动作与原结果')} style={{ overflowWrap: 'anywhere' }}>
     <h4>{t('已登记动作与原结果')}</h4>
-    <p className="muted">{t('仅列已登记原步骤，不代表完整未执行计划；步骤状态不代替Core业务收据。')}</p>
+    <p className={styles.help}>{t('仅列已登记原步骤，不代表完整未执行计划；步骤状态不代替Core业务收据。')}</p>
     <ol>{steps.map(step => {
       const value = observations[taskHumanStepKey(step)];
       const observed = value && originalBusinessObservation(value, taskHumanStepQuery(step.taskId, step)) ? value : null;
@@ -162,7 +163,7 @@ export function TaskActionResults({ steps, observations, identity, current, onAc
             : <>{t('原设置修改已确认提交')}: {t('结果修订')} {observed.receipt.resultRevision}</>
             : t(observed.status === 'unknown' ? '原业务结果待核对，不能自动重试。' : '尚未观察到原业务收据，不证明未提交。')}</p>
           {identity && current && observed.kind === 'order' && observed.status === 'committed' && <>
-            <p className="muted">{t('订单收据不代表付款或履约已完成。')}</p>
+            <p className={styles.help}>{t('订单收据不代表付款或履约已完成。')}</p>
             <OriginalOrderReceiptLink key={`${identity}:${observed.observedAt}`} orderId={observed.order.id} identity={identity}
               current={current} onAccessDenied={onAccessDenied} readOriginal={async signal => {
                 const query = taskHumanStepQuery(step.taskId, step), original = await aiTaskCenterApi.business(query, signal);
@@ -411,10 +412,10 @@ export function TaskHumanApproval({ taskId, identity, current, onAccessDenied, r
         : "原运行器应答已返回。请读取原业务结果，不能仅凭运行状态认定订单或设置已提交。"));
     } else throw Error("AI_RESULT_UNKNOWN");
   }, true);
-  return <section aria-label={t("原提案人工审阅")} aria-busy={busy}>
-    <p className="muted">{t("批准与继续执行分开确认。")}</p>
-    {requestedProposal && <p>{t('已定位原提案。读取原业务步骤并审阅后，再明确决定。')}</p>}
-    <div className="panel-toolbar">
+  return <section className={styles.stack} aria-label={t("原提案人工审阅")} aria-busy={busy}>
+    <p className={styles.help}>{t("批准与继续执行分开确认。")}</p>
+    {requestedProposal && <p className={styles.help}>{t('已定位原提案。读取原业务步骤并审阅后，再明确决定。')}</p>}
+    <div className={styles.toolbar}>
       <ActionButton label={t("读取原业务步骤")} disabled={busy || !!original || !!continuation} onAction={readSteps} />
       {!!steps.length && <><label id={labelId}>{t("原业务步骤")}</label><Select aria-labelledby={labelId} value={selected}
         disabled={busy || !!original || !!continuation} options={steps.map(step => ({ value: `${step.runId}:${step.stepId}`, label: safeDisplayText(step.stepId, 36) }))}
@@ -456,7 +457,7 @@ export function TaskHumanApproval({ taskId, identity, current, onAccessDenied, r
     {review && <><VisibleObservationBoundary kind="card" ready={hasOrderReviewMaterial(review) && active.current.current() && Number.isFinite(expires) && expires > Date.now()}
       reference={{ taskId, runId: review.runId, source: { kind: 'approval_card', stepId: review.stepId,
         proposalId: review.review.proposal.payload.proposalId, proposalRevision: review.review.proposal.payload.revision } }}>
-      <TaskHumanReviewDetails value={review} /></VisibleObservationBoundary><div className="panel-toolbar">
+      <TaskHumanReviewDetails value={review} /></VisibleObservationBoundary><div className={styles.toolbar}>
       <ConfirmAction key={`approve:${review.review.proposal.payloadHash}`} label={t("批准这份提案")}
         prompt={t("已核对原对象、金额或差异、版本及有效期？仅记录批准，不执行业务。")}
         doneLabel={t("决定已记录，业务未执行")} disabled={!canDecide} onConfirm={() => decide("approve")} />

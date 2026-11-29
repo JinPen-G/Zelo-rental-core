@@ -19,10 +19,11 @@ import { EntrySceneCatalog } from "../../task-center/EntrySceneCatalog";
 const scenes: Record<AiSceneCode, string> = {
   order_explanation: '订单解读', opening_diagnosis: '开业诊断', quote_clarification: '报价说明',
 };
-export function ConversationHistory({ current, enabled, identity, initialConversation, onOpenConversation, orderId }: {
+export function ConversationHistory({ current, enabled, identity, initialConversation, onOpenConversation, orderId, hideTitle = false }: {
   current: () => boolean; enabled: boolean; identity: string; initialConversation?: ConversationSelection;
   onOpenConversation?: (selection: ConversationSelection) => void;
   orderId?: string;
+  hideTitle?: boolean;
 }) {
   const { aiConversationsApi } = useRentalAssistant();
 
@@ -75,7 +76,7 @@ export function ConversationHistory({ current, enabled, identity, initialConvers
   return <ConversationOrderContext.Provider value={orderId ? { orderId,
     current: () => scope.current.orderId === orderId && scope.current.enabled && scope.current.current() && !document.hidden } : null}>
     <section className={styles.section} aria-label={t('本人对话历史')} aria-busy={busy}>
-    <h2>{t('本人对话历史')}</h2>
+    {!hideTitle && <h2>{t('本人对话历史')}</h2>}
     <EntrySceneCatalog identity={identity} enabled={enabled && visible} current={current} />
     <p className={styles.help}>{t('只读取对话记录，不启动任务；完整对话与结果仍需独立受权读取。')}</p>
     <div className={styles.toolbar}>
@@ -85,7 +86,7 @@ export function ConversationHistory({ current, enabled, identity, initialConvers
       <Select aria-label={t('对话状态')} value={status} disabled={busy || !visible}
         options={[{ value: 'active', label: t('活动对话') }, { value: 'archived', label: t('已归档对话') }]}
         onChange={value => { reset(); setStatus(value as 'active' | 'archived'); }} />
-      <ActionButton className={styles.toolbarEnd} label={t(page ? '重读对话首页' : '读取本人对话')} pendingLabel={t('读取中…')}
+      <ActionButton className={styles.toolbarEnd} intent="refresh" label={t(page ? '重读对话首页' : '读取本人对话')} pendingLabel={t('读取中…')}
         disabled={busy || !visible} onAction={() => read()} />
     </div>
     <ConversationLifecycle identity={identity} enabled={enabled && visible} capability={capability}

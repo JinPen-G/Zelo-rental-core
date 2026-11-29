@@ -1,0 +1,702 @@
+/* AI 任务中心专属排版模块：复用公共主题与中性表面 token，不覆写 vendor 动效。 */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: task-center;
+}
+
+/* 统一兜底修复历史子面板中已失效的全局类名（panel-toolbar / muted）与原生标签排版 */
+.root :global(.panel-toolbar) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.root :global(.muted) {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--rental-typography-meta-size, 12px);
+  line-height: var(--rental-typography-meta-line-height, 20px);
+}
+
+.root fieldset {
+  margin: 0;
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+
+.root fieldset > legend {
+  padding-inline: var(--space-2, 8px);
+  font-size: var(--rental-typography-section-title-size, 14px);
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.root fieldset > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  min-width: 0;
+}
+
+.root fieldset label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+.tabPanel[hidden] {
+  display: none;
+}
+
+/* 干净的筛选栏容器：单行对齐，绝不堆叠多余外框 */
+.filterRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+/* 未读取前的共享空态卡片（居中 + 唯一内联主按钮，一击即达） */
+.initialEmptyCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3, 12px);
+  padding: var(--space-8, 32px) var(--space-6, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  text-align: center;
+}
+
+.initialEmptyHint {
+  margin: 0;
+  max-width: 34rem;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.initialEmptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2, 8px);
+  margin-top: var(--space-1, 4px);
+}
+
+/* 二级下划线子导航：与顶层胶囊 Tabs 明确区分视觉层级，杜绝两排胶囊堆叠 */
+.subTabsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.subTabsList {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5, 20px);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.subTabsList::-webkit-scrollbar {
+  display: none;
+}
+
+.subTabButton {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--space-2, 8px) 2px 11px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.subTabButton:hover {
+  color: var(--foreground);
+}
+
+.subTabButton[aria-selected="true"] {
+  color: var(--accent-strong, var(--accent));
+}
+
+.subTabButton[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent-strong, var(--accent));
+}
+
+.subTabButton:focus-visible {
+  outline: 2px solid var(--accent-strong, var(--accent));
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.subTabsMeta {
+  margin: 0 0 var(--space-2, 8px);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+/* 主工作台外壳：基于内容区容器宽度自动升级为左右分栏（Master-Detail），零布局跳动 */
+.workbenchHost {
+  min-width: 0;
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+  align-items: start;
+  min-width: 0;
+}
+
+@container task-center (min-width: 780px) {
+  .workbenchHost[data-has-selection="true"] [data-ai-workbench="feature-local"] {
+    grid-template-columns: minmax(300px, 370px) minmax(0, 1fr);
+  }
+}
+
+/* 左侧任务列表画布 */
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child {
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child ul {
+  margin: 0;
+  padding: var(--space-1, 4px) 0;
+  list-style: none;
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child li {
+  position: relative;
+  border-radius: 0;
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  transition: background-color 140ms ease;
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child li:last-child {
+  border-bottom: 0;
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child li:hover {
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child li[data-selected] {
+  background: var(--accent-subtle, color-mix(in oklab, var(--accent) 8%, var(--surface)));
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child li[data-selected]::before {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent-strong, var(--accent));
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:first-child nav {
+  margin-top: 0;
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 60%, var(--surface));
+}
+
+/* 右侧任务详情画布 */
+.workbenchHost [data-ai-workbench="feature-local"] > section:nth-child(2) {
+  margin-top: 0;
+  padding: var(--space-5, 20px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.workbenchHost [data-ai-workbench="feature-local"] > section:nth-child(2) > h2:first-child {
+  padding-bottom: var(--space-3, 12px);
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+/* 所选任务的控制栏（集成到详情动作顶部，不再插在任务列表上方引起抖动） */
+.detailControlStrip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+}
+
+.detailControlRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px) var(--space-3, 12px);
+}
+
+.detailControlMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.detailControlActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.detailStatusTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--rental-table-status-radius-max, 6px);
+  background: var(--rental-status-neutral-surface);
+  color: var(--rental-status-neutral-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.detailStatusTag[data-tone="warning"] {
+  background: var(--rental-status-warning-surface);
+  color: var(--rental-status-warning-ink);
+}
+
+.detailStatusTag[data-tone="info"] {
+  background: var(--rental-status-info-surface);
+  color: var(--rental-status-info-ink);
+}
+
+.detailStatusTag[data-tone="success"] {
+  background: var(--rental-status-success-surface);
+  color: var(--rental-status-success-ink);
+}
+
+.detailStatusTag[data-tone="danger"] {
+  background: var(--rental-status-error-surface);
+  color: var(--rental-status-error-ink);
+}
+
+.detailPolicyBox {
+  padding-top: var(--space-3, 12px);
+  border-top: 1px solid var(--border);
+}
+
+.detailGroupHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+  margin: var(--space-2, 8px) 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+.priorityTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.priorityPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--rental-status-warning-surface);
+  color: var(--rental-status-warning-ink);
+}
+
+/* 通用卡片表面与分区头（供自动化复核、政策设置、专项审核复用） */
+.surfaceCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  padding: var(--space-5, 20px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.surfaceCardCompact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4, 16px);
+  padding-bottom: var(--space-3, 12px);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.cardHeader > :last-child {
+  flex: none;
+}
+
+.cardHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.cardDesc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+/* 经营待办双栏工作区（按容器实际宽度 760px 起即可左右并排，适配 1280px 展开侧栏） */
+.splitWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+  align-items: start;
+  min-width: 0;
+}
+
+@container task-center (min-width: 760px) {
+  .splitWorkspace {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  }
+}
+
+.queueColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  min-width: 0;
+}
+
+/* 左侧队列筛选网格：两个 Select 等宽并排，文字完整显示不截断 */
+.queueFilterGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.queueFilterGrid > * {
+  width: 100%;
+  min-width: 0;
+}
+
+.queueFilterAction {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2, 8px);
+}
+
+.reviewColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+
+/* 3 步引导卡片 */
+.stepCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-container, 12px);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.stepHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+}
+
+.stepTitleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.stepBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent-subtle, color-mix(in oklab, var(--accent) 10%, var(--surface)));
+  color: var(--accent-strong, var(--accent));
+  font-size: 12px;
+  font-weight: 600;
+  flex: none;
+}
+
+.stepTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.nestedSubBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+}
+
+/* 政策配置分组框 */
+.policyGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding-top: var(--space-3, 12px);
+  border-top: 1px solid var(--border);
+}
+
+.policyGroup:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.policyGroupTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+/* 紧凑型指标条（Outbox 观察 / 顶部空间摘要） */
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3, 12px);
+}
+
+.kpiCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+  min-width: 0;
+}
+
+.kpiLabel {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.kpiValue {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiValue[data-tone="warning"] {
+  color: var(--rental-status-warning-ink);
+}
+
+.outboxList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  overflow: hidden;
+}
+
+.outboxRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2, 8px) var(--space-4, 16px);
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.outboxRow:last-child {
+  border-bottom: 0;
+}
+
+.outboxMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.outboxTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.outboxMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 专项审核区内的工具栏：取消右推换行错位，保证 Select 与操作按钮紧凑对齐 */
+.specialsCard :global(.arc-select-field),
+.specialsCard :global(.ant-select) {
+  flex: 0 1 176px !important;
+  width: 176px !important;
+}
+
+.specialsCard [class*="toolbarEnd"] {
+  margin-inline-start: 0 !important;
+}
+
+.contextBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--rental-ui-radius-button, 8px);
+  background: var(--background);
+}
+
+.contextFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px) var(--space-4, 16px);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.contextFacts strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+@container task-center (max-width: 600px) {
+  .cardHeader {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .kpiStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .outboxRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .surfaceCard,
+  .queueColumn,
+  .stepCard {
+    padding: var(--space-4, 16px);
+  }
+}

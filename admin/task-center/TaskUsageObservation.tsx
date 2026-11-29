@@ -13,6 +13,7 @@ import { TaskOutcomeObservation } from './TaskOutcomeObservation';
 import { TaskFaultObservation } from './TaskFaultObservation';
 
 import { formatUsageQuantity as quantity } from '@rental-os/ai-native-admin/source/tenant-model-settings/usage-quantity';
+import styles from '@rental-os/ai-native-admin/source/ai-native/AiManagement.module.css';
 
 export function validateTaskUsageSummary(value: AiTaskBudgetUsageSummaryDraft, taskId: string) {
   if (!value || value.taskId !== taskId || value.invocationLimit !== 50 || !Number.isFinite(Date.parse(value.observedAt))
@@ -178,81 +179,81 @@ export function TaskUsageObservation({ taskId, current, onAccessDenied }: { task
   const shownPage = !document.hidden && active.current.current() && page?.binding === binding ? page.value : null;
   const shownSummary = !document.hidden && active.current.current() && summary?.binding === binding ? summary.value : null;
   const shownRuntime = !document.hidden && active.current.current() && runtime?.binding === binding ? runtime.value : null;
-  return <section aria-label={t("原AI用量账本")} aria-busy={busy}>
-    <p className="muted">{t("仅显示本页用量，不代表任务总费用或供应商账单。")}</p>
-    <div className="panel-toolbar">
-      <ActionButton label={t(shownPage ? "重读首页" : "读取原用量")} pendingLabel={t("读取中…")} disabled={busy} onAction={() => read()} />
-      {shownPage?.nextAfter && <ActionButton label={t("下一页原记录")} pendingLabel={t("读取中…")} disabled={busy} onAction={() => read(shownPage.nextAfter!)} />}
-      <ActionButton label={t(shownSummary ? '重读任务成本' : '读取任务成本')} pendingLabel={t('读取中…')} disabled={busy} onAction={() => read(undefined, true)} />
-      <ActionButton label={t(shownRuntime ? '重读运行观察' : '读取运行观察')} pendingLabel={t('读取中…')} disabled={busy} onAction={() => read(undefined, false, true)} />
+  return <section className={styles.stack} aria-label={t("原AI用量账本")} aria-busy={busy}>
+    <p className={styles.help}>{t("仅显示本页用量，不代表任务总费用或供应商账单。")}</p>
+    <div className={styles.toolbar}>
+      <ActionButton intent="review" label={t(shownPage ? "重读首页" : "读取原用量")} pendingLabel={t("读取中…")} disabled={busy} onAction={() => read()} />
+      {shownPage?.nextAfter && <ActionButton intent="forward" label={t("下一页原记录")} pendingLabel={t("读取中…")} disabled={busy} onAction={() => read(shownPage.nextAfter!)} />}
+      <ActionButton intent="review" label={t(shownSummary ? '重读任务成本' : '读取任务成本')} pendingLabel={t('读取中…')} disabled={busy} onAction={() => read(undefined, true)} />
+      <ActionButton intent="review" label={t(shownRuntime ? '重读运行观察' : '读取运行观察')} pendingLabel={t('读取中…')} disabled={busy} onAction={() => read(undefined, false, true)} />
     </div>
     {error && <Alert type="warning" title={t("原用量当前不可读取，旧内容已清除，请核对当前权限。")}/>}
-    {shownRuntime && <div aria-live="polite">
-      <p>{t('任务完整耗时')}: {shownRuntime.timing.endToEndMs === null ? t('尚未核实') : `${shownRuntime.timing.endToEndMs} ms`}
+    {shownRuntime && <div className={styles.stack} aria-live="polite">
+      <p className={styles.help}>{t('任务完整耗时')}: {shownRuntime.timing.endToEndMs === null ? t('尚未核实') : `${shownRuntime.timing.endToEndMs} ms`}
         {' · '}{t('观察时间')}: {formatTimestamp(shownRuntime.observedAt).value}</p>
-      {shownRuntime.task.cancelRequestedAt && <p>{t('取消请求时间')}: {formatTimestamp(shownRuntime.task.cancelRequestedAt).value}
+      {shownRuntime.task.cancelRequestedAt && <p className={styles.help}>{t('取消请求时间')}: {formatTimestamp(shownRuntime.task.cancelRequestedAt).value}
         {' · '}{t('取消请求不证明已回滚或退额。')}</p>}
       {shownRuntime.lifecycle && <>
-        <p>{t('取消善后观察')}: {t(shownRuntime.lifecycle.cancellation.state === 'recorded' ? '已核对原善后收据'
+        <p className={styles.help}>{t('取消善后观察')}: {t(shownRuntime.lifecycle.cancellation.state === 'recorded' ? '已核对原善后收据'
           : shownRuntime.lifecycle.cancellation.state === 'pending' ? '等待原善后证据' : '未记录取消请求')}
           {shownRuntime.lifecycle.cancellation.elapsedMs !== null && <> · {shownRuntime.lifecycle.cancellation.elapsedMs} ms</>}
           {shownRuntime.lifecycle.cancellation.outcome && <> · {t(shownRuntime.lifecycle.cancellation.outcome === 'succeeded' ? '原任务完成'
             : shownRuntime.lifecycle.cancellation.outcome === 'partially_succeeded' ? '原任务部分完成' : '原任务已取消')}</>}
         </p>
-        <dl>{shownRuntime.lifecycle.recovery.items.map(item => <div key={`${item.runId}:${item.fencingToken}`}>
+        <dl className={styles.facts}>{shownRuntime.lifecycle.recovery.items.map(item => <div key={`${item.runId}:${item.fencingToken}`}>
           <dt>{t('原恢复运行')}: {safeDisplayText(item.runId, 36)}</dt>
           <dd>{t(item.state === 'pending' ? '等待原恢复终结证据' : item.outcome === 'succeeded' ? '已核对完整恢复'
             : item.outcome === 'partially_succeeded' ? '恢复后部分完成' : item.outcome === 'failed' ? '恢复后失败' : '恢复后已取消')}
             {item.elapsedMs !== null && <> · {item.elapsedMs} ms</>}</dd>
         </div>)}</dl>
-        {shownRuntime.lifecycle.recovery.state === 'not_recorded' && <p>{t('未记录原恢复运行。')}</p>}
-        {shownRuntime.lifecycle.recovery.truncated && <p>{t('恢复观察窗口不完整，不推算全部恢复结果。')}</p>}
-        <p className="muted">{t('以上仅核对原取消与恢复生命周期，不表示业务回滚或额度已退。')}</p>
+        {shownRuntime.lifecycle.recovery.state === 'not_recorded' && <p className={styles.help}>{t('未记录原恢复运行。')}</p>}
+        {shownRuntime.lifecycle.recovery.truncated && <p className={styles.help}>{t('恢复观察窗口不完整，不推算全部恢复结果。')}</p>}
+        <p className={styles.help}>{t('以上仅核对原取消与恢复生命周期，不表示业务回滚或额度已退。')}</p>
       </>}
-      <dl>{shownRuntime.runs.items.map(run => <div key={run.runId}>
+      <dl className={styles.facts}>{shownRuntime.runs.items.map(run => <div key={run.runId}>
         <dt>{t('原运行')}: {safeDisplayText(run.runId, 36)}</dt><dd>{t('运行耗时')}: {run.elapsedMs === null ? t('尚未核实') : `${run.elapsedMs} ms`}</dd>
       </div>)}</dl>
-      <dl>{shownRuntime.modelDelivery.items.map(item => <div key={item.invocationId}>
+      <dl className={styles.facts}>{shownRuntime.modelDelivery.items.map(item => <div key={item.invocationId}>
         <dt>{t('模型调用窗口')}: {safeDisplayText(item.callId, 128)}</dt><dd>{`${item.transportWallMs} ms`}</dd>
       </div>)}</dl>
-      <dl>{shownRuntime.steps.items.filter(step => step.activeTime.state === 'recorded').map(step => <div key={step.stepId}>
+      <dl className={styles.facts}>{shownRuntime.steps.items.filter(step => step.activeTime.state === 'recorded').map(step => <div key={step.stepId}>
         <dt>{t('原步骤计时')}: {safeDisplayText(step.toolCode, 191)}</dt>
         <dd>{step.activeTime.state === 'recorded' && <>{t('已记录耗时')}: {step.activeTime.recordedMs === null ? t('尚未核实') : `${step.activeTime.recordedMs} ms`}
           {' · '}{t('待核对耗时')}: {`${step.activeTime.unknownMs} ms`}</>}</dd>
       </div>)}</dl>
-      {shownRuntime.budgetAdmission && <p>{t('预算拒绝记录')}: {shownRuntime.budgetAdmission.denials.length}
+      {shownRuntime.budgetAdmission && <p className={styles.help}>{t('预算拒绝记录')}: {shownRuntime.budgetAdmission.denials.length}
         {' · '}{t('仅为原窗口记录，不证明已释放额度。')}</p>}
-      <p className="muted">{t('模型耗时包含用量与交付等待；步骤计时仅为已登记资源时间。')}</p>
+      <p className={styles.help}>{t('模型耗时包含用量与交付等待；步骤计时仅为已登记资源时间。')}</p>
       <TaskFaultObservation observation={shownRuntime.faults} />
       {shownRuntime.clientVisible?.state === 'client_reported' ? <>
-        <dl>{shownRuntime.clientVisible.observations.map(row => <div key={row.observationId}>
+        <dl className={styles.facts}>{shownRuntime.clientVisible.observations.map(row => <div key={row.observationId}>
           <dt>{t(row.kind === 'text' ? '客户端可见文字报告' : '客户端可见审批卡片报告')}</dt>
           <dd>{`${row.elapsedMs} ms`} · {t('样本数')}: {row.sampleSize} · {t(row.viewport === 'compact_viewport' ? '紧凑视口' : '宽视口')}</dd>
         </div>)}</dl>
-        <p className="muted">{t('以上为客户端报告，不是经营事实或 SLO 判定；不证明当前内容仍可见。')}</p>
-      </> : <p className="muted">{t('首字、首卡尚未记录，真实 SLO 未评估；运行记录不证明恢复或业务已完成。')}</p>}
+        <p className={styles.help}>{t('以上为客户端报告，不是经营事实或 SLO 判定；不证明当前内容仍可见。')}</p>
+      </> : <p className={styles.help}>{t('首字、首卡尚未记录，真实 SLO 未评估；运行记录不证明恢复或业务已完成。')}</p>}
       {(shownRuntime.runs.truncated || shownRuntime.steps.truncated || shownRuntime.modelDelivery.truncated
         || shownRuntime.modelDelivery.unobservedInWindow > 0 || shownRuntime.budgetAdmission?.truncated)
-        && <p>{t('记录窗口不完整，不推算全部调用或步骤。')}</p>}
+        && <p className={styles.help}>{t('记录窗口不完整，不推算全部调用或步骤。')}</p>}
     </div>}
-    {shownSummary && <div aria-live="polite">
-      <p>{t('任务成本观察')} · {t('观察时间')}: {formatTimestamp(shownSummary.observedAt).value}</p>
-      {shownSummary.state === 'limit_exceeded' ? <p>{t('任务调用超过观察上限，成本未计算。')}</p> : <>
-        <p>{t('已登记调用')}: {shownSummary.invocationCount} · {t('账务未确认调用')}: {shownSummary.notRecordedCount}</p>
-        {!shownSummary.invocationCount && <p>{t('未观察到登记调用，不能据此判定费用为零。')}</p>}
-        {!shownSummary.accountingComplete && <p>{t('账务记录尚未齐全，以下仅为已确认记录。')}</p>}
-        <dl>{shownSummary.groups.map(group => <div key={`${group.unit}:${group.currency}`}>
+    {shownSummary && <div className={styles.stack} aria-live="polite">
+      <p className={styles.help}>{t('任务成本观察')} · {t('观察时间')}: {formatTimestamp(shownSummary.observedAt).value}</p>
+      {shownSummary.state === 'limit_exceeded' ? <p className={styles.help}>{t('任务调用超过观察上限，成本未计算。')}</p> : <>
+        <p className={styles.help}>{t('已登记调用')}: {shownSummary.invocationCount} · {t('账务未确认调用')}: {shownSummary.notRecordedCount}</p>
+        {!shownSummary.invocationCount && <p className={styles.help}>{t('未观察到登记调用，不能据此判定费用为零。')}</p>}
+        {!shownSummary.accountingComplete && <p className={styles.help}>{t('账务记录尚未齐全，以下仅为已确认记录。')}</p>}
+        <dl className={styles.facts}>{shownSummary.groups.map(group => <div key={`${group.unit}:${group.currency}`}>
           <dt>{group.unit === 'money' ? t('平台金额') : t('登记用量')} · {group.currency ?? group.unit}</dt>
           <dd>{t('已结算')}: {formatTaskCostAtoms(group, group.settledAtoms)}{' · '}{t('待核对占用')}: {formatTaskCostAtoms(group, group.pendingAtoms)}
             {' · '}{t('已预留')}: {formatTaskCostAtoms(group, group.reservedAtoms)}</dd>
         </div>)}</dl>
       </>}
-      <p className="muted">{t('金额与用量按原账分别显示，不代表供应商账单。')}</p>
+      <p className={styles.help}>{t('金额与用量按原账分别显示，不代表供应商账单。')}</p>
     </div>}
-    {shownPage && <div aria-live="polite">
-      <p>{t("观察时间")}: {formatTimestamp(shownPage.observedAt).value}</p>
-      {!shownPage.items.length && <p>{t("本页未观察到调用记录，不能据此判定未派发或费用为零。")}</p>}
-      <dl>{shownPage.items.map(row => <div key={row.invocationId}>
+    {shownPage && <div className={styles.stack} aria-live="polite">
+      <p className={styles.help}>{t("观察时间")}: {formatTimestamp(shownPage.observedAt).value}</p>
+      {!shownPage.items.length && <p className={styles.help}>{t("本页未观察到调用记录，不能据此判定未派发或费用为零。")}</p>}
+      <dl className={styles.facts}>{shownPage.items.map(row => <div key={row.invocationId}>
         <dt>{safeDisplayText(row.callId, 128)}</dt>
         <dd style={{ overflowWrap: "anywhere" }}>{row.accounting === "not_recorded" ? t("账务记录未确认，需按原操作核对。") : <>
           {t(row.status === "settled" ? "已结算" : row.status === "released" ? "原占用已释放" : row.status === "pending_reconciliation" ? "待核对，保留占用" : "已预留，尚未结算")}

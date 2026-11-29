@@ -17,6 +17,7 @@ import { formatTimestamp } from "@rental-os/ai-native-admin/source/ai-native/for
 import { displaySame } from "@rental-os/ai-native-admin/source/ai-native/workbench-display-host";
 import { inspectWorkbenchInputCandidate, preserveWorkbenchQuestionDraft,
   type WorkbenchInputCandidateReview } from './workbench-input-review-session';
+import styles from "@rental-os/ai-native-admin/source/ai-native/AiManagement.module.css";
 
 type Question = NonNullable<AiTaskClarificationObservationDraft['input']>;
 type ReceiptReference = AiTaskClarificationReceiptQueryDraft['reference'];
@@ -244,9 +245,9 @@ export function TaskClarification({ taskId, identity, current, onAccessDenied, o
   };
   if (!same()) return null;
   const expired = !!input && Date.parse(input.expiresAt) <= Date.now();
-  return <section aria-label={t('原任务补充信息')} style={{ overflowWrap: 'anywhere' }}>
-    <p className="muted" id={`${label}-help`}>{t('提交回答会尝试继续原任务，可能产生模型用量。')}</p>
-    <div className="panel-toolbar">
+  return <section className={styles.stack} aria-label={t('原任务补充信息')} style={{ overflowWrap: 'anywhere' }}>
+    <p className={styles.help} id={`${label}-help`}>{t('提交回答会尝试继续原任务，可能产生模型用量。')}</p>
+    <div className={styles.toolbar}>
       <ActionButton label={t('读取当前问题')} pendingLabel={t('读取中…')} disabled={busy} onAction={() => run('read')} />
       {candidateReview && candidateReview.candidate.binding.taskId === taskId && <ActionButton label={t('核对候选输入')}
         disabled={busy || locked || candidateReview.status !== 'ready' || Date.parse(candidateReview.expiresAt) <= Date.now()}
@@ -275,7 +276,7 @@ export function TaskClarification({ taskId, identity, current, onAccessDenied, o
             inputMode={field.kind === 'integer' ? 'numeric' : 'text'} maxLength={field.kind === 'text' ? field.maxLength : 7}
             aria-describedby={`${label}-${field.fieldId}-hint`} disabled={busy || locked || expired}
             onChange={event => { const value = event.currentTarget.value; setDraft(old => ({ ...old, [field.fieldId]: value })); }} />}
-        {field.kind !== 'choice' && <p id={`${label}-${field.fieldId}-hint`} className="muted">{t(field.kind === 'integer'
+        {field.kind !== 'choice' && <p id={`${label}-${field.fieldId}-hint`} className={styles.help}>{t(field.kind === 'integer'
           ? `整数范围：${field.minimum}–${field.maximum}` : field.fieldId === 'starts_at' || field.fieldId === 'ends_at'
             ? '输入明确UTC时间，例如2026-10-22T09:00:00.000Z；不自动猜测时区。' : `最多${field.maxLength}字符`)}</p>}
       </div>)}

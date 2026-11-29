@@ -4,11 +4,12 @@ import { useRentalTaskCenter } from "./runtime";
  * original result and never creates another Task or business operation. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AiAutomationExplanationObservationDraft, AiAutomationExplanationPreparationDraft } from '@rental-os/shared';
-import { ActionButton, Alert, ConfirmAction, Button } from '@rental-os/platform-admin/ui';
+import { ActionButton, Alert, ConfirmAction, Button, Drawer } from '@rental-os/platform-admin/ui';
 import { safeDisplayText } from '@rental-os/ai-native-admin/source/ai-native/safe-display';
 import { formatTimestamp } from '@rental-os/ai-native-admin/source/ai-native/formatters';
 import { useAiManagementLocale } from '@rental-os/ai-native-admin/source/ai-native/management-locale';
 import styles from '@rental-os/ai-native-admin/source/ai-native/AiManagement.module.css';
+import pageStyles from './TaskCenterPage.module.css';
 
 export function AutomationExplanation({ inputRef, eventId, identity, current, close }: {
   inputRef: string; eventId: string; identity: string; current(): boolean; close(): void;
@@ -99,35 +100,44 @@ export function AutomationExplanation({ inputRef, eventId, identity, current, cl
     if (current()) setResult(checked(value));
   });
   if (displayBinding !== binding || !live()) return null;
-  return <section className={styles.section} aria-label={t('原经营事件解释')}>
-    <div className={styles.toolbar}>
-      <h3>{t('原经营事件解释')}</h3>
-      <ActionButton intent="forward" label={t('读取原结果')} successLabel={t('原结果已读取')} onAction={read} disabled={busy} />
-      <ActionButton intent="forward" label={t('准备解释')} successLabel={t('已核对原事件')} onAction={prepare} disabled={busy || attempted} />
-      <Button onClick={close}>{t('关闭')}</Button>
-    </div>
-    {error && <Alert type="warning" title={error} />}
-    {attempted && <p className={styles.help}>{t('已发起的原操作只读取结果；未知不表示可以重发。')}</p>}
-    {preparation && <>
-      <dl className={styles.facts}>
-        <div><dt>{t('原事件')}</dt><dd>{safeDisplayText(preparation.event.type)} · {safeDisplayText(preparation.event.eventId)}</dd></div>
-        <div><dt>{t('来源修订')}</dt><dd>{preparation.event.resource.version}</dd></div>
-        <div><dt>{t('处理模式')}</dt><dd>{safeDisplayText(preparation.inputMode)}</dd></div>
-        <div><dt>{t('有效期')}</dt><dd>{formatTimestamp(preparation.expiresAt).value}</dd></div>
-      </dl>
-      <p className={styles.help}>{t('解释会计入原任务和模型用量，不会批准或执行业务。')}</p>
-      <ConfirmAction label={t('确认解释')} prompt={t('基于已核对的原事件调用一次模型；继续使用原任务和预算。')}
-        doneLabel={t('原结果已读取')} onConfirm={start} disabled={busy || attempted} />
-    </>}
-    {result && <>
-      {result.currentReview?.suggestion !== 'current' && <p role="status">{t(result.currentReview?.suggestion === 'unavailable'
-        ? '当前来源不可读取，旧解释已撤回；原收据保留。'
-        : '原建议已失效或尚未复查，旧解释已撤回；请核对原业务记录。')}</p>}
-      <p role="status">{result.state === 'completed' ? t('解释已生成，仍需人工核实。')
-        : result.state === 'failed' ? t('原解释失败，请沿人工流程处理。')
-          : result.state === 'unknown' ? t('原解释待核对，不自动重发。') : t('尚未发起原解释。')}</p>
-      {result.state === 'completed' && result.currentReview?.suggestion === 'current'
-        && <p>{safeDisplayText(result.result.text, 131072)}</p>}
-    </>}
-  </section>;
+  return <Drawer
+    presentation="side"
+    open={live()}
+    width={640}
+    destroyOnHidden
+    title={t('原经营事件解释')}
+    onClose={close}
+    footer={<Button onClick={close}>{t('关闭')}</Button>}
+  >
+    <section className={styles.stack} aria-label={t('原经营事件解释')} aria-busy={busy}>
+      <p className={styles.help}>{t('先读取原解释状态，确认后再决定是否发起模型解释。解释不会批准或执行任何业务操作。')}</p>
+      <div className={styles.toolbar}>
+        <ActionButton intent="review" label={t('读取原结果')} successLabel={t('原结果已读取')} onAction={read} disabled={busy} />
+        <ActionButton intent="review" label={t('准备解释')} successLabel={t('已核对原事件')} onAction={prepare} disabled={busy || attempted} />
+      </div>
+      {error && <Alert type="warning" title={error} />}
+      {attempted && <Alert type="info" title={t('已发起的原操作只读取结果；未知不表示可以重发。')} />}
+      {preparation && <div className={pageStyles.nestedSubBlock}>
+        <dl className={styles.facts}>
+          <div><dt>{t('原事件')}</dt><dd>{safeDisplayText(preparation.event.type)} · {safeDisplayText(preparation.event.eventId)}</dd></div>
+          <div><dt>{t('来源版本')}</dt><dd>{preparation.event.resource.version}</dd></div>
+          <div><dt>{t('处理模式')}</dt><dd>{safeDisplayText(preparation.inputMode)}</dd></div>
+          <div><dt>{t('有效期')}</dt><dd>{formatTimestamp(preparation.expiresAt).value}</dd></div>
+        </dl>
+        <p className={styles.help}>{t('解释会计入原任务和模型用量，不会批准或执行业务。')}</p>
+        <ConfirmAction label={t('确认解释')} prompt={t('基于已核对的原事件调用一次模型；继续使用原任务和预算。')}
+          doneLabel={t('原结果已读取')} onConfirm={start} disabled={busy || attempted} />
+      </div>}
+      {result && <div className={pageStyles.nestedSubBlock}>
+        {result.currentReview?.suggestion !== 'current' && <Alert type="warning" title={t(result.currentReview?.suggestion === 'unavailable'
+          ? '当前来源不可读取，旧解释已撤回；原收据保留。'
+          : '原建议已失效或尚未复查，旧解释已撤回；请核对原业务记录。')} />}
+        <p className={styles.help} role="status">{result.state === 'completed' ? t('解释已生成，仍需人工核实。')
+          : result.state === 'failed' ? t('原解释失败，请沿人工流程处理。')
+            : result.state === 'unknown' ? t('原解释待核对，不自动重发。') : t('尚未发起原解释。')}</p>
+        {result.state === 'completed' && result.currentReview?.suggestion === 'current'
+          && <p style={{ whiteSpace: 'pre-wrap' }}>{safeDisplayText(result.result.text, 131072)}</p>}
+      </div>}
+    </section>
+  </Drawer>;
 }

@@ -74,17 +74,17 @@ function OpeningTarget({ query, list, candidate, identity, current }: { query: {
   const edit = (field: string, value: string | string[]) => { if (!valid() || data.locked || data.busy) return;
     session.edit(); setValues(before => ({ ...before, [field]: value })); };
   return <section className={styles.stack} aria-label={t(titles[candidate.key])} aria-busy={data.busy}>
-    {!data.locked && !data.preview && <p>{t('原配置版本')}：{safeDisplayText(candidate.expectedVersion, 191)}</p>}
-    {!data.locked && candidate.fields.map(field => <label key={field.field}>
-      {t(safeDisplayText(field.title, 191))}
+    {!data.locked && !data.preview && <p className={styles.help}>{t('原配置版本')}：{safeDisplayText(candidate.expectedVersion, 191)}</p>}
+    {!data.locked && <div className={styles.formGrid}>{candidate.fields.map(field => <div key={field.field} className={styles.field}>
+      <label>{t(safeDisplayText(field.title, 191))}</label>
       {field.input === 'text' ? <Input value={typeof values[field.field] === 'string' ? values[field.field] : ''} maxLength={field.maxLength}
         disabled={data.busy} onChange={event => edit(field.field, event.currentTarget.value)} />
         : <Select mode={field.input === 'choices' ? 'multiple' : undefined} value={values[field.field]} disabled={data.busy}
           options={(field.choices ?? []).map(value => ({ value, label: t(safeDisplayText(value, 191)) }))}
           onChange={value => edit(field.field, Array.isArray(value) ? value.map(String) : String(value))} />}
-    </label>)}
-    <ActionButton label={t(data.locked ? '核对原提案操作' : '预览原配置差异')} disabled={data.busy}
-      onAction={() => data.locked ? session.operation() : session.preview(section())} />
+    </div>)}</div>}
+    <div className={styles.toolbar}><ActionButton intent="review" label={t(data.locked ? '核对原提案操作' : '预览原配置差异')} disabled={data.busy}
+      onAction={() => data.locked ? session.operation() : session.preview(section())} /></div>
     {data.error && <Alert type="warning" title={t('本次分区核对未完成，请核对原来源或原操作。')} />}
     {data.preview && <>
       <OpeningProposalMaterial material={data.preview.material} saved={false} />

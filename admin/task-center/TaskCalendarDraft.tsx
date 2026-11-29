@@ -19,7 +19,7 @@ function CalendarDifferences({ value }: { value: Pick<AiTaskCalendarDraftReviewR
     : typeof value === 'boolean' ? t(value ? '是' : '否') : typeof value === 'string' ? (['businessStatus','source','dayType'].includes(field) ? t(labels[value] ?? value) : value) : String(value);
   const hours = (hourValue: typeof value.before.hours, kind: 'windows' | 'pickup' | 'return' | 'delivery') => hourValue?.[kind] === undefined
     ? t(kind === 'windows' ? '未单独声明' : '沿用营业时段') : hourValue[kind]!.length === 0 ? t('不提供') : hourValue[kind]!.map(row => `${row.start}–${row.end}`).join('、');
-  return <dl className={styles.stack}>
+  return <dl className={styles.facts}>
     {([['name','日期名称'],['businessStatus','营业状态'],['closed','停止营业'],['source','来源'],['dayType','日期类型'],
       ['pricingMultiplier','原价格倍率'],['pricingOverrideRef','原特殊价格引用']] as const).map(([key,label]) => <div key={key}>
       <dt>{t(label)}</dt><dd>{text(value.before[key],key)} → {text(value.after[key],key)}</dd></div>)}
