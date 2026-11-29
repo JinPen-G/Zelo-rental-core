@@ -29,6 +29,7 @@ import { PaymentOperationsController } from "./http-payment-operations.controlle
 import { PaymentReconciliationController } from "./http-payment-reconciliation.controller";
 import { StaffOfflinePaymentController } from "./http-staff-payments.controller";
 import { FilesController } from "./http-files.controller";
+import { AssetControlEvidenceController } from "./http-asset-control-evidence.controller";
 import { StaffUploadsController } from "./http-staff-uploads.controller";
 import { PaymentWebhookController } from "./http-payment-webhook.controller";
 import { isRentalPaymentCallbackRoute } from "./application-payment-callback-access";
@@ -80,6 +81,7 @@ const client = ClientApiController.prototype;
 const enterprise = EnterpriseWorkflowsController.prototype, merchant = EnterpriseMerchantController.prototype;
 const handoff = EnterpriseRentalHandoffMerchantController.prototype;
 const files = FilesController.prototype, staffFiles = StaffUploadsController.prototype;
+const controlFiles = AssetControlEvidenceController.prototype;
 const staffAuth = StaffAuthController.prototype, authExtensions = RentalAuthExtensionsController.prototype;
 const webhook = PaymentWebhookController.prototype;
 // PCH-R04 history/closeout is a closed original-handler list. In particular confirm,
@@ -152,6 +154,12 @@ function unresolved(controller: Type<unknown>, handlers: readonly Function[], re
 /** Only this bounded set has been traced through its current services. Additional
  * declarations must name actual controller functions and their reviewed boundary. */
 export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[] = Object.freeze([
+  ...reviewed(AssetControlEvidenceController, [controlFiles.list, controlFiles.observe], "buffered-read",
+    "管控附件在原Auth主体租约和同事务Core/空间/资产范围内读取；本人原键观察不签发PUT、不完成上传或产生重发许可"),
+  ...reviewed(AssetControlEvidenceController, [controlFiles.create, controlFiles.complete, controlFiles.reconcile], "transactional-write",
+    "管控附件真实参加者复核当前管控权限、对象、空间及地点；公共文件原会话/冻结/激活保留原键、内容摘要与同事务追加审计"),
+  ...reviewed(AssetControlEvidenceController, [controlFiles.download], "audited-read",
+    "公共下载引用保留原文件快照、当前主体/Core/管控资产范围和同事务审计；解除不删除历史附件"),
   ...reviewed(ClientApiController, [client.contributionContext], "buffered-read",
     "original current client Auth/Guard identity only, minimal session projection and read-only same-identity recheck; no business grant")
     .map(item => ({ ...item, review: { ...item.review, ingress: "platform-identity" as const } })),
@@ -377,11 +385,23 @@ export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[]
   ...reviewed(RentalCoreController, [core.listCarrierShipmentEvents, core.bookingMembers, core.bookingOptions,
     core.bookingDeliveryAddresses, core.operationReport, core.profile, core.tenantReadiness,
     core.businessSettings, core.couponTemplates, core.locations, core.operators, core.groups, core.pricingGroups,
-    core.dispositions, core.workOrders, core.workOrderAssignees, core.workOrderHistory, core.workbenchTodos,
+    core.dispositions, core.workOrders, core.workOrderAssignees, core.workOrderAssets, core.workOrderCreationReceipt, core.workOrderHistory, core.workbenchTodos, core.assetSchedule,
     core.orders, core.order, core.orderDocumentVersions, core.orderDocumentVersion, core.allocationCandidates,
     core.listInternalOrderNotes, core.extensions, core.changes, core.exchangeServiceOptions, core.templates,
     core.contributionAccess, core.contributionPageAccess, core.contributionLocations, core.inspections, core.getServiceExecutionReceipt], "buffered-read",
     "http-core handlers -> original configuration snapshots, factStore find/query/list, membership/address projections, reports aggregate, allocation candidates, document snapshot reads and idempotent.readReceipt; state/cache projection only, no factContext initialization or persist/append/render"),
+  ...reviewed(RentalCoreController, [core.assetControlTypes, core.assetControlOptions, core.assetControlAssignees,
+    core.assetControls, core.assetControlHistory, core.assetControlConflicts, core.assetControlReceipt], "buffered-read",
+    "asset control readers preserve current identity, asset/location/own scope and original order projections; receipt reads the original actor/workspace/action key and current object without initializing or writing"),
+  ...reviewed(RentalCoreController, [core.saveAssetControlType, core.createAssetControl, core.emergencyAssetControl,
+    core.extendAssetControl, core.cancelAssetControl, core.releaseAssetControl], "transactional-write",
+    "original idempotent executor commits control CAS/events and linked work order under Tenant/Core -> Workspace -> inventory locks in one transaction; emergency requires explicit original permission; replay retains current scope and original actor"),
+  ...reviewed(RentalCoreController, [core.assetTransferOptions, core.assetTransfers,
+    core.assetTransferHistory, core.assetTransferReceipt], "buffered-read",
+    "original transfer readers recheck current actor/workspace, asset data scope and both endpoint locations; receipt reads the original actor/action key and current scoped object without initialization, audit append or writes"),
+  ...reviewed(RentalCoreController, [core.dispatchAssetTransfer, core.receiveAssetTransfer,
+    core.returnAssetTransfer], "transactional-write",
+    "original idempotent executor commits transfer CAS/events and actual asset relocation under Tenant/Core -> Workspace -> sorted inventory locks in one caller transaction; dispatch and receipt require separate current permissions and both endpoint scopes; replay preserves the original actor/key"),
   ...reviewed(RentalBusinessController, [business.pricingPlans, business.priceVersions, business.priceVersion,
     business.legacyPriceVersions, business.listPriceAdjustments, business.listSpacePriceAdjustments,
     business.discountPlans, business.services, business.calendar, business.calendarVersions, business.calendarVersion,
@@ -390,6 +410,13 @@ export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[]
     business.ruleVersionPublishPreview, business.fundingEvents, business.rewards, business.benefitAccounts,
     business.notificationTemplates, business.notificationLogs, business.quoteDetail], "buffered-read",
     "rentalHttpBusinessContext reads committed Core/business configuration snapshots; original pricing/calendar/rule/funding/notification/quote readers only query or project cache; calendar previews build detached values, official source readers query stored versions without fetching"),
+  ...reviewed(RentalBusinessController, [business.marketingPlans, business.marketingPlanHistory, business.marketingSchedule, business.quoteMarketingOptions], "buffered-read",
+    "rentalHttpBusinessContext reads committed configuration; marketing repository reads scoped drafts, immutable versions and events, rechecks current identity without initialization or writes"),
+  ...reviewed(RentalBusinessController, [business.previewMarketingQuote], "buffered-read",
+    "authoritative configuration and original inventory/customer/location scope reads feed the original quote calculation; preview rejects lazy initialization and skips quote persistence/cache insertion, capacity expiry maintenance and capability hooks/audits; returns amount-only projection without usable quote ID"),
+  ...reviewed(RentalBusinessController, [business.marketingPlanOperation, business.marketingPricingPolicy,
+    business.marketingPricingPolicyOperation], "buffered-read",
+    "current marketing-read authority and trusted workspace select the original actor's exact operation receipt; no current category/pricing/configuration dependency, initialization, retries or writes; identity and workspace rechecked before return"),
   ...reviewed(WorkspaceCapabilityController, [capability.overview, capability.audits], "buffered-read",
     "WorkspaceCapabilityService.overview/listAudits -> repository current scope, instances and audit findMany; no initialize/save/hook execution"),
   ...reviewed(WorkspaceCapabilityController, [capability.save, capability.upgrade, capability.initializeRequired], "transactional-write",
@@ -493,6 +520,9 @@ export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[]
     "original configuration/price-adjustment/calendar/rule/service-capacity transaction enters lockActiveCategoryBinding -> Tenant/Core; version/revision/configuration/audit commit together; official calendar uses stored approved source, normalized business/core persist performs no second write"),
   ...reviewed(RentalBusinessController, [business.calendarRangePreview, business.calendarRangeRemovePreview], "buffered-read",
     "original calendar range preview builds detached draft changes from committed configuration, writes/audits only occur in the separate apply handlers"),
+  ...reviewed(RentalBusinessController, [business.createMarketingPlan, business.saveMarketingPlanDraft, business.importLegacyMarketingPlan,
+    business.publishMarketingPlan, business.pauseMarketingPlan, business.endMarketingPlan, business.changeMarketingPricingPolicy], "transactional-write",
+    "original idempotent action takes Tenant/Core before category/workspace; action permission, expected revision and references rechecked before draft/version/event and original receipt commit in the same transaction; replay keeps original actor/scope and frozen result; no pricing or external side effects"),
   ...reviewed(RentalBusinessController, [business.initiateFunding, business.appendFunding,
     business.captureFunding, business.refundFunding, business.releaseFunding, business.failFunding], "transactional-write",
     "mysql-funding original lockedOrderScope acquires Tenant/Core before Order; original funding event/offline disposition/audit ledger and receipt share original RC transaction with original amount/currency/actor rules"),

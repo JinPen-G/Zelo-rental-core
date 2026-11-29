@@ -52,7 +52,7 @@ export interface RentalIntegrationFoundationDependencies<Revision extends FileKn
   configuration: RentalIntegrationConfiguration;
   secrets: ConstructorParameters<typeof TenantIntegrationService>[1];
   operationLog: ConstructorParameters<typeof TenantIntegrationService>[2];
-  coreFacts: FileAccessDependencies[1];
+  coreFacts: FileAccessDependencies[1] & Partial<NonNullable<RentalFileStorageParticipants<Revision>["assetControls"]>>;
   businessFacts: FileAccessDependencies[2];
   customerOperations: FileAccessDependencies[3];
   funding: PaymentDependencies[2] & DocumentDependencies[1] & StaffPaymentDependencies[1];
@@ -150,6 +150,7 @@ export function createRentalIntegrationFoundation<Revision extends FileKnowledge
   const inspectionObjectReader = new TenantInspectionObjectReader(database, integrations);
   const files = new RentalFileStorageApplication<Revision>(database, integrations, {
     ...input.knowledge, operationLog, fileAccess, auth: input.fileAuthority, cleanupAuthority: input.fileCleanupAuthority, inspectionObjectReader,
+    ...(input.coreFacts.readFileAssetControl ? { assetControls: { readFileAssetControl: (tenantId, id, tx) => input.coreFacts.readFileAssetControl!(tenantId, id, tx) } } : {}),
     readInspectionMedia: input.readInspectionMedia, parseStaffUploadObservation
   });
   const payments = new PaymentRuntimeService(database, integrations, funding, {

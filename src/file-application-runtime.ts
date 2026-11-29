@@ -30,6 +30,8 @@ import { ENTERPRISE_PAYMENT_PROOF_SCENE } from "./enterprise-workflows";
 import { RENTAL_EXCHANGE_INSPECTION_MEDIA_SCENE } from "./exchange-inspection-preparation";
 import type { StaffUploadObservationRequest, StaffUploadObservationResponse } from "./staff-upload-observation";
 import type { RentalFileCleanupAuthority } from "./application-file-cleanup-authority";
+import { ASSET_CONTROL_EVIDENCE_BINDING } from "./asset-control-evidence";
+import { RentalAssetControlFileApplication, type AssetControlFileFacts } from "./file-application-asset-control";
 
 type JsonRecord = Record<string, unknown>;
 const CLEANUP_TENANT_BATCH_SIZE = 1000;
@@ -69,6 +71,7 @@ export interface RentalFileStorageParticipants<Revision extends FileKnowledgeRev
   operationLog?: Pick<PlatformOperationLogService, "record">;
   fileAccess?: Pick<RentalFileBusinessAccessService, "authorityKey" | "assertRead">;
   auth?: RentalFileWorkspaceAuthority;
+  assetControls?: AssetControlFileFacts;
   knowledgeFiles?: RentalKnowledgeFileParticipant<Revision>;
   inspectionObjectReader?: RentalEvidencePorts["inspectionObjectReader"];
   readInspectionMedia: RentalEvidencePorts["readInspectionMedia"];
@@ -101,6 +104,7 @@ export class RentalFileStorageApplication<Revision extends FileKnowledgeRevision
   private readonly staffUploadObservations: RentalStaffUploadObservation;
   private readonly enterprisePaymentProofFiles = new RentalEnterprisePaymentProofFileParticipant();
   private readonly staffFiles?: FileStorageApplication<FileBusinessOwner<Revision>, Prisma.TransactionClient>;
+  readonly assetControlEvidence?: RentalAssetControlFileApplication;
 
   private requireStaffFiles() {
     if (!this.staffFiles) throw new ServiceUnavailableException("员工文件原认证或文件ACL参加者未配置");
@@ -121,6 +125,8 @@ export class RentalFileStorageApplication<Revision extends FileKnowledgeRevision
     input: CreateFileUploadSessionRequest,
     owner?: FileBusinessOwner<Revision>
   ): Promise<FileUploadSessionSummary> {
+    if (input.businessType === ASSET_CONTROL_EVIDENCE_BINDING.businessType || input.uploadScene === ASSET_CONTROL_EVIDENCE_BINDING.uploadScene)
+      throw new BadRequestException("管控附件须经本条管控专用上传入口");
     if (isRentalStaffFileBinding(tenantId, input)) return this.requireStaffFiles().createUploadSession(tenantId, input, owner);
     input = structuredClone(input); owner = structuredClone(owner);
     if (input.uploadScene?.trim() === RENTAL_EXCHANGE_INSPECTION_MEDIA_SCENE)
@@ -269,6 +275,7 @@ export class RentalFileStorageApplication<Revision extends FileKnowledgeRevision
   async deleteFileAsset(tenantId: string, fileAssetId: string, owner?: FileBusinessOwner<Revision>) {
     owner = structuredClone(owner);
     const asset = await this.prisma.fileAsset.findFirst({ where: { id: fileAssetId, tenantId } });
+    if (asset?.businessType === ASSET_CONTROL_EVIDENCE_BINDING.businessType) throw new ServiceUnavailableException("管控附件保留原证据，不使用通用删除");
     if (asset?.uploadScene === RENTAL_EXCHANGE_INSPECTION_MEDIA_SCENE) throw new ServiceUnavailableException("专用换货影像保留原引用，不使用通用删除");
     if (asset?.businessType === 'ai_knowledge_document') throw new ServiceUnavailableException('知识附件保留原上传证据；文档删除走知识生命周期');
     if (!asset || (owner && !this.matchesOwner(asset, owner))
@@ -478,6 +485,7 @@ export class RentalFileStorageApplication<Revision extends FileKnowledgeRevision
     const session = structuredClone(await this.prisma.fileUploadSession.findFirst({ where: { id: sessionId, tenantId } }));
     if (!session) throw new NotFoundException("上传会话不存在");
     const asset = structuredClone(await this.prisma.fileAsset.findFirst({ where: { id: session.fileAssetId, tenantId } }));
+    if (asset?.businessType === ASSET_CONTROL_EVIDENCE_BINDING.businessType) throw new BadRequestException("管控附件须经原管控完成入口");
     if (asset && isRentalStaffFileBinding(tenantId, asset)) return this.requireStaffFiles().completeUpload(tenantId, sessionId, input, owner);
     if (asset?.uploadScene === RENTAL_EXCHANGE_INSPECTION_MEDIA_SCENE)
       throw new BadRequestException("专用换货影像只能核验原业务完成入口");
@@ -589,6 +597,7 @@ export class RentalFileStorageApplication<Revision extends FileKnowledgeRevision
 
   async downloadUrl(tenantId: string, fileAssetId: string, owner?: FileBusinessOwner<Revision>): Promise<FileDownloadUrlSummary> {
     const asset = await this.prisma.fileAsset.findFirst({ where: { id: fileAssetId, tenantId, status: "active" } });
+    if (asset?.businessType === ASSET_CONTROL_EVIDENCE_BINDING.businessType) throw new BadRequestException("管控附件须经本条管控读取入口");
     if (asset && isRentalStaffFileBinding(tenantId, asset)) return this.requireStaffFiles().downloadUrl(tenantId, fileAssetId, owner);
     if (asset?.uploadScene === RENTAL_EXCHANGE_INSPECTION_MEDIA_SCENE) throw new ServiceUnavailableException("专用换货影像必须按原业务权限和内容指纹读取，不签发下载URL");
     if (asset?.businessType === 'ai_knowledge_document') throw new ServiceUnavailableException('知识附件必须经当前文档权限读取，不签发下载URL');
@@ -881,6 +890,7 @@ export class RentalFileStorageApplication<Revision extends FileKnowledgeRevision
     this.knowledgeFiles = native.knowledgeFiles;
     this.fileAccess = native.fileAccess;
     const { operationLog, inspectionObjectReader, fileAccess, auth } = native;
+    if (auth && native.assetControls) this.assetControlEvidence = new RentalAssetControlFileApplication(prisma, auth, native.assetControls, integrations);
     this.files = new FileStorageRepository(prisma);
     this.fileReferences = new RentalFileBusinessReferences(prisma);
     this.exchangeInspectionFiles = new RentalExchangeInspectionFileStorage(prisma, integrations, {

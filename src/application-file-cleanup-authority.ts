@@ -51,6 +51,7 @@ const sourceTables = {
   rentalOrder: { table: "rental_orders", order: 0 }, customerProfile: { table: "customer_profiles", order: 0 },
   rentalQuote: { table: "rental_quotes", order: 2 }, rentalItemGroup: { table: "rental_item_groups", order: 2 },
   rentalAsset: { table: "rental_assets", order: 2 }, rentalWorkOrder: { table: "rental_work_orders", order: 3 },
+  rentalAssetControl: { table: "rental_asset_controls", order: 3 },
   customerCorporateContract: { table: "customer_corporate_contracts", order: 3 },
   customerCorporateInvoiceProfile: { table: "customer_corporate_invoice_profiles", order: 3 },
   customerCorporateCredit: { table: "customer_corporate_credits", order: 3 },
@@ -88,6 +89,14 @@ export function createRentalFileCleanupAuthority(input: RentalFileCleanupAuthori
         source = "rentalItemGroup"; row = await tx.rentalItemGroup.findFirst({ where, select: workspace }); break;
       case "asset": case "rental_asset":
         source = "rentalAsset"; row = await tx.rentalAsset.findFirst({ where, select: workspace }); break;
+      case "rental_asset_control": {
+        source = "rentalAssetControl";
+        const rows = await tx.$queryRaw<SourceRow[]>(prismaRuntime.sql`SELECT id,tenantId,workspaceId,assetId
+          FROM rental_asset_controls WHERE tenantId=${tenantId} AND id=${id}`);
+        row = rows.length === 1 ? rows[0] : null;
+        if (!row?.assetId || await locate(tx, tenantId, "rental_asset", row.assetId, seen, evidence) !== row.workspaceId) throw denied();
+        break;
+      }
       case "work_order": case "rental_work_order":
         source = "rentalWorkOrder";
         row = await tx.rentalWorkOrder.findFirst({ where, select: { ...workspace, orderId: true, assetId: true } });
@@ -145,6 +154,9 @@ export function createRentalFileCleanupAuthority(input: RentalFileCleanupAuthori
         || asset.businessModule === "enterprise" && asset.businessType === "rental_order"
           && asset.uploadScene === "enterprise-payment-proof")) throw denied();
     const session = boundary.session;
+    // 管控证据只清理未完成或已完成的暂存对象，不接受通用业务删除队列。
+    if (asset.businessType === "rental_asset_control" && (asset.businessModule !== "rental-core"
+      || asset.uploadScene !== "asset-control-evidence" || boundary.operation === "pending_delete")) throw denied();
     if (boundary.operation !== "pending_delete" && (!session || session.tenantId !== tenantId || session.fileAssetId !== asset.id
       || session.storageKey !== asset.storageKey || session.provider !== asset.storageProvider)) throw denied();
     // An operation name cannot promote an active file into a deletion target.
