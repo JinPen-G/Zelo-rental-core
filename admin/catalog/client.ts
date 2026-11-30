@@ -3,6 +3,7 @@ import type { AdminRequestOptions, AdminRuntime } from "@rental-os/platform-admi
 import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-os/platform-contracts/files";
 import type {
   RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
+  RentalStockReceivingSourcesQuery, RentalStockReceivingSourcesView,
   RentalAssetTransfer, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions,
   DispatchRentalAssetTransferRequest, RentalAssetTransferCommand,
   RentalAsset,
@@ -37,6 +38,8 @@ export function createRentalCatalogApi(
   const workOrders = createRentalWorkOrderApi(request);
   return {
     assetOperatingProfile: (assetId: string, options?: ReadOptions) => request<RentalAssetOperatingProfileView>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile`, options),
+    stockReceivingSources: (params: RentalStockReceivingSourcesQuery = {}, options?: ReadOptions) =>
+      request<RentalStockReceivingSourcesView>("/rental/v1/stock-receiving-sources", { params, ...options }),
     saveAssetOperatingProfile: (assetId: string, data: SaveRentalAssetOperatingProfile) => request<RentalAssetOperatingProfileReceipt>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile`, { method: "post", data }),
     assetOperatingProfileReceipt: (assetId: string, operationId: string) => request<RentalAssetOperatingProfileReceipt>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile/operations/${encodeURIComponent(operationId)}`),
     profile: orders.profile,

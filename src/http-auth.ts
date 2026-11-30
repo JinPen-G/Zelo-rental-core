@@ -880,7 +880,7 @@ function requiredPermissions(method: string, path: string) {
       ? ["rental-core:maintenance:view", "rental-core:asset:view", "rental-core:asset:manage"]
       : ["rental-core:maintenance:review", "rental-core:asset:manage"];
   }
-  if (path === "/rental/v1/stock-ledger") {
+  if (path === "/rental/v1/stock-ledger" || path === "/rental/v1/stock-receiving-sources") {
     return method === "GET" ? ["rental-core:asset:view", "rental-core:asset:manage"] : ["rental-core:asset:manage"];
   }
   if (path === "/rental/v1/stock-operations") {

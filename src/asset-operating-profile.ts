@@ -1,6 +1,7 @@
 /** 单件资产经营资料与修订依据；登记不授予出租/处置权，不生成库存、采购或资金事实。 */
 import { z } from "zod";
 import { RENTAL_CURRENCY_CODES, type RentalCurrency } from "./contracts";
+import type { RentalAssetRegistrationSource } from "./asset-receiving-sources";
 
 export const ASSET_PROFILE_READ_CODES = ["rental-core:asset:profile:view", "rental-core:asset:profile:manage"] as const;
 export const ASSET_PROFILE_SOURCES = ["purchased", "entrusted", "leased", "other", "unknown"] as const;
@@ -47,6 +48,7 @@ export interface RentalAssetOperatingProfileView {
   assetId: string; timeZone: string; profile: RentalAssetOperatingProfile | null;
   /** 当前实物保管地点，不能冒充历史所有权人的地点。 */
   custody: { locationId: string; locationName: string };
+  registration: RentalAssetRegistrationSource;
   history: RentalAssetOperatingProfileEvent[]; historyTruncated: boolean;
 }
 export type RentalAssetOperatingProfileReceipt = { status: "unknown" } | {

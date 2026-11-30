@@ -41,7 +41,8 @@ export function AssetOperatingProfilePanel(context: RentalCatalogPageContext & {
     queryFn: async ({ signal }) => { assertRead(); const value = await api.assetOperatingProfile(assetId, { signal }); assertRead();
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
       if (value.assetId !== assetId || value.profile && value.profile.assetId !== assetId
-        || value.history.some(row => row.after.assetId !== assetId)) throw new Error(t("经营档案与当前资产不一致"));
+        || value.history.some(row => row.after.assetId !== assetId)
+        || value.registration?.status === "recorded" && value.registration.assetId !== assetId) throw new Error(t("经营档案与当前资产不一致"));
       return value; } });
   const data = canRead() && !query.isError ? query.data : undefined, snapshot = useRef(data); snapshot.current = query.isFetching ? undefined : data;
   const refresh = async () => { assertRead(); await query.refetch({ throwOnError: true }); assertRead(); };
@@ -97,6 +98,16 @@ export function AssetOperatingProfilePanel(context: RentalCatalogPageContext & {
         {canWrite() && <Button disabled={blocked || query.isFetching} onClick={open}>{t(data.profile ? "修订经营档案" : "登记经营档案")}</Button>}</>}>
         <p className="muted">{t("当前保管地点")}：{data.custody.locationName} · {data.timeZone}</p>
         {data.profile ? <RecordFacts items={facts(data.profile)} /> : <Alert type="info" title={t("尚未登记经营档案，来源与权属待核")} />}
+      </ListSection><ListSection title={t("原始单件登记来源")}>
+        {data.registration?.status === "recorded" ? <><RecordFacts items={[
+          { key: "event", label: t("原登记事件号"), value: data.registration.eventId },
+          { key: "number", label: t("登记时资产编号"), value: data.registration.assetNoAtRegistration },
+          { key: "recorded", label: t("原记录时间"), value: format(data.registration.recordedAt) },
+          { key: "quantity", label: t("登记数量"), value: data.registration.quantity }
+        ]} /><p className="muted">{t("原登记事件没有历史型号或地点，不能用当前资料补填；登记时间不等于采购、取得或付款时间。")}</p></>
+          : <Alert type={data.registration?.status === "missing" ? "info" : "warning"} title={t(data.registration?.status === "missing"
+            ? "未找到原单件登记事件，历史来源待核。" : data.registration?.status === "conflict"
+              ? "原单件登记来源冲突，请先核对历史记录。" : "原单件登记来源尚未提供，请核对服务端版本。")} />}
       </ListSection><ListSection title={t("经营档案修订履历")}><Table<RentalAssetOperatingProfileEvent> rowKey={row => row.after.revision}
         dataSource={data.history} pagination={{ pageSize: 10 }} locale={{ emptyText: t("暂无经营档案修订") }} columns={[
           { title: t("修订"), render: (_value, row) => row.after.revision }, { title: t("实际登记时间"), render: (_value, row) => format(row.after.recordedAt) },

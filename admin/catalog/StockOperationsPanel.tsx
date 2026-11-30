@@ -5,6 +5,7 @@ import { UnsavedChangesGuard, useCorePageHost } from "@rental-os/platform-admin/
 import { useRentalCatalogPageContext } from "./page-context";
 import { RENTAL_CATALOG_CORE_ID } from "./pages";
 import { useOrderEditor } from "../orders/useOrderEditor";
+import { StockReceivingSourcesPanel } from "./StockReceivingSourcesPanel";
 import { DataTableText, ListSection, SaveButton, SearchField } from "@rental-os/platform-admin/ui";
 import { PlusOutlined } from "@rental-os/platform-admin/ui";
 import type {
@@ -21,7 +22,7 @@ import { App } from "@rental-os/platform-admin/ui";
 import { Form } from "@rental-os/platform-admin/ui";
 import { Table } from "@rental-os/platform-admin/ui";
 import { Input } from "@rental-os/platform-admin/ui";
-import { Button, Modal, Select, Tooltip } from "@rental-os/platform-admin/ui";
+import { Button, Drawer, Modal, Select, Tooltip } from "@rental-os/platform-admin/ui";
 import { useState } from "react";
 import { useLocale } from "@rental-os/platform-admin/locale";
 import { ADMIN_TABLE_COLUMN_WIDTH } from "@rental-os/platform-admin/ui";
@@ -97,6 +98,7 @@ export function StockOperationsPanel({
   };
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [operationType, setOperationType] = useState<RentalStockOperationType>("receive");
   const [operationKey, setOperationKey] = useState(() => crypto.randomUUID());
   const [keyword, setKeyword] = useState("");
@@ -126,6 +128,7 @@ export function StockOperationsPanel({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["rental-core", "stocks"] }),
         queryClient.invalidateQueries({ queryKey: ["rental-core", "stock-ledger"] }),
+        queryClient.invalidateQueries({ queryKey: ["rental-core", "stock-receiving-sources"] }),
       ]);
       if (!isCurrentScope()) return;
       stockDismissal.dismiss();
@@ -219,7 +222,7 @@ export function StockOperationsPanel({
           />
         }
         extra={
-          canManage && (
+          <><Button onClick={() => { if (isCurrentScope()) setSourcesOpen(true); }}>{t("查看原始入库来源")}</Button>{canManage && (
             <Tooltip title={unavailableReason}>
               <span tabIndex={editorUnavailable ? 0 : undefined}>
                 <Button
@@ -231,7 +234,7 @@ export function StockOperationsPanel({
                 </Button>
               </span>
             </Tooltip>
-          )
+          )}</>
         }
         style={{ marginTop: "var(--rental-layout-section-gap)" }}
       >
@@ -316,6 +319,9 @@ export function StockOperationsPanel({
           />
         </QueryState>
       </ListSection>
+      <Drawer title={t("原始入库来源")} open={sourcesOpen && isCurrentScope()} onClose={() => setSourcesOpen(false)}>
+        {sourcesOpen && <StockReceivingSourcesPanel key={scope} />}
+      </Drawer>
       <Modal
         presentation="side"
         title={t("新增数量/耗材库存作业")}

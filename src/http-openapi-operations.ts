@@ -4,6 +4,7 @@ import { RENTAL_EXCHANGE_INSPECTION_OPERATIONS } from "./http-openapi-rental-exc
 import { RENTAL_MARKETING_OPERATIONS } from "./http-openapi-marketing-schemas";
 import { RENTAL_INTEGRATION_LEDGER_HTTP_OPERATIONS } from "./http-openapi-integration-operations";
 import { RENTAL_ASSET_PROFILE_OPERATIONS } from "./http-openapi-asset-operating-profile";
+import { RENTAL_RECEIVING_SOURCE_OPERATIONS } from "./http-openapi-asset-receiving-sources";
 import { RENTAL_ASSET_TRANSFER_OPERATIONS } from "./http-openapi-asset-transfers";
 import { RENTAL_ASSET_CONTROL_OPERATIONS } from "./http-openapi-asset-controls";
 import { ENTERPRISE_COMPONENT_SCHEMAS } from "./http-openapi-enterprise-schemas";
@@ -1480,6 +1481,7 @@ export const RENTAL_HTTP_OPERATIONS: ContractOperation[] = [
       ["categoryCode", "name", "recommended", "defaultWorkspaceName"], false) } }, ["structureVersion", "source", "truncated", "options"], false) },
   ...RENTAL_INTEGRATION_LEDGER_HTTP_OPERATIONS,
   ...RENTAL_ASSET_PROFILE_OPERATIONS,
+  ...RENTAL_RECEIVING_SOURCE_OPERATIONS,
   ...RENTAL_ASSET_TRANSFER_OPERATIONS,
   ...RENTAL_ASSET_CONTROL_OPERATIONS
 ];

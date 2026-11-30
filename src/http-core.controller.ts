@@ -704,6 +704,9 @@ export class RentalCoreController {
     if (limit !== undefined && (parsedLimit === undefined || !Number.isInteger(parsedLimit) || parsedLimit < 1)) throw new BadRequestException("流水条数必须是正整数");
     return this.service.listStockLedger(req.user.tenantId, { itemGroupId, locationId, batchNo, sourceDocumentNo, limit: parsedLimit });
   }
+  @Get("stock-receiving-sources") stockReceivingSources(@Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    return this.service.stockReceivingSources(req.user.tenantId, query);
+  }
 
   /**
    * ORDER-CHANGE-01E：取货后换货试算。
