@@ -30,23 +30,102 @@
   --operator-accent-ink: var(--accent-foreground, #fff);
 }
 .operator-page .operator-archive-chat {
-  height: 100%; min-height: 0; border: 0; border-radius: 0;
-  font-family: inherit; --chat-column: 760px; --chat-pad: 24px;
+  flex: 1 1 0;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  font-family: inherit;
+  --chat-column: 760px;
+  --chat-pad: 24px;
 }
-.operator-archive-chat .chat-header { min-height: var(--rental-layout-context-height); height: var(--rental-layout-context-height); padding: var(--space-2) var(--space-5); flex-shrink: 0; }
+.operator-archive-chat .chat-header {
+  min-height: var(--rental-layout-context-height);
+  height: var(--rental-layout-context-height);
+  padding: var(--space-2) var(--space-4, 16px);
+  flex-shrink: 0;
+  background: var(--operator-surface);
+}
 .operator-archive-chat .chat-header > .chat-menu-anchor { flex: 1; }
 .operator-archive-chat .chat-header-end { gap: 4px; }
-.operator-archive-chat .chat-title-button { max-width: 100%; min-height: var(--rental-control-height-toolbar); padding-block: 0; border-radius: var(--rental-ui-radius-button); }
-.operator-archive-chat .chat-empty { min-height: min(100%, 360px); }
-.operator-archive-chat .chat-composer-wrap { padding-block: 12px; }
-.operator-archive-chat .chat-composer {
-  border-radius: var(--rental-ui-radius-container); padding: 14px 12px 10px;
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--operator-ink) 4%, transparent);
+.operator-archive-chat .chat-title-button {
+  max-width: 100%;
+  min-height: var(--rental-control-height-toolbar);
+  padding-block: 0;
+  border-radius: var(--rental-ui-radius-button);
+  font-weight: 500;
 }
-.operator-archive-chat .chat-input-row textarea { padding: 0 4px; min-height: 58px; line-height: 24px; }
+/* 欢迎语与推荐指令在上方滚动画布内垂直居中，底部输入框始终稳固贴近视口下沿 */
+.operator-archive-chat .chat-column:has(> .chat-empty) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100%;
+}
+.operator-archive-chat .chat-empty {
+  min-height: auto;
+  gap: 24px;
+  padding-block: 24px;
+}
+.operator-archive-chat .chat-empty h2 {
+  max-width: 540px;
+  font-size: clamp(20px, 3.2cqw, 25px);
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  color: var(--operator-ink);
+}
+.operator-archive-chat .chat-suggestions {
+  max-width: 640px;
+  width: 100%;
+  gap: 10px;
+}
+.operator-archive-chat .chat-suggestions button {
+  border-radius: var(--rental-ui-radius-container, 12px);
+  padding: 11px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--operator-ink);
+  background: var(--background);
+  border-color: var(--operator-border);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.operator-archive-chat .chat-suggestions button > svg:first-child {
+  color: var(--operator-secondary);
+}
+.operator-archive-chat .chat-suggestions button > svg:last-child {
+  color: var(--operator-muted);
+}
+.operator-archive-chat .chat-suggestions button:not(:disabled):hover {
+  background: var(--operator-surface);
+  border-color: color-mix(in oklab, var(--operator-ink) 22%, var(--operator-border));
+  box-shadow: 0 4px 12px color-mix(in oklab, var(--operator-ink) 5%, transparent);
+}
+.operator-archive-chat .chat-composer-wrap {
+  flex: none;
+  padding-block: 12px 16px;
+}
+.operator-archive-chat .chat-composer {
+  border-radius: var(--rental-ui-radius-container);
+  padding: 14px 12px 10px;
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--operator-ink) 4%, transparent);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.operator-archive-chat .chat-composer:focus-within {
+  border-color: var(--accent-border, color-mix(in oklab, var(--operator-accent) 40%, var(--operator-border)));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--operator-accent) 10%, transparent), 0 6px 20px color-mix(in srgb, var(--operator-ink) 5%, transparent);
+}
+.operator-archive-chat .chat-input-row textarea { padding: 0 4px; min-height: 58px; line-height: 24px; font-size: 14px; }
 .operator-archive-chat .chat-composer-toolbar { display: flex; align-items: center; gap: 8px; padding-top: 10px; }
 .operator-archive-chat .chat-composer-end { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
-.operator-archive-chat .chat-composer-scope { color: var(--operator-secondary); font-size: 12px; white-space: nowrap; }
+.operator-archive-chat .chat-composer-scope {
+  color: var(--operator-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--operator-soft);
+}
 .operator-archive-chat .chat-model-menu { top: auto; bottom: calc(100% + 12px); transform-origin: bottom right; }
 .operator-archive-chat .chat-model-button { min-height: 32px; max-width: 100%; border-radius: var(--rental-ui-radius-button); }
 .operator-archive-chat .chat-model-button > span { overflow: hidden; text-overflow: ellipsis; }
@@ -55,13 +134,13 @@
 .operator-archive-chat .chat-composer-toolbar > .chat-icon { background: var(--operator-soft); }
 .operator-archive-chat .chat-menu, .operator-archive-chat .chat-edit, .operator-archive-chat .chat-code,
 .operator-archive-chat .chat-source-preview { border-radius: var(--rental-ui-radius-container); }
-.operator-archive-chat .chat-suggestions button, .operator-archive-chat .chat-file { border-radius: var(--rental-ui-radius-button); }
-.operator-archive-chat .chat-notice { font-size: 11px; padding-top: 8px; }
+.operator-archive-chat .chat-file { border-radius: var(--rental-ui-radius-button); }
+.operator-archive-chat .chat-notice { font-size: 11.5px; line-height: 1.5; padding-top: 8px; color: var(--operator-secondary); }
 .operator-archive-chat .chat-markdown p { margin: 8px 0; }
 .operator-archive-chat .chat-markdown a { color: var(--operator-accent); }
 .operator-archive-chat button:focus-visible { outline: 2px solid var(--operator-accent); outline-offset: 2px; }
 .operator-archive-chat .chat-thread, .operator-archive-chat .chat-menu { scrollbar-width: thin; scrollbar-color: var(--operator-border) transparent; }
-.operator-run-host { padding: var(--space-4); }
+.operator-run-host { padding: var(--space-3, 12px); }
 .operator-page .agent-run-local, .operator-mobile-work .agent-run-local {
   --accent: var(--operator-accent); --accent-foreground: var(--operator-accent-ink);
   --accent-subtle: color-mix(in srgb, var(--operator-accent) 9%, var(--operator-surface));

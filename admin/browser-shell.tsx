@@ -19,6 +19,12 @@ import {
 const categoryIcons: Record<string, AnimatedIconName> = {
   camera: "camera", vehicle: "vehicle", camping: "camping", construction: "construction",
 };
+const categoryLabels: Record<string, { zh: string; en: string }> = {
+  camera: { zh: "摄影设备", en: "Camera gear" },
+  vehicle: { zh: "车辆载具", en: "Vehicles" },
+  camping: { zh: "露营装备", en: "Camping gear" },
+  construction: { zh: "工程设备", en: "Construction" },
+};
 
 export interface RentalShellOptions extends RentalBrowserNotificationsOptions {
   workspaceHref: string | null;
@@ -63,8 +69,15 @@ export function createRentalShell(options: RentalShellOptions) {
         subtitle={auth.user?.isSaasAdmin ? en ? "Platform administration" : "平台管理面"
           : workspace?.name || (en ? "No operating workspace" : "尚无经营空间")}
         brand={props.brand} brandUnframed={brandIcon.isPlatformMark} compact
-        options={workspaces.map(entry => ({ id: entry.id, name: entry.name,
-          icon: <AnimatedIcon name={categoryIcons[entry.categoryCode] ?? "inventory"} style={{ fontSize: 20 }} /> }))}
+        options={workspaces.map(entry => {
+          const categoryLabel = categoryLabels[entry.categoryCode];
+          return {
+            id: entry.id,
+            name: entry.name,
+            description: categoryLabel ? (en ? categoryLabel.en : categoryLabel.zh) : entry.code,
+            icon: <AnimatedIcon name={categoryIcons[entry.categoryCode] ?? "inventory"} style={{ fontSize: 16 }} />,
+          };
+        })}
         value={auth.currentWorkspaceId ?? ""} label={en ? "Operating workspace" : "经营空间"}
         onChange={async id => {
           if (!isLocationCurrent()) throw new DOMException("经营空间选择页面已变化", "AbortError");
