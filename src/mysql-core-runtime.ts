@@ -1923,6 +1923,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (requestFingerprint(getRequestIdentity()) !== identity) throw new ForbiddenException("经营档案读取期间身份变化");
     return { ...view, timeZone };
   }
+  assetOperatingProfileReceiptRevision(tenantId: string, assetId: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.assetOperatingProfileReceiptRevision) throw new ServiceUnavailableException("经营档案原操作依据未装配");
+    return this.factStore.assetOperatingProfileReceiptRevision(tenantId, assetId);
+  }
   async stockReceivingSources(tenantId: string, query: RentalStockReceivingSourcesQuery) {
     const workspaceId = this.workspaceOf(tenantId), identity = requestFingerprint(getRequestIdentity());
     if (!this.factStore.stockReceivingSources || !this.configStore.readReadinessConfiguration) throw new ServiceUnavailableException("入库来源读取未装配");

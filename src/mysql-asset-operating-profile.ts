@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { RequestIdentity } from "@rental-os/platform-server/request-identity";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
+import { RENTAL_INDUSTRY_FEATURES, requireRentalIndustryEntitlement } from "./industry-entitlements";
 import { readAssetRegistrationSource } from "./mysql-asset-receiving-sources";
 import { ASSET_PROFILE_READ_CODES, AssetOperatingProfileSchema, AssetOperatingProfileEventSchema,
   SaveAssetOperatingProfileSchema, assetProfileId, type RentalAssetOperatingProfile,
@@ -24,7 +25,7 @@ const decode = (body: unknown) => typeof body === "string" ? JSON.parse(body) as
 export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTransaction> {
   constructor(private readonly store: RentalCoreFactStorage<Tx>, private readonly contacts: RentalCoreFactContacts<Tx>,
     private readonly assetWhere: (tx: Tx, tenantId: string, workspaceId: string, assetId: string) => Promise<Prisma.RentalAssetWhereInput>) {}
-  private async scope(tx: Tx, tenantId: string, assetId: string, write: boolean) {
+  private scope(tx: Tx, tenantId: string, assetId: string, write: boolean) {
     if (!assetProfileId.safeParse(assetId).success) throw new BadRequestException("资产引用无效");
     const identity = structuredClone(this.contacts.getRequestIdentity()) as Partial<RequestIdentity> | undefined;
     const workspaceId = this.contacts.getRequestWorkspaceId() ?? "", locations = structuredClone(this.contacts.getRequestLocationIds());
@@ -34,7 +35,7 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
       if (!isDeepStrictEqual(identity, this.contacts.getRequestIdentity()) || !isDeepStrictEqual(locations, this.contacts.getRequestLocationIds())
         || await this.contacts.resolveWorkspaceId(tx, tenantId) !== workspaceId) throw new ForbiddenException("资产经营档案身份或范围已变化");
     };
-    await current(); return { workspaceId, actor, current };
+    return { workspaceId, actor, current };
   }
   private async asset(tx: Tx, tenantId: string, workspaceId: string, assetId: string) {
     const asset = await tx.rentalAsset.findFirst({ where: { id: assetId, tenantId, workspaceId,
@@ -51,9 +52,18 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
       || result.data.revision !== row.revision) throw new ServiceUnavailableException("经营档案原事实不完整");
     return result.data;
   }
-  async read(tenantId: string, assetId: string): Promise<Omit<RentalAssetOperatingProfileView, "timeZone">> {
+  read(tenantId: string, assetId: string) {
+    return this.readScoped(tenantId, assetId, true);
+  }
+  async receiptRevision(tenantId: string, assetId: string) {
+    return (await this.readScoped(tenantId, assetId, false)).profile?.revision ?? null;
+  }
+  private async readScoped(tenantId: string, assetId: string, requireEntitlement: boolean): Promise<Omit<RentalAssetOperatingProfileView, "timeZone">> {
     return this.store.$transaction(async tx => {
-      const scope = await this.scope(tx, tenantId, assetId, false), workspaceId = scope.workspaceId;
+      const scope = this.scope(tx, tenantId, assetId, false), workspaceId = scope.workspaceId;
+      if (requireEntitlement) await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx,
+        { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+      await scope.current();
       const asset = await this.asset(tx, tenantId, workspaceId, assetId);
       const registration = await readAssetRegistrationSource(tx, tenantId, workspaceId, assetId);
       const rows = await tx.$queryRaw<Row[]>(sql`SELECT tenantId,workspaceId,assetId,revision,body FROM rental_asset_operating_profiles
@@ -84,8 +94,10 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
   async save(tenantId: string, assetId: string, value: SaveRentalAssetOperatingProfile, tx: Tx) {
     const parsed = SaveAssetOperatingProfileSchema.safeParse(structuredClone(value));
     if (!parsed.success) throw new BadRequestException("经营档案字段或时间关系无效");
-    const input = parsed.data, scope = await this.scope(tx, tenantId, assetId, true), workspaceId = scope.workspaceId;
+    const input = parsed.data, scope = this.scope(tx, tenantId, assetId, true), workspaceId = scope.workspaceId;
+    await scope.current();
     await lockRentalBusinessTenant(tx, tenantId);
+    await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
     const workspace = await tx.$queryRaw<Array<{ id: string }>>(sql`SELECT id FROM business_workspaces WHERE tenantId=${tenantId} AND id=${workspaceId} FOR UPDATE`);
     if (workspace.length !== 1) throw new ConflictException("经营空间已变化");
     await tx.$queryRaw(sql`SELECT id FROM rental_assets WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND id=${assetId} FOR UPDATE`);

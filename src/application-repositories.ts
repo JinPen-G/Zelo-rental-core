@@ -19,6 +19,7 @@ import { RentalIdempotencyRepository, type RentalIdempotencyTransaction } from "
 import { RentalIdempotentActionService, type RentalActionTransactionStore } from "./mysql-idempotent-actions";
 import { assertScopedWrite, resolveScopeWorkspaceId } from "./mysql-workspace-scope";
 import { lockActiveCategoryBinding } from "./mysql-category-write";
+import type { RentalIndustryEntitlement } from "./industry-entitlements";
 
 export type RentalRepositoryTransaction = RentalCoreConfigurationTransaction & RentalBusinessConfigurationTransaction
   & RentalCoreFactTransaction & RentalBusinessFactTransaction & RentalSnapshotTransaction & RentalIdempotencyTransaction;
@@ -38,6 +39,7 @@ export function createRentalApplicationRepositories<Tx extends RentalRepositoryT
   database: RentalRepositoryDatabase<Tx>;
   configuration: RentalSnapshotConfig;
   events?: RentalRepositoryEvents<Tx>;
+  industryEntitlement?: RentalIndustryEntitlement<Tx>;
 }) {
   if (!input.database || !input.configuration || typeof input.configuration.get !== "function") {
     throw new Error("Rental 仓储装配需要同一真实数据库与配置读取器");
@@ -63,6 +65,7 @@ export function createRentalApplicationRepositories<Tx extends RentalRepositoryT
   const coreFacts = new RentalCoreFactRepository<Tx>(database, {
     getRequestDataScope, getRequestIdentity, getRequestLocationIds, getRequestUserId, getRequestWorkspaceId,
     resolveWorkspaceId: resolveScopeWorkspaceId, enabledOrganizationSubtreeIds,
+    industryEntitlement: input.industryEntitlement,
     ...(inspection ? { events: { inspection } } : {})
   });
   const businessFacts = new RentalBusinessFactRepository<Tx>(database, {

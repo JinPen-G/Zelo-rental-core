@@ -5,6 +5,7 @@ import type { RequestIdentity } from "@rental-os/platform-server/request-identit
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
+import { RENTAL_INDUSTRY_FEATURES, requireRentalIndustryEntitlement } from "./industry-entitlements";
 import { assetProfileId } from "./asset-operating-profile";
 import { STOCK_RECEIVING_READ_CODES, StockReceivingSourcesQuerySchema, type RentalAssetRegistrationSource,
   type RentalStockReceivingSource, type RentalStockReceivingSourcesQuery, type RentalStockReceivingSourcesView } from "./asset-receiving-sources";
@@ -60,6 +61,7 @@ export async function readStockReceivingSources<Tx extends RentalCoreFactTransac
   if (Date.parse(recordedThrough) > Date.parse(observedAt)) throw new BadRequestException("入库来源截止时间不能在未来");
   const result = await store.$transaction(async tx => {
     assertCurrent();
+    await requireRentalIndustryEntitlement(contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
     if (await contacts.resolveWorkspaceId(tx, tenantId) !== workspaceId) throw new ForbiddenException("入库来源经营空间已变化");
     // 筛选只能收窄原地点围栏，不能用用户locationId覆盖它。own继续原数量流水范围，不按可改姓名猜操作者身份。
     const where: Prisma.RentalStockLedgerEntryWhereInput = { tenantId, workspaceId, operationType: "receive",

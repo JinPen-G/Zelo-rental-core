@@ -27,6 +27,7 @@ import type { RentalNotificationDraftRetention } from "./notification-draft";
 import { createRentalCategoryApplications, type RentalCategoryApplicationDependencies } from "./application-category";
 import { assertPublishedRentalCategoryIdentities, rentalCategoryIdentityOptions,
   type RentalCategoryIdentityReader } from "./category-identity";
+import { createRentalIndustryEntitlement } from "./industry-entitlements";
 
 type Transaction = Prisma.TransactionClient;
 type IntegrationInput = RentalIntegrationFoundationDependencies;
@@ -116,8 +117,6 @@ export function createRentalApplication(input: {
     throw new Error("启用 AI 的 Rental 应用缺少原出箱、事务事件或通知草稿读取器");
   }
   const { database, configuration, participants } = input;
-  const foundation = createRentalDomainFoundation<Transaction>({ database, configuration, events: participants.events });
-  const workerAuthority = typeof input.workerAuthority === "function" ? input.workerAuthority(foundation) : input.workerAuthority;
   const authSource = new RentalMysqlAuthenticationRepository(database);
   const tenantAppearance = new TenantAppearanceProfileService(database);
   const accountAppearance = new AccountAppearanceService(database);
@@ -128,6 +127,9 @@ export function createRentalApplication(input: {
     },
     labels: tenantId => rentalCategoryIdentityOptions(database, tenantId)
   });
+  const foundation = createRentalDomainFoundation<Transaction>({ database, configuration, events: participants.events,
+    industryEntitlement: createRentalIndustryEntitlement<Transaction>(subscriptions) });
+  const workerAuthority = typeof input.workerAuthority === "function" ? input.workerAuthority(foundation) : input.workerAuthority;
   const officialCalendarSources = new OfficialCalendarSourceService(database);
   const auth = new RentalAuthService(authSource, configuration, foundation.capabilities,
     tenantAppearance, accountAppearance, database);

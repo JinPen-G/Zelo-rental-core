@@ -17,6 +17,7 @@ import { requestRentalOrderVisibilityWhere } from "./mysql-core-facts";
 import { lockActiveCategoryBinding } from "./mysql-category-write";
 import { resolveScopeWorkspaceId } from "./mysql-workspace-scope";
 import type { RentalSnapshotConfig } from "./mysql-state";
+import type { RentalIndustryEntitlement } from "./industry-entitlements";
 
 export type RentalDomainTransaction = RentalRepositoryTransaction & RentalPrimaryTransaction
   & WorkspaceCapabilityTransaction & RentalOrderReceivableTransaction & CapabilityHookAuditTransaction;
@@ -33,6 +34,7 @@ export type RentalDomainDependencies<Tx extends RentalDomainTransaction> = Pick<
 /** 先建立资金和事实实例，供客户/企业参加者复用，随后再组合核心与报价，避免循环构造。 */
 export function createRentalDomainFoundation<Tx extends RentalDomainTransaction>(input: {
   database: RentalDomainDatabase<Tx>; configuration: RentalSnapshotConfig; events?: RentalRepositoryEvents<Tx>;
+  industryEntitlement?: RentalIndustryEntitlement<Tx>;
 }) {
   const { database } = input;
   const repositories = createRentalApplicationRepositories<Tx>(input);
