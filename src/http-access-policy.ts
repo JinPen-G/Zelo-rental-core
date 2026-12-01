@@ -408,7 +408,7 @@ export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[]
     "取得凭证只读当前独立权限、地点/本人及原资产范围；本人原键读取不初始化事实或扩大Core停用范围"),
   ...reviewed(RentalCoreController, [core.commandAssetAcquisition], "transactional-write",
     "原幂等事务与Tenant/空间/凭证/来源锁提交数量关联、CAS与追加履历；不写库存和资金，明确业务拒绝回滚保存点后留原收据"),
-  ...reviewed(RentalCoreController, [core.assetOperatingProfile, core.assetOperatingProfileReceipt], "buffered-read",
+  ...reviewed(RentalCoreController, [core.assetOperatingProfile, core.assetOperatingProfileReceipt, core.assetRentalLineage], "buffered-read",
     "经营档案沿当前资产范围、独立读取权限及同一快照，原键只读本人收据"),
   ...reviewed(RentalCoreController, [core.stockReceivingSources], "buffered-read",
     "原数量入库来源只读同一快照，筛选与原地点范围取交集；不写账、不补采购或批次事实"),

@@ -1929,6 +1929,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.assetOperatingProfileReceiptRevision) throw new ServiceUnavailableException("经营档案原操作依据未装配");
     return this.factStore.assetOperatingProfileReceiptRevision(tenantId, assetId);
   }
+  assetRentalLineage(tenantId: string, assetId: string, query: import("./asset-rental-lineage").RentalAssetRentalLineageQuery) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.assetRentalLineage) throw new ServiceUnavailableException("资产租赁追溯原事实未装配");
+    return this.factStore.assetRentalLineage(tenantId, assetId, query);
+  }
   private async acquisitionRead<T extends object | null>(tenantId: string, read: () => Promise<T>) {
     const workspaceId = this.workspaceOf(tenantId), identity = requestFingerprint(getRequestIdentity());
     if (!this.configStore.readReadinessConfiguration) throw new ServiceUnavailableException("取得凭证营业配置未装配");

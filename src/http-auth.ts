@@ -897,6 +897,8 @@ function requiredPermissions(method: string, path: string) {
   if (path === "/rental/v1/stock-operations") {
     return ["rental-core:asset:manage"];
   }
+  if (/^\/rental\/v1\/assets\/[^/]+\/operating-profile\/rental-lineage$/u.test(path))
+    return method === "GET" ? [...ASSET_PROFILE_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
   if (/^\/rental\/v1\/assets\/[^/]+\/operating-profile(?:\/operations\/[^/]+)?$/u.test(path))
     return method === "GET" ? [...ASSET_PROFILE_READ_CODES] : ["rental-core:asset:profile:manage"];
   if (path === "/rental/v1/assets" || path.startsWith("/rental/v1/assets/") || path === "/rental/v1/stock-balances" || path === "/rental/v1/stock-dispositions") {

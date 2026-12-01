@@ -322,6 +322,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   activeReservations(tenantId: string, tx?: TTransaction): Promise<ActiveReservationRow[]>;
   readAssetSchedule?: RentalCoreFactRepository<TTransaction>["readAssetSchedule"];
   assetOperatingProfile?: RentalCoreFactRepository<TTransaction>["assetOperatingProfile"];
+  assetRentalLineage?: RentalCoreFactRepository<TTransaction>["assetRentalLineage"];
   assetOperatingProfileReceiptRevision?: RentalCoreFactRepository<TTransaction>["assetOperatingProfileReceiptRevision"];
   saveAssetOperatingProfile?: RentalCoreFactRepository<TTransaction>["saveAssetOperatingProfile"];
   stockReceivingSources?: RentalCoreFactRepository<TTransaction>["stockReceivingSources"];
@@ -593,6 +594,9 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
     return readStockReceivingSources(this.store, this.contacts, tenantId, query, () => this.staffLocationWhere());
   }
   assetOperatingProfile(tenantId: string, assetId: string) { return this.operatingProfileRepository().read(tenantId, assetId); }
+  assetRentalLineage(tenantId: string, assetId: string, query: import("./asset-rental-lineage").RentalAssetRentalLineageQuery) {
+    return this.operatingProfileRepository().rentalLineage(tenantId, assetId, query, () => this.requestOrderVisibilityWhere());
+  }
   assetOperatingProfileReceiptRevision(tenantId: string, assetId: string) { return this.operatingProfileRepository().receiptRevision(tenantId, assetId); }
   saveAssetOperatingProfile(tenantId: string, assetId: string, input: SaveRentalAssetOperatingProfile, tx: TTransaction) {
     return this.operatingProfileRepository().save(tenantId, assetId, input, tx);

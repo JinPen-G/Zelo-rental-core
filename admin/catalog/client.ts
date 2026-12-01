@@ -4,6 +4,7 @@ import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-o
 import type {
   AcquisitionList, AcquisitionView, AcquisitionOptions, AcquisitionAction, AcquisitionReceipt, AcquisitionCommand, SaveAcquisition, LinkAcquisition, VoidAcquisitionLink,
   RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
+  RentalAssetRentalLineageView, RentalAssetRentalLineageQuery,
   RentalStockReceivingSourcesQuery, RentalStockReceivingSourcesView,
   RentalAssetTransfer, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions,
   DispatchRentalAssetTransferRequest, RentalAssetTransferCommand,
@@ -46,6 +47,8 @@ export function createRentalCatalogApi(
       request<AcquisitionReceipt>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),
     acquisitionReceipt: (id: string, action: AcquisitionAction, operationId: string) => request<AcquisitionReceipt>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/operations/${encodeURIComponent(operationId)}`, { params: { action } }),
     assetOperatingProfile: (assetId: string, options?: ReadOptions) => request<RentalAssetOperatingProfileView>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile`, options),
+    assetRentalLineage: (assetId: string, params: RentalAssetRentalLineageQuery = {}, options?: ReadOptions) =>
+      request<RentalAssetRentalLineageView>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile/rental-lineage`, { params, ...options }),
     stockReceivingSources: (params: RentalStockReceivingSourcesQuery = {}, options?: ReadOptions) =>
       request<RentalStockReceivingSourcesView>("/rental/v1/stock-receiving-sources", { params, ...options }),
     saveAssetOperatingProfile: (assetId: string, data: SaveRentalAssetOperatingProfile) => request<RentalAssetOperatingProfileReceipt>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile`, { method: "post", data }),

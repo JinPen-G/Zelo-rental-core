@@ -13,6 +13,7 @@ import { businessDateBinding, businessInstantValid } from "../business-date";
 import type { RentalCatalogPageContext } from "./page-context";
 import { createAssetProfileRecovery } from "./asset-profile-operation";
 import { RENTAL_CATALOG_PAGES } from "./pages";
+import { AssetRentalLineagePanel } from "./AssetRentalLineagePanel";
 const sources = { purchased: "自购", entrusted: "托管", leased: "租入", other: "其他来源", unknown: "来源待核" };
 const owners = { tenant: "本租户", external: "外部所有权人", unknown: "权属待核" };
 type Values = RentalAssetOperatingProfileFields & { reason: string; confirmed?: boolean };
@@ -116,7 +117,8 @@ export function AssetOperatingProfilePanel(context: RentalCatalogPageContext & {
           : <Alert type={data.registration?.status === "missing" ? "info" : "warning"} title={t(data.registration?.status === "missing"
             ? "未找到原单件登记事件，历史来源待核。" : data.registration?.status === "conflict"
               ? "原单件登记来源冲突，请先核对历史记录。" : "原单件登记来源尚未提供，请核对服务端版本。")} />}
-      </ListSection><ListSection title={t("经营档案修订履历")}><Table<RentalAssetOperatingProfileEvent> rowKey={row => row.after.revision}
+      </ListSection><AssetRentalLineagePanel key={`${scopeKey}:${assetId}`} {...context} timeZone={data.timeZone} />
+      <ListSection title={t("经营档案修订履历")}><Table<RentalAssetOperatingProfileEvent> rowKey={row => row.after.revision}
         dataSource={data.history} pagination={{ pageSize: 10 }} locale={{ emptyText: t("暂无经营档案修订") }} columns={[
           { title: t("修订"), render: (_value, row) => row.after.revision }, { title: t("实际登记时间"), render: (_value, row) => format(row.after.recordedAt) },
           { title: t("资料生效时间"), render: (_value, row) => format(row.after.effectiveFrom) }, { title: t("修订原因"), dataIndex: "reason" },
