@@ -8,6 +8,8 @@ import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTrans
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { RENTAL_INDUSTRY_FEATURES, requireRentalIndustryEntitlement } from "./industry-entitlements";
 import { readAssetRegistrationSource } from "./mysql-asset-receiving-sources";
+import { readAssetRentalLineage } from "./mysql-asset-rental-lineage";
+import { AssetRentalLineageQuerySchema, type RentalAssetRentalLineageQuery } from "./asset-rental-lineage";
 import { ASSET_PROFILE_READ_CODES, AssetOperatingProfileSchema, AssetOperatingProfileEventSchema,
   SaveAssetOperatingProfileSchema, assetProfileId, type RentalAssetOperatingProfile,
   type RentalAssetOperatingProfileView, type SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
@@ -54,6 +56,29 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
   }
   read(tenantId: string, assetId: string) {
     return this.readScoped(tenantId, assetId, true);
+  }
+  rentalLineage(tenantId: string, assetId: string, input: RentalAssetRentalLineageQuery, orderWhere: () => Prisma.RentalOrderWhereInput) {
+    const query = AssetRentalLineageQuerySchema.safeParse(input);
+    if (!query.success) throw new BadRequestException("资产租赁追溯分页引用无效");
+    return this.store.$transaction(async tx => {
+      const scope = this.scope(tx, tenantId, assetId, false), workspaceId = scope.workspaceId;
+      const assertOrderRead = () => {
+        const identity = this.contacts.getRequestIdentity() as Partial<RequestIdentity> | undefined;
+        if (!identity?.permissions?.some(code => code === "rental-os:order:view" || code === "*"))
+          throw new ForbiddenException("资产租赁追溯需要当前订单读取权限");
+        if (!identity.permissions.some(code => ["rental-core:asset:view", "rental-core:asset:manage", "*"].includes(code)))
+          throw new ForbiddenException("资产租赁追溯需要当前资产读取权限");
+      };
+      assertOrderRead();
+      await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+      await scope.current();
+      await this.asset(tx, tenantId, workspaceId, assetId);
+      const originalOrderWhere = structuredClone(orderWhere());
+      const value = await readAssetRentalLineage(tx, tenantId, workspaceId, assetId, query.data, originalOrderWhere);
+      await scope.current(); assertOrderRead();
+      if (!isDeepStrictEqual(originalOrderWhere, orderWhere())) throw new ForbiddenException("资产租赁追溯订单范围已变化");
+      return value;
+    }, { isolationLevel: "RepeatableRead" });
   }
   async receiptRevision(tenantId: string, assetId: string) {
     return (await this.readScoped(tenantId, assetId, false)).profile?.revision ?? null;

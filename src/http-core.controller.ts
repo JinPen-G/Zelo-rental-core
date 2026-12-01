@@ -992,6 +992,10 @@ export class RentalCoreController {
   @Get("assets/:assetId/operating-profile") assetOperatingProfile(@Req() req: AuthenticatedRequest, @Param("assetId") assetId: string) {
     return this.service.assetOperatingProfile(req.user.tenantId, assetId);
   }
+  @Get("assets/:assetId/operating-profile/rental-lineage") assetRentalLineage(@Req() req: AuthenticatedRequest,
+    @Param("assetId") assetId: string, @Query() query: import("./asset-rental-lineage").RentalAssetRentalLineageQuery) {
+    return this.service.assetRentalLineage(req.user.tenantId, assetId, query);
+  }
   @Post("assets/:assetId/operating-profile") saveAssetOperatingProfile(@Req() req: AuthenticatedRequest, @Param("assetId") assetId: string, @Body() body: unknown) {
     return new RentalAssetOperatingProfileApplication(this.service, this.idempotent).save(req.user.tenantId, req.user.id, assetId, body);
   }

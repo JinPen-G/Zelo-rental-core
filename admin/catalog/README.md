@@ -114,6 +114,10 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 
 正式HTTP为`GET/POST /api/rental/v1/assets/:assetId/operating-profile`和`GET /api/rental/v1/assets/:assetId/operating-profile/operations/:operationId`，规范Core路径由原宿主映射。请求使用公开[领域schema](../../src/asset-operating-profile.ts)，POST显式提交所有可空字段、operationId、expectedRevision、原因与确认；响应为committed/rejected/unknown原收据。最近200次修订按同一读快照给出前像和后像，超限显式标记，更早原记录不删除。[HTTP文档](../../src/http-openapi-asset-operating-profile.ts)
 
+经营档案内的[租赁追溯](AssetRentalLineagePanel.tsx)消费`GET /api/rental/v1/assets/:assetId/operating-profile/rental-lineage?after=原订单ID`。除ALC开通权益外，同时核经营档案、资产及原订单读取权；当前租户、空间、地点和本人范围不因关联关系扩大。每页在同一RepeatableRead中按订单ID升序读取20单，`nextAfter`续页，每页重新授权；新增或变更历史可返回首页刷新。只展示本资产的当前保留分配及原履历前后像、明确绑定的检查引用和原归还收据，点击回原受权订单。来源失败、缺失和空结果分别呈现，不返回客户联系方式、金额或检查正文。
+
+[原事实投影](../../src/mysql-asset-rental-lineage.ts)不把分配表的createdAt/updatedAt、当前资产状态或计划租期当成交接时间。领取/归还检查登记时间单列；只有原returnReceipt给出其实际实收时间，缺失保留待核。承运签收起租依据明确为订单级，不推给换货后的每条资产。无明确绑定的整单检查不分配给本资产；不以当前来源补造历史、不计算利用率或收益。该只读增量不增加写入、原收据例外或迁移，数量批次/固定套装及实际区间归集仍需各自完整来源。
+
 [仓储](../../src/mysql-asset-operating-profile.ts)只写经营档案及逐修订事件；[应用](../../src/asset-operating-profile-application.ts)复用原幂等账、当前授权和同一事务，版本冲突保存明确拒绝收据，失败不留下半份档案。相同原键异参拒绝。原收据按本人账号/空间/资产核对，不因后继修订失效；没有新增Core停用善后许可。页面[恢复驱动](asset-profile-operation.ts)只保存原引用，不保存权属内容，存储/跨页锁不可用不派发，unknown保留且不自动重试。确认成功后刷新失败应重读资料，不重发原修订。
 
 数据版本与追加迁移见[经营档案数据说明](../../prisma/README.md#单件资产经营档案开发数据)。当前切片不包含采购凭证确认、成本、收益、折旧、退出、真实批次与合作授权，不能以档案保存当作这些链路完成。真实登录浏览器及业务数据库并发、旧库升级需单独授权验收。
