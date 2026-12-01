@@ -455,9 +455,9 @@ jobs:
           mkdir "$COLLAB_TASK/host"
           tar -xzf "$COLLAB_TASK/source.tgz" -C "$COLLAB_TASK/host"
           cd "$COLLAB_TASK/host"
-          # Keep Vite's public config imports inside this prepared workspace, as in the original Web build.
+          # 标准Core包只含编译JS；allowJs使OXC在本宿主配置结束查找，不继续读取外层源码仓的tsconfig。
           if [ ! -f tsconfig.json ]; then
-            printf '{"extends":"./tsconfig.base.json"}\n' > tsconfig.json
+            printf '{"extends":"./tsconfig.base.json","compilerOptions":{"allowJs":true}}\n' > tsconfig.json
           fi
           npm ci --include=dev --ignore-scripts --no-audit --no-fund --cache "$task/npm-cache"
           node node_modules/@prisma/engines/scripts/postinstall.js
