@@ -22,11 +22,11 @@ node scripts/package-rental-host.cjs --development --repo <Zelo目录> --reposit
 
 ## 新装 Rental 与公共 AI
 
-在包含 v2 构建工具的固定 Zelo 检出，执行上面的命令，在 `--development` 后追加 `--fresh-ai`。用同一组 Git SHA 和 `--fresh-ai --profile host` 准备后台源码。API 运行包保存两个来源、编译证明、公共 AI 数据包和四阶段原 SQL。当前开发数据 `0.1.7` 的完整链为公共 14、Rental 8、公共 AI 1、Rental 扩展 1，共 24 条；旧发行仍保留自己的 18 条固定链。
+在包含 v2 构建工具的固定 Zelo 检出，执行上面的命令，在 `--development` 后追加 `--fresh-ai`。用同一组 Git SHA 和 `--fresh-ai --profile host` 准备后台源码。API 运行包保存两个来源、编译证明、公共 AI 数据包和四阶段原 SQL。当前开发数据 `0.1.8` 的完整链为公共 14、Rental 9、公共 AI 1、Rental 扩展 1，共 25 条；旧发行仍保留自己的 18 条固定链。
 
 使用专用空库，按包内说明生成两份 Client、应用完整锁声明的迁移并初始化 SaaS。设置 `RENTAL_AI_MODE=enabled`，`RENTAL_DEPLOYMENT_LOCK` 指向完整 v2 锁，`RENTAL_PUBLIC_AI_DATA_PACKAGE_DIR` 指向同包的 `public-ai-data`。先执行 [品类初始化](src/ai-fresh-initialize.ts)，再运行 [新装入口](src/ai-fresh-main.ts)。后台使用同一部署锁、数据包及已核标准 Rental 包，执行 `build:fresh`。旧库继续使用原 SQL、原锁与原账，不能直接重跑新装材料。
 
-AI 后置扩展按锁内 Rental 数据版本选择前置：旧 `0.1.0/0.1.1` 保持原范围，`0.1.4` 保留独立的 `>=0.1.4 <0.1.5` 声明，追加调拨的 `0.1.5` 使用 `>=0.1.5 <0.1.6`，追加经营档案的 `0.1.6` 使用 `>=0.1.6 <0.1.7`；其他版本拒绝。准备、运行选择及数据观察使用同一版本，仍核完整迁移摘要与实际物理计划，不改旧 SQL、来源或已发行锁。
+AI 后置扩展按锁内 Rental 数据版本选择前置：旧 `0.1.0/0.1.1` 保持原范围，`0.1.4` 保留独立的 `>=0.1.4 <0.1.5` 声明，追加调拨的 `0.1.5` 使用 `>=0.1.5 <0.1.6`，追加经营档案的 `0.1.6` 使用 `>=0.1.6 <0.1.7`，取得凭证的 `0.1.7` 使用 `>=0.1.7 <0.1.8`，经营批次的 `0.1.8` 使用 `>=0.1.8 <0.1.9`；其他版本拒绝。准备、运行选择及数据观察使用同一版本，仍核完整迁移摘要与实际物理计划，不改旧 SQL、来源或已发行锁。
 
 当前新装扩展为 [20261127000000](prisma/ai-extension/20261127000000-initial.sql)。它只修正 MySQL 对中间 `CHECK` 布尔类型的要求，末态约束与原方案相同；前版 [原 SQL](prisma/ai-extension/20261126000000-initial.sql) 及其 [来源](prisma/ai-extension/provenance.json)保留，不作为可执行的新装文件。
 

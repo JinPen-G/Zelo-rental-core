@@ -49,6 +49,7 @@ import {
 } from "./contracts";
 import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
+import { RentalOperatingLotRepository } from "./mysql-operating-lots";
 import { lockActiveCategoryBinding, replaceCategoryUniqueClaims, validateActiveCategoryWrite, type CategoryWriteBinding } from "./mysql-category-write";
 import { readRentalFulfillmentAdmission } from "./mysql-fulfillment-admission";
 import { bufferedRentalPeriod, peakReservedQuantity, reservedRentalPeriod } from "./occupancy";
@@ -322,6 +323,10 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   activeReservations(tenantId: string, tx?: TTransaction): Promise<ActiveReservationRow[]>;
   readAssetSchedule?: RentalCoreFactRepository<TTransaction>["readAssetSchedule"];
   assetOperatingProfile?: RentalCoreFactRepository<TTransaction>["assetOperatingProfile"];
+  operatingLot?: RentalCoreFactRepository<TTransaction>["operatingLot"];
+  operatingLotReceiptRevision?: RentalCoreFactRepository<TTransaction>["operatingLotReceiptRevision"];
+  operatingLots?: RentalCoreFactRepository<TTransaction>["operatingLots"];
+  commandOperatingLot?: RentalCoreFactRepository<TTransaction>["commandOperatingLot"];
   assetRentalLineage?: RentalCoreFactRepository<TTransaction>["assetRentalLineage"];
   assetOperatingProfileReceiptRevision?: RentalCoreFactRepository<TTransaction>["assetOperatingProfileReceiptRevision"];
   saveAssetOperatingProfile?: RentalCoreFactRepository<TTransaction>["saveAssetOperatingProfile"];
@@ -577,6 +582,14 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   private operatingProfileRepository() {
     return new RentalAssetOperatingProfileRepository(this.store, this.contacts,
       (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId));
+  }
+  private lotRepository() { return new RentalOperatingLotRepository(this.store, this.contacts,
+    (tx, tenantId, id, revision, claimId) => this.acquisitionRepository().operatingLotSource(tx, tenantId, id, revision, claimId)); }
+  operatingLot(tenantId: string, id: string, allowMissing = false) { return this.lotRepository().read(tenantId, id, allowMissing); }
+  async operatingLotReceiptRevision(tenantId: string, id: string, allowMissing: boolean) { return (await this.lotRepository().read(tenantId, id, allowMissing, true))?.record.revision ?? null; }
+  operatingLots(tenantId: string, after?: string, acquisitionId?: string) { return this.lotRepository().list(tenantId, after, acquisitionId); }
+  commandOperatingLot(tenantId: string, id: string, action: import("./operating-lots").LotAction, input: unknown, tx: TTransaction) {
+    return this.lotRepository().command(tenantId, id, action, input, tx);
   }
   private acquisitionRepository() { return new RentalAssetAcquisitionRepository(this.store, this.contacts,
     (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId)); }

@@ -1946,6 +1946,22 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.assetAcquisition) throw new ServiceUnavailableException("取得凭证事实未装配");
     return this.acquisitionRead(tenantId, () => this.factStore.assetAcquisition!(tenantId, id, allowMissing));
   }
+  operatingLot(tenantId: string, id: string, allowMissing = false) {
+    if (!this.factStore.operatingLot) throw new ServiceUnavailableException("经营批次事实未装配");
+    return this.acquisitionRead(tenantId, () => this.factStore.operatingLot!(tenantId, id, allowMissing));
+  }
+  operatingLotReceiptRevision(tenantId: string, id: string, allowMissing: boolean) {
+    this.workspaceOf(tenantId); if (!this.factStore.operatingLotReceiptRevision) throw new ServiceUnavailableException("经营批次原操作未装配");
+    return this.factStore.operatingLotReceiptRevision(tenantId, id, allowMissing);
+  }
+  async operatingLots(tenantId: string, after?: string, acquisitionId?: string) {
+    if (!this.factStore.operatingLots) throw new ServiceUnavailableException("经营批次事实未装配");
+    return (await this.acquisitionRead(tenantId, () => this.factStore.operatingLots!(tenantId, after, acquisitionId)))!;
+  }
+  commandOperatingLot(tenantId: string, id: string, action: import("./operating-lots").LotAction, input: unknown, tx: TTransaction) {
+    this.workspaceOf(tenantId); if (!this.factStore.commandOperatingLot || !tx) throw new ServiceUnavailableException("经营批次原事务未装配");
+    return this.factStore.commandOperatingLot(tenantId, id, action, input, tx);
+  }
   assetAcquisitionReceiptRevision(tenantId: string, id: string, allowMissing: boolean) {
     this.workspaceOf(tenantId);
     if (!this.factStore.assetAcquisitionReceiptRevision) throw new ServiceUnavailableException("取得凭证原操作依据未装配");

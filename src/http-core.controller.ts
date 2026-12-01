@@ -105,6 +105,8 @@ import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { rentalNativeResponse } from "./http-native-response";
 import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
 import { RentalAssetAcquisitionApplication } from "./asset-acquisition-application";
+import { RentalOperatingLotApplication } from "./operating-lot-application";
+import type { LotAction } from "./operating-lots";
 import type { AcquisitionAction } from "./asset-acquisitions";
 import { RentalAssetTransferApplication } from "./asset-transfer-application";
 import type { AssetTransferAction } from "./asset-transfers";
@@ -708,6 +710,17 @@ export class RentalCoreController {
   }
   @Get("stock-receiving-sources") stockReceivingSources(@Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
     return this.service.stockReceivingSources(req.user.tenantId, query);
+  }
+  @Get("operating-lots") operatingLots(@Req() req: AuthenticatedRequest, @Query("after") after?: string, @Query("acquisitionId") acquisitionId?: string) {
+    return this.service.operatingLots(req.user.tenantId, after, acquisitionId);
+  }
+  @Get("operating-lots/:id") operatingLot(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.service.operatingLot(req.user.tenantId, id); }
+  @Post("operating-lots/:id/commands/:action") commandOperatingLot(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("action") action: LotAction, @Body() body: unknown) {
+    return new RentalOperatingLotApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, action, body);
+  }
+  @Get("operating-lots/:id/operations/:operationId") operatingLotReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string,
+    @Param("operationId") operationId: string, @Query("action") action: LotAction) {
+    return new RentalOperatingLotApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
   }
   @Get("asset-acquisitions") assetAcquisitions(@Req() req: AuthenticatedRequest, @Query("offset") offset?: string, @Query("sourceType") sourceType?: string, @Query("sourceId") sourceId?: string) {
     if (offset !== undefined && !/^\d{1,6}$/u.test(offset)) throw new BadRequestException("取得凭证分页无效");

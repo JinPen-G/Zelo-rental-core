@@ -4,6 +4,7 @@ import type { CoreManifest, CorePageDescriptor } from "@rental-os/core-contracts
 import type { PermissionModule, SystemUserRow } from "@rental-os/platform-contracts";
 import { RENTAL_CORE_ID } from "./core-identity";
 import { ACQUISITION_READ_CODES } from "./asset-acquisitions";
+import { LOT_READ_CODES } from "./operating-lots";
 import { ASSET_TRANSFER_READ_CODES } from "./asset-transfers";
 import { ASSET_CONTROL_READ_CODES } from "./asset-controls";
 
@@ -20,6 +21,8 @@ const legacyModules: PermissionModule[] = [
         { code: "rental-core:asset:acquisition:manage", name: "取得凭证录入", description: "草稿、提交核对、取消及原接收关联，不含确认、库存或资金" },
         { code: "rental-core:asset:acquisition:confirm", name: "取得凭证确认", description: "独立核对、退回和追加更正，不确认成本或付款" },
         { code: "rental-core:asset:profile:view", name: "资产经营档案查看", description: "当前资产范围内读取来源、权属登记及修订依据，不含成本利润" },
+        { code: "rental-core:asset:batch:view", name: "经营批次查看", description: "原数量接收份额、谱系与有效区间，不含采购金额及利润" },
+        { code: "rental-core:asset:batch:manage", name: "经营批次登记与拆并", description: "有依据的接收份额及守恒拆并，不修改库存或确认成本" },
         { code: "rental-core:asset:profile:manage", name: "资产经营档案修订", description: "追加来源与权属登记修订，不授予库存、出租、处置或资金权限" },
         { code: "rental-core:asset:transfer:dispatch", name: "车辆调出", description: "按原资产范围及两端地点授权登记在途，不取消订单或改配" },
         { code: "rental-core:asset:transfer:receive", name: "车辆调拨签收", description: "确认到达冻结目的地或已返源，保留其他限制" },
@@ -144,6 +147,8 @@ export const RENTAL_PAGE_ACCESS = {
   assets: workspace("rental-core:asset:view", "资产与库存"),
   "asset-schedule": workspace("rental-core:asset:view", "资产排班"),
   "asset-acquisitions": page("asset-acquisitions", "取得凭证", "workspace", ACQUISITION_READ_CODES),
+  "operating-lots": page("operating-lots", "经营批次", "workspace", LOT_READ_CODES),
+  "operating-lot-detail": page("operating-lot-detail", "经营批次详情", "workspace", LOT_READ_CODES),
   "asset-acquisition-detail": page("asset-acquisition-detail", "取得凭证详情", "workspace", ACQUISITION_READ_CODES),
   "asset-detail": workspace("rental-core:asset:view", "资产详情"),
   "asset-transfers": page("asset-transfers", "车辆调拨", "workspace", ASSET_TRANSFER_READ_CODES),

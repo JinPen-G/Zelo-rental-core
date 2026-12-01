@@ -12,6 +12,7 @@ import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTrans
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { RENTAL_INDUSTRY_FEATURES, requireRentalIndustryEntitlement } from "./industry-entitlements";
 import { readAssetRegistrationSource } from "./mysql-asset-receiving-sources";
+import { OperatingLotRootSchema, type OperatingLotSource } from "./operating-lots";
 import { ACQUISITION_ACTIONS, ACQUISITION_LIMITS, ACQUISITION_READ_CODES, AssetAcquisitionSchema, AcquisitionSourceSchema,
   acquisitionActionSchema, acquisitionWritePermission, type AcquisitionAction, type AcquisitionCommand, type AcquisitionEvent,
   type AcquisitionFields, type AcquisitionOptions, type AcquisitionSource, type AcquisitionView,
@@ -126,6 +127,43 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
   }
   read(tenantId: string, id: string, allowMissing = false) {
     return this.readScoped(tenantId, id, allowMissing, true);
+  }
+  /** 批次登记仅消费原确认版本及有效接收份额；调用方已持Tenant/空间锁，禁止独立事务。 */
+  async operatingLotSource(tx: Tx, tenantId: string, id: string, revision: number, claimId: string): Promise<OperatingLotSource> {
+    const scope = this.scope(tx, tenantId), record = await this.load(tx, tenantId, scope.workspaceId, id, true);
+    if (!record) throw new NotFoundException("取得凭证不在当前范围");
+    await this.visible(tx, scope, record); await this.claims(tx, record);
+    if (record.status !== "confirmed" || record.revision !== revision) throw new ConflictException("取得凭证确认版本已变化");
+    const claim = record.links.find(link => link.id === claimId), line = record.fields.lines.find(line => line.id === claim?.lineId);
+    if (!claim || claim.status !== "active" || claim.source.type !== "stock_receive" || !line?.unit) throw new ConflictException("经营批次须有有效的原数量接收关联及计量单位");
+    const source = await this.source(tx, tenantId, scope.workspaceId, "stock_receive", claim.source.id, true);
+    if (!isDeepStrictEqual({ ...source, label: claim.source.label }, claim.source)) throw new ConflictException("原数量接收来源已变化");
+    const group = await tx.rentalItemGroup.findFirst({ where: { id: line.itemGroupId, tenantId, workspaceId: scope.workspaceId },
+      select: { inventoryMode: true, unit: true } });
+    if (group?.inventoryMode !== "QUANTITY" || group.unit !== line.unit) throw new ConflictException("当前仅数量型原单位可登记经营批次");
+    const names = record.linesContext.find(row => row.lineId === line.id)!;
+    await scope.current();
+    return { acquisitionId: id, acquisitionRevision: record.revision, claimId, lineId: line.id, receiptId: source.id,
+      receiptOperationId: source.operationId!, receiptRecordedAt: source.recordedAt, receivedQuantity: source.quantity, claimQuantity: claim.quantity,
+      itemGroupId: line.itemGroupId, locationId: line.locationId, itemGroupName: names.itemGroupName, locationName: names.locationName,
+      unit: line.unit, currency: record.fields.currency, source: record.fields.source };
+  }
+  private async assertLotSourcesRetained(tx: Tx, before: AssetAcquisition, after: AssetAcquisition) {
+    const rows = await tx.$queryRaw<Array<{ id: string; claimId: string; body: unknown }>>(sql`SELECT id,claimId,body FROM rental_operating_lot_roots
+      WHERE tenantId=${before.tenantId} AND workspaceId=${before.workspaceId} AND acquisitionId=${before.id} ORDER BY id FOR UPDATE`);
+    for (const row of rows) {
+      const parsed = OperatingLotRootSchema.safeParse(decode(row.body));
+      if (!parsed.success || parsed.data.id !== row.id || parsed.data.source.claimId !== row.claimId
+        || parsed.data.tenantId !== before.tenantId || parsed.data.workspaceId !== before.workspaceId || parsed.data.source.acquisitionId !== before.id)
+        throw new ServiceUnavailableException("经营批次原来源不可核验");
+      const claim = after.links.find(link => link.id === row.claimId), original = before.links.find(link => link.id === row.claimId);
+      if (!claim || !original || !isDeepStrictEqual(claim, original) || claim.status !== "active") throw new ConflictException("原接收已登记经营批次，不能撤销来源关联");
+      const line = after.fields.lines.find(line => line.id === original.lineId), previous = before.fields.lines.find(line => line.id === original.lineId)!;
+      const financialFields = (value: AssetAcquisition) => ({ supplierName: value.fields.supplierName, sourceReference: value.fields.sourceReference,
+        source: value.fields.source, occurredAt: value.fields.occurredAt, currency: value.fields.currency });
+      if (!line || !isDeepStrictEqual({ ...line, note: null }, { ...previous, note: null }) || !isDeepStrictEqual(financialFields(before), financialFields(after)))
+        throw new ConflictException("原来源已用于经营批次，数量、金额及取得依据须沿后续来源调整办理，不能覆盖");
+    }
   }
   async receiptRevision(tenantId: string, id: string, allowMissing: boolean) {
     return (await this.readScoped(tenantId, id, allowMissing, false))?.record.revision ?? null;
@@ -333,6 +371,7 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     for (const line of after.fields.lines) if (after.links.filter(link => link.lineId === line.id && link.status === "active").reduce((sum, link) => sum + link.quantity, 0) > line.quantity)
       throw new ConflictException("已关联接收数量超过取得凭证行数量");
     if (!AssetAcquisitionSchema.safeParse(after).success) throw new ServiceUnavailableException("取得凭证结果不完整");
+    if (before && (action === "correct" || action === "void_link")) await this.assertLotSourcesRetained(tx, before, after);
     await this.visible(tx, scope, after); await scope.current();
     if (before) {
       const count = await tx.$executeRaw(sql`UPDATE rental_asset_acquisitions SET revision=${after.revision},status=${after.status},body=${JSON.stringify(after)},updatedAt=${new Date(now)}

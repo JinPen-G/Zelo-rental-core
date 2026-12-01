@@ -93,6 +93,8 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
   // 员工只办理取得资料与接收关联；金额核对/确认/更正留营运端独立权限。
   if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/commands\/(?:save|submit|cancel|link|void_link)$/u.test(path)) return verb === "POST";
   if (path === "/rental/v1/stock-receiving-sources") return verb === "GET";
+  if (/^\/rental\/v1\/operating-lots(?:\/[^/]+(?:\/operations\/[^/]+)?)?$/u.test(path)) return verb === "GET";
+  if (/^\/rental\/v1\/operating-lots\/[^/]+\/commands\/(?:register|restructure)$/u.test(path)) return verb === "POST";
   if (/^\/rental\/v1\/assets\/[^/]+\/operating-profile\/rental-lineage$/u.test(path)) return verb === "GET";
   if (/^\/rental\/v1\/assets\/[^/]+(?:\/status-history)?$/u.test(path)) return verb === "GET" || (verb === "PUT" && !path.endsWith("/status-history"));
   if (/^\/rental\/v1\/stock-dispositions\/[^/]+\/restore$/u.test(path)) return verb === "POST";

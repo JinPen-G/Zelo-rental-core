@@ -176,6 +176,12 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
       </QueryState> : <QueryState loading={detail.isLoading} error={detail.error} onRetry={refresh}>
         {record && <RecordDetailLayout title={record.fields.sourceReference} onBack={() => navigate()}>
           {facts(record)}
+          {record.status === "confirmed" && host.canAccess("rental", RENTAL_CATALOG_PAGES.operatingLots.permissions) && <Button disabled={detail.isFetching} onClick={() => {
+            assertRead(); if (snapshot.current !== record) return;
+            const target = { coreId: "rental", pageId: RENTAL_CATALOG_PAGES.operatingLots.id }, page = live.current.host.pages.get(corePageKey(target.coreId, target.pageId));
+            if (!page || !live.current.host.canAccess(target.coreId, page.definition.permissions)) return;
+            live.current.host.navigate(`${resolveCorePageLocation(live.current.host.pages, target)}?${new URLSearchParams({ acquisitionId: record.id })}`);
+          }}>{t("查看或登记经营批次")}</Button>}
           <Tabs activeKey={tab} onChange={setTab} items={[
             { key: "lines", label: t("凭证行"), children: lineTable(record) },
             { key: "links", label: t("原接收关联"), children: <Table rowKey="id" dataSource={record.links} pagination={{ pageSize: 10 }} columns={[
