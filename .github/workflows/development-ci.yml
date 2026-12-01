@@ -446,6 +446,7 @@ jobs:
           export DATABASE_URL=mysql://offline:offline@127.0.0.1:1/rental_os_offline
           export AI_OFFLINE_WRITE_ROOT="$task" AI_OFFLINE_AUDIT="$COLLAB_TASK/audit.log"
           export TEMP="$task/temporary" TMP="$task/temporary" TMPDIR="$task/temporary" XDG_CACHE_HOME="$task/temporary"
+          export npm_config_cache="$task/npm-cache"
           guard="$task/zelo/tests/fixtures/ai-native/prisma-offline-preload.cjs"
           node --no-compilation-cache --require "$guard" "$task/crm-source/scripts/prepare-workspace.cjs" \
             --platform-repo "$task/zelo" --platform-commit "$ZELO_COMMIT" --commit "$CRM_COMMIT" \
