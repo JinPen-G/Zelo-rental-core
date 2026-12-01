@@ -821,12 +821,14 @@ jobs:
             }
             const mappingIdle = () => waitFor(() => dom('return [...document.querySelectorAll("[aria-label=关联翻页] button")].some(e => !e.disabled && e.getAttribute("aria-busy") !== "true")'), '本次关联读取结束');
             async function fill(selector, value) {
-              // 下拉选择和页面过渡尚未释放时，节点存在并不代表原输入框已可编辑。
+              // Radix下拉退出动画结束前仍屏蔽外部pointer-events；等待原清理完成，不修改控件或弹层状态。
               const element = await waitFor(() => dom(`return [...document.querySelectorAll(arguments[0])].find(e =>
                 e.matches("input,textarea") && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.disabled && !e.readOnly && !e.closest("[inert]")
+                && getComputedStyle(e).pointerEvents !== "none"
                 && !document.querySelector('[role="combobox"][aria-expanded="true"]')) ?? null`, selector), selector), id = element['element-6066-11e4-a52e-4f735466cecf'];
               evidence.browserField = await dom(`const e = arguments[0]; return { selector: arguments[1], tag: e.tagName, type: e.type,
-                visible: e.checkVisibility(), disabled: e.disabled, readOnly: e.readOnly, inert: !!e.closest("[inert]") };`, element, selector);
+                visible: e.checkVisibility(), disabled: e.disabled, readOnly: e.readOnly, inert: !!e.closest("[inert]"),
+                pointerEvents: getComputedStyle(e).pointerEvents };`, element, selector);
               await driver(`${prefix}/element/${id}/clear`, {}); await driver(`${prefix}/element/${id}/value`, { text: value });
               delete evidence.browserField;
             }
