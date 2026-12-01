@@ -3,6 +3,7 @@
 import type { CoreManifest, CorePageDescriptor } from "@rental-os/core-contracts";
 import type { PermissionModule, SystemUserRow } from "@rental-os/platform-contracts";
 import { RENTAL_CORE_ID } from "./core-identity";
+import { ACQUISITION_READ_CODES } from "./asset-acquisitions";
 import { ASSET_TRANSFER_READ_CODES } from "./asset-transfers";
 import { ASSET_CONTROL_READ_CODES } from "./asset-controls";
 
@@ -15,6 +16,9 @@ const legacyModules: PermissionModule[] = [
         { code: "rental-core:catalog:manage", name: "通用商品目录管理" },
         { code: "rental-core:asset:view", name: "通用资产库存查看" },
         { code: "rental-core:asset:manage", name: "通用资产库存管理" },
+        { code: "rental-core:asset:acquisition:view", name: "取得凭证查看", description: "受权地点及本人范围的来源方、金额和原接收关联" },
+        { code: "rental-core:asset:acquisition:manage", name: "取得凭证录入", description: "草稿、提交核对、取消及原接收关联，不含确认、库存或资金" },
+        { code: "rental-core:asset:acquisition:confirm", name: "取得凭证确认", description: "独立核对、退回和追加更正，不确认成本或付款" },
         { code: "rental-core:asset:profile:view", name: "资产经营档案查看", description: "当前资产范围内读取来源、权属登记及修订依据，不含成本利润" },
         { code: "rental-core:asset:profile:manage", name: "资产经营档案修订", description: "追加来源与权属登记修订，不授予库存、出租、处置或资金权限" },
         { code: "rental-core:asset:transfer:dispatch", name: "车辆调出", description: "按原资产范围及两端地点授权登记在途，不取消订单或改配" },
@@ -139,6 +143,8 @@ export const RENTAL_PAGE_ACCESS = {
   "item-groups": workspace("rental-core:catalog:view", "商品目录"),
   assets: workspace("rental-core:asset:view", "资产与库存"),
   "asset-schedule": workspace("rental-core:asset:view", "资产排班"),
+  "asset-acquisitions": page("asset-acquisitions", "取得凭证", "workspace", ACQUISITION_READ_CODES),
+  "asset-acquisition-detail": page("asset-acquisition-detail", "取得凭证详情", "workspace", ACQUISITION_READ_CODES),
   "asset-detail": workspace("rental-core:asset:view", "资产详情"),
   "asset-transfers": page("asset-transfers", "车辆调拨", "workspace", ASSET_TRANSFER_READ_CODES),
   "asset-controls": page("asset-controls", "人工管控中心", "workspace", ASSET_CONTROL_READ_CODES),

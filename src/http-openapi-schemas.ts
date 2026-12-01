@@ -16,6 +16,7 @@ import { ENTERPRISE_COMPONENT_SCHEMAS } from "./http-openapi-enterprise-schemas"
 import { ENTERPRISE_ORDER_DELEGATION_SCHEMAS } from "./http-openapi-enterprise-order-delegation-schemas";
 import { RENTAL_ORDER_COMPONENT_SCHEMAS } from "./http-openapi-rental-order-schemas";
 import { RENTAL_ASSET_SCHEDULE_SCHEMAS } from "./http-openapi-asset-schedule";
+import { RENTAL_ACQUISITION_SCHEMAS } from "./http-openapi-asset-acquisitions";
 import { RENTAL_ASSET_PROFILE_SCHEMAS } from "./http-openapi-asset-operating-profile";
 import { RENTAL_RECEIVING_SOURCE_SCHEMAS } from "./http-openapi-asset-receiving-sources";
 import { RENTAL_ASSET_TRANSFER_SCHEMAS } from "./http-openapi-asset-transfers";
@@ -34,6 +35,7 @@ import { adminContainerRadiusInput, adminControlRadiusInput, storedAdminRadiusSc
 export const RENTAL_HTTP_COMPONENT_SCHEMAS: Record<string, SchemaObject> = {
   ...RENTAL_MARKETING_SCHEMAS,
   ...RENTAL_ASSET_SCHEDULE_SCHEMAS,
+  ...RENTAL_ACQUISITION_SCHEMAS,
   ...RENTAL_ASSET_PROFILE_SCHEMAS,
   ...RENTAL_RECEIVING_SOURCE_SCHEMAS,
   ...RENTAL_ASSET_TRANSFER_SCHEMAS,

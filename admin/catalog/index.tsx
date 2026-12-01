@@ -5,6 +5,7 @@ import { CatalogPage } from "./CatalogPage";
 import { AssetWorkspacePage } from "./AssetWorkspacePage";
 import { AssetSchedulePage } from "./AssetSchedulePage";
 import { AssetDetailPage } from "./AssetDetailPage";
+import { AssetAcquisitionsPage } from "./AssetAcquisitionsPage";
 import { AssetTransfersPage } from "./AssetTransfersPage";
 import { AssetControlsPage } from "./AssetControlsPage";
 import type { RentalCatalogPageContext } from "./page-context";
@@ -30,6 +31,7 @@ export function createRentalCatalogAdminContribution(
   const Assets: CoreRouteComponent = () => <AssetWorkspacePage {...usePageContext()} />;
   const Schedule: CoreRouteComponent = () => <AssetSchedulePage {...usePageContext()} />;
   const Detail: CoreRouteComponent = () => <AssetDetailPage {...usePageContext()} />;
+  const Acquisitions: CoreRouteComponent = () => <AssetAcquisitionsPage {...usePageContext()} />;
   const Transfers: CoreRouteComponent = () => <AssetTransfersPage {...usePageContext()} />;
   const Controls: CoreRouteComponent = () => <AssetControlsPage {...usePageContext()} />;
   return {
@@ -40,6 +42,8 @@ export function createRentalCatalogAdminContribution(
       { ...RENTAL_CATALOG_PAGES.assets, component: Assets },
       { ...RENTAL_CATALOG_PAGES.schedule, component: Schedule },
       { ...RENTAL_CATALOG_PAGES.assetDetail, component: Detail },
+      { ...RENTAL_CATALOG_PAGES.acquisitions, component: Acquisitions },
+      { ...RENTAL_CATALOG_PAGES.acquisitionDetail, component: Acquisitions },
       { ...RENTAL_CATALOG_PAGES.transfers, component: Transfers },
       { ...RENTAL_CATALOG_PAGES.controls, component: Controls },
     ],
