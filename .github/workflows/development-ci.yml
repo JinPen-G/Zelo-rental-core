@@ -800,9 +800,9 @@ jobs:
             await waitFor(() => mappingQueries.some(query => query.cursor), '真实映射后页请求');
             evidence.mappingPages = true;
             // Select the row whose history was actually advanced, including when its ID sorts to page two.
-            let row = await dom('return [...document.querySelectorAll("tr")].find(e => e.innerText.includes("6 ·")) ?? null');
-            if (!row) { await click('关联下一页'); await mappingIdle(); row = await waitFor(() => dom('return [...document.querySelectorAll("tr")].find(e => e.innerText.includes("6 ·")) ?? null'), '原映射'); }
-            const historyButton = await dom('return [...document.querySelectorAll("tr")].find(e => e.innerText.includes("6 ·"))?.querySelectorAll("button")[1] ?? null');
+            let row = await dom('return [...document.querySelectorAll("tr[data-row-id]")].find(e => e.dataset.rowId === arguments[0]) ?? null', mapping.id);
+            if (!row) { await click('关联下一页'); await mappingIdle(); row = await waitFor(() => dom('return [...document.querySelectorAll("tr[data-row-id]")].find(e => e.dataset.rowId === arguments[0]) ?? null', mapping.id), '原映射'); }
+            const historyButton = await dom('return [...document.querySelectorAll("tr[data-row-id]")].find(e => e.dataset.rowId === arguments[0])?.querySelectorAll("button")[1] ?? null', mapping.id);
             await driver(`${prefix}/element/${historyButton['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
             await click('历史下一页'); await mappingIdle(); await click('历史上一页'); await mappingIdle();
             await waitFor(() => historyQueries.some(query => query.beforeRevision), '真实历史后页请求'); evidence.historyPages = true;
