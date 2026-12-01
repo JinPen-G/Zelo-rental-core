@@ -602,8 +602,8 @@ jobs:
           import { writeFileSync } from 'node:fs';
           import { resolve } from 'node:path';
           const task = process.env.COLLAB_TASK, base = 'http://127.0.0.1:3094', web = 'http://127.0.0.1:5196';
-          const history = [], mappingPosts = [], mappingQueries = [], historyQueries = [], evidence = {};
-          let dropMapping = false, dropAdvance = false, advancePosts = 0, browser;
+          const history = [], mappingPosts = [], mappingQueries = [], historyQueries = [], evidence = {}, heldMappings = new Set();
+          let dropMapping = false, mapping201Held = false, dropAdvance = false, advancePosts = 0, browser;
           async function api(path, token, body, status = body === undefined ? 200 : 201, method = body === undefined ? 'GET' : 'POST', key = randomUUID()) {
             const start = Date.now(), response = await fetch(base + path, { method,
               headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -625,8 +625,13 @@ jobs:
               const lose = mapping && dropMapping || advance && dropAdvance;
               if (mapping && lose) dropMapping = false; if (advance && lose) dropAdvance = false;
               const upstream = httpRequest(base + req.url, { method: req.method, headers: { ...req.headers, host: '127.0.0.1:3094' } }, response => {
+                if (lose && mapping && response.statusCode === 201) {
+                  // 沿原客户端已验证的注入：真实201头先到达，扣住正文交原运输超时，避免Chrome空应答自动重试。
+                  mapping201Held = true; heldMappings.add(res); res.once('close', () => heldMappings.delete(res));
+                  res.writeHead(response.statusCode, response.headers); res.flushHeaders(); response.resume(); return;
+                }
                 const result = []; response.on('data', chunk => result.push(chunk)); response.on('end', () => {
-                  if (lose && response.statusCode === 201) { res.destroy(); return; }
+                  if (lose && advance && response.statusCode === 201) { res.destroy(); return; }
                   res.writeHead(response.statusCode, response.headers); res.end(Buffer.concat(result));
                 });
               }); upstream.on('error', () => res.destroy()); upstream.end(bytes);
@@ -818,6 +823,7 @@ jobs:
             await driver(prefix + '/window', { handle: firstWindow }); await click('建立另一条关联'); await mappingForm();
             const beforeUnknown = mappingPosts.length; dropMapping = true; await click('保存显式关联'); await text('关联请求结果待核');
             const originalOperation = await dom('return localStorage.getItem(arguments[0])', operationKey); assert(originalOperation);
+            await waitFor(() => mapping201Held, '已扣住原201正文');
             await driver(prefix + '/window', { handle: secondWindow }); await text('关联请求结果待核'); await click('核对原结果'); await text('已核对原关联结果');
             await driver(prefix + '/window', { handle: firstWindow });
             await waitFor(() => dom('return !document.body.innerText.includes("关联请求结果待核")'), '另一页释放原键');
@@ -854,7 +860,10 @@ jobs:
               crm: process.env.CRM_COMMIT, evidence, requests: history, realHttp: true, browserExecuted: true, syntheticOnly: true }, null, 2));
           } finally {
             try { if (browser) await driver('/session/' + browser.sessionId, undefined, 'DELETE'); }
-            finally { proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve)); }
+            finally {
+              for (const response of heldMappings) response.destroy(); heldMappings.clear();
+              proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
+            }
           }
           NODE
       - name: 保留三仓协作及页面的最少证据
