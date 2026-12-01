@@ -92,7 +92,7 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
     }
     for (const row of byId.values()) if (row.returnReceipt && !byId.has(row.returnReceipt.sourceAllocationId)) throw invalid();
     if (!byId.size || byId.size > 200) throw invalid();
-    const records = await tx.$queryRaw<Array<{ id: string; stage: string; createdAt: Date; revision: number; meta: unknown; available: number | bigint | boolean }>>(sql`
+    const records = await tx.$queryRaw<Array<{ id: string; stage: string; createdAt: Date; revision: number | bigint; meta: unknown; available: number | bigint | boolean }>>(sql`
       SELECT id,stage,createdAt,revision,
         CASE WHEN JSON_EXTRACT(results,'$."__r1InspectionMeta"') IS NULL OR
           OCTET_LENGTH(CAST(JSON_EXTRACT(results,'$."__r1InspectionMeta"') AS CHAR))<=131072
@@ -104,8 +104,10 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
     if (records.length > 200) throw invalid();
     const inspections: RentalAssetRentalLineageOrder["inspections"] = []; let unboundInspectionCount = 0;
     for (const record of records) {
+      // MySQL raw UNSIGNED INT is bigint; expose a checked JSON-safe revision.
+      const revision = typeof record.revision === "number" || typeof record.revision === "bigint" ? Number(record.revision) : NaN;
       if (![true, 1, 1n].includes(record.available) || !assetProfileId.safeParse(record.id).success
-        || !Number.isSafeInteger(record.revision) || record.revision < 1 || !["pickup", "return"].includes(record.stage)) throw invalid();
+        || !Number.isSafeInteger(revision) || revision < 1 || revision > 4294967295 || !["pickup", "return"].includes(record.stage)) throw invalid();
       const parsed = inspectionMeta.safeParse(decode(record.meta) ?? {}); if (!parsed.success) throw invalid();
       const meta = parsed.data, bound: Array<{ allocationId: string; quantity: 1 }> = [];
       for (const item of record.stage === "pickup" ? meta.pickupItems ?? [] : meta.returnedItems ?? []) {
@@ -117,7 +119,7 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
         bound.push({ allocationId: item.allocationId, quantity: 1 });
       }
       if (!bound.length) { unboundInspectionCount++; continue; }
-      inspections.push({ id: record.id, revision: record.revision, stage: record.stage as "pickup" | "return",
+      inspections.push({ id: record.id, revision, stage: record.stage as "pickup" | "return",
         recordedAt: iso(record.createdAt), exchangeId: meta.exchangeId ?? null, allocations: bound });
     }
     orders.push({ orderId: parent.id, orderNo: parent.orderNo, plannedStartAt: iso(parent.startAt),
