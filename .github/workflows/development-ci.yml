@@ -836,8 +836,13 @@ jobs:
             await driver(`${prefix}/element/${accountMenu['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
             await click('退出登录'); await login();
             await driver(prefix + '/window', { handle: secondWindow }); await dom('window.releaseMappingLock();');
-            await driver(prefix + '/window', { handle: firstWindow }); await mappingForm();
+            await waitFor(async () => {
+              const state = await driver(prefix + '/execute/async', { script: 'const done = arguments[arguments.length - 1]; navigator.locks.query().then(done);', args: [] });
+              return ![...state.held, ...state.pending].some(lock => lock.name === operationKey);
+            }, '旧保存已在原页面完成锁回调');
+            await driver(prefix + '/window', { handle: firstWindow });
             assert.equal(mappingPosts.length, beforeQueued); assert.equal(await dom('return localStorage.getItem(arguments[0])', operationKey), null);
+            await mappingForm();
             evidence.queuedSessionChange = { oldIntentNotSent: true, noNewOperationKey: true };
             writeFileSync(resolve(task, 'collaboration-session.png'), Buffer.from(await driver(prefix + '/screenshot'), 'base64'));
             writeFileSync(resolve(task, 'acceptance-report.json'), JSON.stringify({ platform: process.env.ZELO_COMMIT, rental: process.env.GITHUB_SHA,
