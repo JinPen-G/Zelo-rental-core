@@ -5,6 +5,7 @@ import { RENTAL_MARKETING_OPERATIONS } from "./http-openapi-marketing-schemas";
 import { RENTAL_INTEGRATION_LEDGER_HTTP_OPERATIONS } from "./http-openapi-integration-operations";
 import { RENTAL_ACQUISITION_OPERATIONS } from "./http-openapi-asset-acquisitions";
 import { RENTAL_LOT_OPERATIONS } from "./http-openapi-operating-lots";
+import { RENTAL_COMPOSITION_OPERATIONS } from "./http-openapi-fixed-compositions";
 import { RENTAL_ASSET_PROFILE_OPERATIONS } from "./http-openapi-asset-operating-profile";
 import { RENTAL_RECEIVING_SOURCE_OPERATIONS } from "./http-openapi-asset-receiving-sources";
 import { RENTAL_ASSET_TRANSFER_OPERATIONS } from "./http-openapi-asset-transfers";
@@ -1484,6 +1485,7 @@ export const RENTAL_HTTP_OPERATIONS: ContractOperation[] = [
   ...RENTAL_INTEGRATION_LEDGER_HTTP_OPERATIONS,
   ...RENTAL_ACQUISITION_OPERATIONS,
   ...RENTAL_LOT_OPERATIONS,
+  ...RENTAL_COMPOSITION_OPERATIONS,
   ...RENTAL_ASSET_PROFILE_OPERATIONS,
   ...RENTAL_RECEIVING_SOURCE_OPERATIONS,
   ...RENTAL_ASSET_TRANSFER_OPERATIONS,

@@ -148,6 +148,15 @@ export class RentalOperatingLotRepository<Tx extends RentalCoreFactTransaction> 
       await scope.current(); return { rows:records, after:after??null, nextAfter:rows.length>50?records.at(-1)!.id:null };
     },{isolationLevel:"RepeatableRead"});
   }
+  /** 不另开事务；固定组合须同时拥有批次读取权及该批次地点/本人范围。 */
+  async compositionSource(tx:Tx,tenantId:string,id:string,active:boolean,lock=false):Promise<import("./fixed-compositions").CompositionMemberSource>{
+    const scope=this.scope(tx,tenantId);await scope.current();const record=await this.load(tx,scope,id,lock);
+    if(!record)throw new NotFoundException("组合批次成员不在当前范围");
+    if(active&&record.effectiveTo!==null)throw new ConflictException("组合不能采用已结束的批次");
+    await this.roots(tx,scope,record);await this.lineage(tx,scope,record);await scope.current();
+    return {kind:"lot",id,revision:record.revision,label:record.label,itemGroupId:record.itemGroupId,locationId:record.locationId,
+      unit:record.unit,quantity:record.quantity,effectiveFrom:record.effectiveFrom,sourceRecordedAt:record.recordedAt};
+  }
   private async persist(tx:Tx, before:OperatingLot|null, after:OperatingLot, event:Omit<OperatingLotEvent,"before"|"after">) {
     if(!OperatingLotSchema.safeParse(after).success)throw invalid();
     if(before){const count=await tx.$executeRaw(sql`UPDATE rental_operating_lots SET revision=${after.revision},effectiveTo=${new Date(after.effectiveTo!)},body=${JSON.stringify(after)}
@@ -198,6 +207,10 @@ export class RentalOperatingLotRepository<Tx extends RentalCoreFactTransaction> 
       await this.roots(tx,scope,parent);await this.lineage(tx,scope,parent);parents.push(parent);
     }
     const basis=parents[0],same=(row:OperatingLot)=>({itemGroupId:row.itemGroupId,locationId:row.locationId,unit:row.unit,currency:row.currency,owner:row.owner});
+    const composed=await tx.$queryRaw<Array<{memberId:string}>>(sql`SELECT memberId FROM rental_fixed_composition_members
+      WHERE tenantId=${tenantId} AND workspaceId=${scope.workspaceId} AND kind='lot' AND memberId IN (${join(parents.map(row=>row.id))})
+      AND effectiveTo IS NULL LIMIT 1 FOR UPDATE`);
+    if(composed.length)throw new ConflictException("批次仍属于有效固定组合，请先沿原组合结束或重组");
     if(parents.some(row=>!isDeepStrictEqual(same(row),same(basis))))throw new ConflictException("只可合并相同型号、原地点、单位、币种及权属的批次");
     let conserved = false;
     try { conserved = isDeepStrictEqual(lotPortionTotals(parents),lotPortionTotals(change.children)); }

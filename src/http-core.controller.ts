@@ -106,6 +106,8 @@ import { rentalNativeResponse } from "./http-native-response";
 import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
 import { RentalAssetAcquisitionApplication } from "./asset-acquisition-application";
 import { RentalOperatingLotApplication } from "./operating-lot-application";
+import { RentalFixedCompositionApplication } from "./fixed-composition-application";
+import type { CompositionAction, CompositionMemberRef } from "./fixed-compositions";
 import type { LotAction } from "./operating-lots";
 import type { AcquisitionAction } from "./asset-acquisitions";
 import { RentalAssetTransferApplication } from "./asset-transfer-application";
@@ -713,6 +715,18 @@ export class RentalCoreController {
   }
   @Get("operating-lots") operatingLots(@Req() req: AuthenticatedRequest, @Query("after") after?: string, @Query("acquisitionId") acquisitionId?: string) {
     return this.service.operatingLots(req.user.tenantId, after, acquisitionId);
+  }
+  @Get("fixed-compositions") fixedCompositions(@Req() req: AuthenticatedRequest, @Query("after") after?: string) { return this.service.fixedCompositions(req.user.tenantId, after); }
+  @Get("fixed-composition-members/:kind/:id") fixedCompositionMember(@Req() req: AuthenticatedRequest, @Param("kind") kind: CompositionMemberRef["kind"], @Param("id") id: string) {
+    return this.service.fixedCompositionMember(req.user.tenantId, kind, id);
+  }
+  @Get("fixed-compositions/:id") fixedComposition(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.service.fixedComposition(req.user.tenantId, id); }
+  @Post("fixed-compositions/:id/commands/:action") commandFixedComposition(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("action") action: CompositionAction, @Body() body: unknown) {
+    return new RentalFixedCompositionApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, action, body);
+  }
+  @Get("fixed-compositions/:id/operations/:operationId") fixedCompositionReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string,
+    @Param("operationId") operationId: string, @Query("action") action: CompositionAction) {
+    return new RentalFixedCompositionApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
   }
   @Get("operating-lots/:id") operatingLot(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.service.operatingLot(req.user.tenantId, id); }
   @Post("operating-lots/:id/commands/:action") commandOperatingLot(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("action") action: LotAction, @Body() body: unknown) {

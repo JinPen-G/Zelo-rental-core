@@ -50,6 +50,7 @@ import {
 import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
+import { RentalFixedCompositionRepository } from "./mysql-fixed-compositions";
 import { lockActiveCategoryBinding, replaceCategoryUniqueClaims, validateActiveCategoryWrite, type CategoryWriteBinding } from "./mysql-category-write";
 import { readRentalFulfillmentAdmission } from "./mysql-fulfillment-admission";
 import { bufferedRentalPeriod, peakReservedQuantity, reservedRentalPeriod } from "./occupancy";
@@ -324,6 +325,11 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   readAssetSchedule?: RentalCoreFactRepository<TTransaction>["readAssetSchedule"];
   assetOperatingProfile?: RentalCoreFactRepository<TTransaction>["assetOperatingProfile"];
   operatingLot?: RentalCoreFactRepository<TTransaction>["operatingLot"];
+  fixedComposition?: RentalCoreFactRepository<TTransaction>["fixedComposition"];
+  fixedCompositionReceiptRevision?: RentalCoreFactRepository<TTransaction>["fixedCompositionReceiptRevision"];
+  fixedCompositions?: RentalCoreFactRepository<TTransaction>["fixedCompositions"];
+  fixedCompositionMember?: RentalCoreFactRepository<TTransaction>["fixedCompositionMember"];
+  commandFixedComposition?: RentalCoreFactRepository<TTransaction>["commandFixedComposition"];
   operatingLotReceiptRevision?: RentalCoreFactRepository<TTransaction>["operatingLotReceiptRevision"];
   operatingLots?: RentalCoreFactRepository<TTransaction>["operatingLots"];
   commandOperatingLot?: RentalCoreFactRepository<TTransaction>["commandOperatingLot"];
@@ -585,6 +591,16 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   }
   private lotRepository() { return new RentalOperatingLotRepository(this.store, this.contacts,
     (tx, tenantId, id, revision, claimId) => this.acquisitionRepository().operatingLotSource(tx, tenantId, id, revision, claimId)); }
+  private compositionRepository() { return new RentalFixedCompositionRepository(this.store, this.contacts,
+    (tx, tenantId, kind, id, active, lock) => kind === "asset" ? this.operatingProfileRepository().compositionSource(tx, tenantId, id, lock)
+      : this.lotRepository().compositionSource(tx, tenantId, id, active, lock)); }
+  fixedComposition(tenantId: string, id: string, allowMissing = false) { return this.compositionRepository().read(tenantId, id, allowMissing); }
+  async fixedCompositionReceiptRevision(tenantId: string, id: string, allowMissing: boolean) { return (await this.compositionRepository().read(tenantId, id, allowMissing, true))?.record.revision ?? null; }
+  fixedCompositions(tenantId: string, after?: string) { return this.compositionRepository().list(tenantId, after); }
+  fixedCompositionMember(tenantId: string, kind: import("./fixed-compositions").CompositionMemberRef["kind"], id: string) { return this.compositionRepository().member(tenantId, kind, id); }
+  commandFixedComposition(tenantId: string, id: string, action: import("./fixed-compositions").CompositionAction, input: unknown, tx: TTransaction) {
+    return this.compositionRepository().command(tenantId, id, action, input, tx);
+  }
   operatingLot(tenantId: string, id: string, allowMissing = false) { return this.lotRepository().read(tenantId, id, allowMissing); }
   async operatingLotReceiptRevision(tenantId: string, id: string, allowMissing: boolean) { return (await this.lotRepository().read(tenantId, id, allowMissing, true))?.record.revision ?? null; }
   operatingLots(tenantId: string, after?: string, acquisitionId?: string) { return this.lotRepository().list(tenantId, after, acquisitionId); }

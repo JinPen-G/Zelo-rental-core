@@ -6,6 +6,8 @@ import type {
   RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
   RentalAssetRentalLineageView, RentalAssetRentalLineageQuery,
   OperatingLotView, OperatingLotList, LotAction, LotCommand, LotReceipt,
+  FixedCompositionView, FixedCompositionList, CompositionAction, CompositionReceipt, CompositionMemberSource,
+  RegisterComposition, ReviseComposition,
   RentalStockReceivingSourcesQuery, RentalStockReceivingSourcesView,
   RentalAssetTransfer, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions,
   DispatchRentalAssetTransferRequest, RentalAssetTransferCommand,
@@ -41,6 +43,11 @@ export function createRentalCatalogApi(
   const locations = createRentalLocationApi(request);
   const workOrders = createRentalWorkOrderApi(request);
   return {
+    fixedCompositions: (params: { after?: string } = {}, options?: ReadOptions) => request<FixedCompositionList>("/rental/v1/fixed-compositions", { params, ...options }),
+    fixedComposition: (id: string, options?: ReadOptions) => request<FixedCompositionView>(`/rental/v1/fixed-compositions/${encodeURIComponent(id)}`, options),
+    fixedCompositionMember: (kind: "asset" | "lot", id: string, options?: ReadOptions) => request<CompositionMemberSource>(`/rental/v1/fixed-composition-members/${kind}/${encodeURIComponent(id)}`, options),
+    fixedCompositionCommand: (id: string, action: CompositionAction, data: RegisterComposition | ReviseComposition | { operationId: string; expectedRevision: number; reason: string; confirmed: true }) => request<CompositionReceipt>(`/rental/v1/fixed-compositions/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),
+    fixedCompositionReceipt: (id: string, action: CompositionAction, operationId: string) => request<CompositionReceipt>(`/rental/v1/fixed-compositions/${encodeURIComponent(id)}/operations/${encodeURIComponent(operationId)}`, { params: { action } }),
     operatingLots: (params: { after?: string; acquisitionId?: string } = {}, options?: ReadOptions) => request<OperatingLotList>("/rental/v1/operating-lots", { params, ...options }),
     operatingLot: (id: string, options?: ReadOptions) => request<OperatingLotView>(`/rental/v1/operating-lots/${encodeURIComponent(id)}`, options),
     operatingLotCommand: (id: string, action: LotAction, data: LotCommand) => request<LotReceipt>(`/rental/v1/operating-lots/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),

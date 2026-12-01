@@ -57,6 +57,23 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
   read(tenantId: string, assetId: string) {
     return this.readScoped(tenantId, assetId, true);
   }
+  /** 固定组合复用调用方事务的原成员读取权和资产范围；当前名称/地点明确为登记快照。 */
+  async compositionSource(tx: Tx, tenantId: string, assetId: string, lock = false): Promise<import("./fixed-compositions").CompositionMemberSource> {
+    const scope=this.scope(tx,tenantId,assetId,false),identity=this.contacts.getRequestIdentity() as Partial<RequestIdentity>;
+    if(!identity.permissions?.some(code=>["rental-core:asset:view","rental-core:asset:manage","*"].includes(code)))throw new ForbiddenException("组合成员需要当前资产读取权限");
+    await scope.current();
+    if(lock)await tx.$queryRaw(sql`SELECT id FROM rental_assets WHERE tenantId=${tenantId} AND workspaceId=${scope.workspaceId} AND id=${assetId} FOR UPDATE`);
+    const asset=await this.asset(tx,tenantId,scope.workspaceId,assetId);
+    const rows=await tx.$queryRaw<Row[]>(sql`SELECT tenantId,workspaceId,assetId,revision,body FROM rental_asset_operating_profiles
+      WHERE tenantId=${tenantId} AND workspaceId=${scope.workspaceId} AND assetId=${assetId} ${lock?sql`FOR UPDATE`:sql``}`);
+    if(rows.length!==1)throw new ConflictException("单件成员须先登记经营档案");
+    const profile=this.profile(rows[0],tenantId,scope.workspaceId,assetId);
+    const group=await tx.rentalItemGroup.findFirst({where:{id:asset.itemGroupId,tenantId,workspaceId:scope.workspaceId},select:{unit:true}});
+    if(!group?.unit)throw new ConflictException("单件成员计量单位缺失");
+    await scope.current();
+    return {kind:"asset",id:assetId,revision:profile.revision,label:asset.assetNo,itemGroupId:asset.itemGroupId,locationId:asset.locationId,
+      unit:group.unit,quantity:1,effectiveFrom:profile.effectiveFrom,sourceRecordedAt:profile.recordedAt};
+  }
   rentalLineage(tenantId: string, assetId: string, input: RentalAssetRentalLineageQuery, orderWhere: () => Prisma.RentalOrderWhereInput) {
     const query = AssetRentalLineageQuerySchema.safeParse(input);
     if (!query.success) throw new BadRequestException("资产租赁追溯分页引用无效");
