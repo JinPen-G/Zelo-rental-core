@@ -810,7 +810,13 @@ jobs:
             }
             const text = value => waitFor(() => dom('return document.body.innerText.includes(arguments[0])', value), value);
             async function click(label) {
-              const element = await waitFor(() => dom('return [...document.querySelectorAll("button,[role=menuitem]")].find(e => e.checkVisibility() && !e.disabled && e.getAttribute("aria-disabled") !== "true" && e.innerText.trim() === arguments[0]) ?? null', label), label);
+              // Arc按钮的动画文字与读屏标签并存；按原语义标签定位，排除重复动画和独立状态提示。
+              const element = await waitFor(() => dom(`return [...document.querySelectorAll("button,[role=menuitem]")].find(e => {
+                if (!e.checkVisibility() || e.disabled || e.getAttribute("aria-disabled") === "true") return false;
+                const label = e.cloneNode(true);
+                label.querySelectorAll('[aria-hidden="true"],[role="status"]').forEach(node => node.remove());
+                return (e.getAttribute("aria-label") ?? label.textContent).trim() === arguments[0];
+              }) ?? null`, label), label);
               await driver(`${prefix}/element/${element['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
             }
             const mappingIdle = () => waitFor(() => dom('return [...document.querySelectorAll("[aria-label=关联翻页] button")].some(e => !e.disabled && e.getAttribute("aria-busy") !== "true")'), '本次关联读取结束');
