@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ZELO_COMMIT: ee70967b965f3c87055ef91c9a3c3f3585bcc342
+  ZELO_COMMIT: d67e6fb420a282677dd33be79167c17d8a5700d3
 
 jobs:
   development-build:

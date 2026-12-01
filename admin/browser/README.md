@@ -12,6 +12,8 @@ const session = createRentalBrowserAdminSession({ baseURL: "/api" });
 
 已有宿主可用 `queries` 传入 `createAdminSessionQueries` 返回的原实例。返回的 `runtime`、`getSnapshot`、`subscribe`、认证方法和运输共享 `useAuthStore`，公共应用使用同一个 `queryClient`。会话实例在宿主组合入口创建一次，退出或热更新销毁时调用 `dispose()` 释放监听和旧请求。[公共查询边界](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/packages/platform-admin/src/runtime/session-queries.ts>) · [原会话窄入口](<../browser-api.ts>) · [公共应用组合](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/packages/platform-admin/src/application-context.ts>)
 
+普通 Rental 宿主未选装联邦登录，返回的 `federation` 明确为 `undefined`。公共应用沿原密码登录、Auth、运输和会话生命周期运行。
+
 `createRentalBrowserAdminHost` 将该实例接入十二组页面，提供原头像、企业申请和管理附件、型号图片、CSV、客户预览、组织映射权限及开业账号导航。公共应用的 `session` 使用这个浏览器实例，页面贡献使用返回的 `contexts`，并以 `Provider` 包住应用。[浏览器装配](<../browser-host.tsx>) · [统一页面贡献](<../index.tsx>)
 
 装配时提供原登录品牌默认文案及显式品类治理展示开关。`OrderFactsEntry`、会员 AI 组件和治理 AI/Copilot 组件沿原类型化接点按需提供。订单缺 AI 展示时显示装配状态，普通业务继续使用同一页面。各组件的真实权限、模型和批准仍归原入口。

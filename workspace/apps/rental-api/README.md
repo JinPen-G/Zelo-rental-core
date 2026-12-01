@@ -30,7 +30,7 @@ node scripts/package-rental-host.cjs --development --repo <Zelo目录> --reposit
 
 ### 历史 AI 快照的固定兼容覆盖
 
-[源码清单](../../../rental.source.json) 的 `freshAiCompatibility` 登记三份 [Rental 覆盖源码](../../../compatibility/fresh-ai/)。准备器先完整校验 `ce0abd68583889c07a5aa52bee287396b81a349a` 的 821 份旧 AI 服务源码及原摘要，再核每个目标的原文件摘要与固定 Rental 提交中的覆盖摘要。仅底座 `0.3.0`、公共 AI 数据 SDK `0.2.15` 的显式 `--fresh-ai` 组合选用这些覆盖。普通与历史组合仍取原快照。开发来源回执 `development.workspace.json` 同时记录补片的 Rental 仓库、完整提交、路径、摘要及被覆盖的原来源，后续运行包沿同一准备和打包入口生成。
+[源码清单](https://github.com/JinPen-G/Zelo-rental-core/blob/7d4629235f8b27387400376966e140ec448e8c5b/rental.source.json) 的 `freshAiCompatibility` 登记三份 [Rental 覆盖源码](https://github.com/JinPen-G/Zelo-rental-core/tree/7d4629235f8b27387400376966e140ec448e8c5b/compatibility/fresh-ai/)。准备器先完整校验 `ce0abd68583889c07a5aa52bee287396b81a349a` 的 821 份旧 AI 服务源码及原摘要，再核每个目标的原文件摘要与固定 Rental 提交中的覆盖摘要。仅底座 `0.3.0`、公共 AI 数据 SDK `0.2.15` 的显式 `--fresh-ai` 组合选用这些覆盖。普通与历史组合仍取原快照。开发来源回执 `development.workspace.json` 同时记录补片的 Rental 仓库、完整提交、路径、摘要及被覆盖的原来源，后续运行包沿同一准备和打包入口生成。
 
 支付与核心事实适配通过 `@rental-os/rental-core/server-fact-context` 复用原 ALS 的 `getRentalHumanRequestIdentity`，服务主体在进入人类业务上下文前明确拒绝。历史工作中心的 `diagnostics` 沿当前 Task 原读取权限复核；该宿主尚无诊断参加者，返回 `AI_RESOURCE_UNAVAILABLE`，实际诊断结果需由正式宿主登记提供。
 
