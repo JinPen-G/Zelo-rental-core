@@ -584,6 +584,36 @@ jobs:
           trap cleanup EXIT INT TERM
           node node_modules/prisma/build/index.js migrate deploy --schema apps/rental-api/prisma-deployment/schema.prisma
           node apps/platform-api/dist/initialize.js
+          # 普通新装也须显式执行原品类初始化；复用正式双Core模块及其唯一Client，关闭后才启动HTTP。
+          node - <<'NODE'
+          const assert = require('node:assert/strict'), fs = require('node:fs');
+          const { NestFactory } = require('@nestjs/core');
+          const { CoreDeploymentLockSchema } = require('@rental-os/core-contracts');
+          const { initializeRentalCategories, readRentalCategoryInitialization } = require('@rental-os/rental-core/initialize-categories');
+          const { RENTAL_HOST_ASSEMBLY } = require('@rental-os/rental-api/app-module');
+          const { RentalDatabaseClient } = require('./apps/rental-api/dist/database.js');
+          const { rentalCrmCollaborationModule } = require('./apps/crm-api/dist-collaboration/rental-collaboration.js');
+          (async () => {
+            const lock = CoreDeploymentLockSchema.parse(JSON.parse(fs.readFileSync(process.env.RENTAL_DEPLOYMENT_LOCK)));
+            const app = await NestFactory.createApplicationContext(rentalCrmCollaborationModule(lock), { logger: false });
+            try {
+              const database = app.get(RentalDatabaseClient), host = app.get(RENTAL_HOST_ASSEMBLY);
+              await database.$transaction(async transaction => {
+                const admin = await transaction.user.findUnique({ where: { id: 'user_saas_admin' }, include: { tenant: true } });
+                assert(admin?.isSaasAdmin && admin.isActive && admin.tenant.code === 'platform' && admin.tenant.status === 'ACTIVE');
+                const catalogue = host.coreReadSources;
+                // composeRentalCrmCollaboration返回同一Rental宿主，不以迁移数量冒充真实物理观察。
+                for (const id of ['rental', 'crm']) await catalogue.catalogueForTransaction(transaction).availability.requireAvailable(id, admin.tenantId);
+                const result = await initializeRentalCategories(transaction, { actorId: admin.id, now: new Date() });
+                const added = result.categories.filter(item => !item.existed).map(item => item.code);
+                if (added.length) await transaction.operationLog.create({ data: { userId: admin.id, tenantId: admin.tenantId,
+                  action: 'rental.categories.initialized', detail: { operator: 'deployment', categories: added } } });
+                assert.equal((await readRentalCategoryInitialization(transaction)).state, 'initialized');
+              }, { isolationLevel: 'Serializable' });
+            } finally { await app.close(); }
+            console.log('普通双Core新装：原品类初始化及当前原账/物理观察通过。');
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
           setsid node apps/crm-api/dist-collaboration/rental-collaboration-main.js > "$task/api.log" 2>&1 &
           echo "$!" > "$task/api.pid"
           curl -fsS --retry 20 --retry-delay 1 --retry-connrefused --max-time 3 http://127.0.0.1:3094/api/health > /dev/null
