@@ -130,6 +130,7 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
   const lineTable = (value: AssetAcquisition) => <Table rowKey="id" dataSource={value.fields.lines} pagination={false} columns={[
     { title: t("型号"), render: (_value, row) => value.linesContext.find(item => item.lineId === row.id)?.itemGroupName },
     { title: t("接收地点"), render: (_value, row) => value.linesContext.find(item => item.lineId === row.id)?.locationName },
+    { title: t("计量单位"), render: (_value, row) => row.unit ?? t("历史单位待核") },
     { title: t("凭证数量"), dataIndex: "quantity" }, { title: t("已关联数量"), render: (_value, row) => value.links.filter(link => link.lineId === row.id && link.status === "active").reduce((sum, link) => sum + link.quantity, 0) },
     ...([["amount", "含费用总额"], ["taxAmount", "其中税额"], ["freightAmount", "其中运费"], ["installationAmount", "其中安装费"]] as const).map(([name, label]) =>
       ({ title: t(label), render: (_value: unknown, row: Fields["lines"][number]) => money(row[name], value.fields.currency) })),

@@ -28,9 +28,17 @@ export function AcquisitionFields({ options, original }: { options: AcquisitionO
       {rows.map((field, index) => {
         const originalLine = original?.fields.lines.find(line => line.id === lines?.[field.name]?.id);
         const linked = Boolean(originalLine && original?.links.some(link => link.lineId === originalLine.id));
+        const currentUnit = options.groups.find(group => group.id === lines?.[field.name]?.itemGroupId)?.unit;
         return <ListSection key={field.key} title={`${t("凭证行")} ${index + 1}`} extra={<Button disabled={rows.length <= 1 || linked} onClick={() => remove(field.name)}>{t("移除此行")}</Button>}>
           <Form.Item name={[field.name, "id"]} hidden><Input /></Form.Item>
-          <Form.Item name={[field.name, "itemGroupId"]} label={t("型号")} rules={[{ required: true }]}><Select showSearch optionFilterProp="label" disabled={linked} options={choice(options.groups)} /></Form.Item>
+          <Form.Item name={[field.name, "itemGroupId"]} label={t("型号")} rules={[{ required: true }]}><Select showSearch optionFilterProp="label" disabled={linked} options={choice(options.groups)}
+            onChange={(id: string) => form.setFieldValue(["fields", "lines", field.name, "unit"], options.groups.find(group => group.id === id)?.unit)} /></Form.Item>
+          <Form.Item name={[field.name, "unit"]} label={t("计量单位")} rules={[{ required: true, whitespace: true }]}
+            extra={t("单位随本次凭证登记保存，不折算数量；原接收未记录历史单位时不据此补造。")}>
+            <Input readOnly />
+          </Form.Item>
+          {(!lines?.[field.name]?.unit || !linked && lines[field.name].unit !== currentUnit) && <Button disabled={!currentUnit}
+            onClick={() => form.setFieldValue(["fields", "lines", field.name, "unit"], currentUnit)}>{t("核对当前型号单位")}</Button>}
           <Form.Item name={[field.name, "locationId"]} label={t("接收地点")} rules={[{ required: true }]}><Select showSearch optionFilterProp="label" disabled={linked} options={choice(options.locations)} /></Form.Item>
           <Form.Item name={[field.name, "quantity"]} label={t("凭证数量")} rules={[{ required: true }]}><InputNumber min={1} max={10_000_000} precision={0} /></Form.Item>
           {([["amount", "含费用总额"], ["taxAmount", "其中税额"], ["freightAmount", "其中运费"], ["installationAmount", "其中安装费"]] as const).map(([name, label]) =>

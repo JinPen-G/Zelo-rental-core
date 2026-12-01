@@ -12,6 +12,8 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const instant = z.string().datetime({ offset: true });
 export const acquisitionMoney = z.number().finite().min(0).max(1_000_000_000).refine(value => value === roundMoney(value), "金额须使用原两位小数精度");
 export const AcquisitionLineSchema = z.object({ id: z.string().uuid(), itemGroupId: assetProfileId, locationId: assetProfileId,
+  // 旧正文缺少单位时保留缺失；只有显式保存/更正才登记本次核对的型号单位。
+  unit: text(191).optional(),
   quantity: z.number().int().min(1).max(10_000_000), amount: acquisitionMoney.nullable(), taxAmount: acquisitionMoney.nullable(),
   freightAmount: acquisitionMoney.nullable(), installationAmount: acquisitionMoney.nullable(), note: text(500).nullable()
 }).strict().superRefine((line, ctx) => {
@@ -71,7 +73,7 @@ export type AssetAcquisition = z.infer<typeof AssetAcquisitionSchema>;
 export interface AcquisitionEvent { action: AcquisitionAction; operationId: string; reason: string; before: AssetAcquisition | null; after: AssetAcquisition }
 export interface AcquisitionView { record: AssetAcquisition; history: AcquisitionEvent[]; historyTruncated: boolean; timeZone: string }
 export interface AcquisitionList { rows: AssetAcquisition[]; hasMore: boolean; offset: number; timeZone: string }
-export interface AcquisitionOptions { groups: Array<{ id: string; name: string }>; locations: Array<{ id: string; name: string }>;
+export interface AcquisitionOptions { groups: Array<{ id: string; name: string; unit: string }>; locations: Array<{ id: string; name: string }>;
   sources: AcquisitionSource[]; sourcesTruncated: boolean; sourceOffset: number; timeZone: string }
 export type AcquisitionReceipt = { status: "unknown" } | { status: "committed"; operationId: string; action: AcquisitionAction; id: string; revision: number }
   | { status: "rejected"; operationId: string; action: AcquisitionAction; id: string; expectedRevision: number; message: string };

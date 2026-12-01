@@ -171,7 +171,7 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
       await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx,
         { tenantId, workspaceId: scope.workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
       await scope.current();
-      const groups = await tx.rentalItemGroup.findMany({ where: { tenantId, workspaceId: scope.workspaceId }, select: { id: true, name: true, inventoryMode: true }, take: 1001, orderBy: { id: "asc" } });
+      const groups = await tx.rentalItemGroup.findMany({ where: { tenantId, workspaceId: scope.workspaceId }, select: { id: true, name: true, unit: true, inventoryMode: true }, take: 1001, orderBy: { id: "asc" } });
       const locations = await tx.rentalFulfillmentLocation.findMany({ where: { tenantId, workspaceId: scope.workspaceId,
         ...(scope.locations ? { id: { in: scope.locations } } : {}) }, select: { id: true, name: true }, take: 1001, orderBy: { id: "asc" } });
       if (groups.length > 1000 || locations.length > 1000) throw new ServiceUnavailableException("取得凭证引用选项超过读取上限");
@@ -192,7 +192,9 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
           sourcesTruncated = entries.length > 50;
         }
       }
-      await scope.current(); return { groups: groups.map(({ id, name }) => ({ id, name })), locations, sources, sourcesTruncated, sourceOffset };
+      if (groups.some(group => !group.unit?.trim() || group.unit !== group.unit.trim() || group.unit.length > 191))
+        throw new ServiceUnavailableException("型号计量单位不可读取");
+      await scope.current(); return { groups: groups.map(({ id, name, unit }) => ({ id, name, unit })), locations, sources, sourcesTruncated, sourceOffset };
     }, { isolationLevel: "RepeatableRead" });
   }
   private async lineContext(tx: Tx, scope: ReturnType<RentalAssetAcquisitionRepository<Tx>["scope"]>, tenantId: string, fields: AcquisitionFields) {
@@ -205,6 +207,19 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
       result.push({ lineId: line.id, itemGroupName: group.name, locationName: location.name });
     }
     return result;
+  }
+  private async assertUnits(tx: Tx, tenantId: string, workspaceId: string, fields: AcquisitionFields, before?: AssetAcquisition | null) {
+    for (const line of fields.lines) {
+      if (!line.unit) throw new BadRequestException("请核对并登记凭证行计量单位");
+      const original = before?.fields.lines.find(row => row.id === line.id);
+      // 已关联行的既有单位不随现行型号改名；金额更正不重写原数量口径。
+      if (original?.unit && before?.links.some(link => link.lineId === line.id)) {
+        if (line.unit !== original.unit) throw new ConflictException("已有接收历史的计量单位不可改写");
+        continue;
+      }
+      const group = await tx.rentalItemGroup.findFirst({ where: { id: line.itemGroupId, tenantId, workspaceId }, select: { unit: true } });
+      if (!group || group.unit !== line.unit) throw new ConflictException("型号计量单位已变化，请重新核对凭证行");
+    }
   }
   async command(tenantId: string, id: string, action: AcquisitionAction, value: unknown, tx: Tx): Promise<AssetAcquisition> {
     if (!idSchema.safeParse(id).success || !ACQUISITION_ACTIONS.includes(action)) throw new BadRequestException("取得凭证操作无效");
@@ -223,6 +238,7 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     if (action === "save" || action === "correct") {
       if (action === "save" && before && before.status !== "draft" || action === "correct" && before?.status !== "confirmed") throw new ConflictException("当前凭证状态不能修改正文");
       const fields = (parsed.data as SaveAcquisition).fields;
+      await this.assertUnits(tx, tenantId, scope.workspaceId, fields, before);
       if (fields.occurredAt && Date.parse(fields.occurredAt) > Date.parse(now)) throw new BadRequestException("取得发生时间不能在未来");
       if (before?.links.length && (fields.currency !== before.fields.currency || before.links.some(link => {
         const old = before.fields.lines.find(line => line.id === link.lineId)!, next = fields.lines.find(line => line.id === link.lineId);
@@ -244,6 +260,7 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
         if (after.links.length >= ACQUISITION_LIMITS.links) throw new ConflictException("原接收关联超过当前凭证上限");
         const link = parsed.data as LinkAcquisition, line = after.fields.lines.find(row => row.id === link.lineId);
         if (!line) throw new BadRequestException("取得凭证行不存在");
+        await this.assertUnits(tx, tenantId, scope.workspaceId, { ...after.fields, lines: [line] });
         const source = await this.source(tx, tenantId, scope.workspaceId, link.sourceType, link.sourceId, true); scope.location(source.locationId);
         if (source.itemGroupId !== line.itemGroupId || source.locationId !== line.locationId) throw new ConflictException("原接收来源与凭证行目标不一致");
         const occupied = await tx.$queryRaw<Array<{ quantity: number }>>(sql`SELECT quantity FROM rental_asset_acquisition_claims
@@ -262,6 +279,7 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
       }
     }
     await this.lineContext(tx, scope, tenantId, after.fields);
+    if (action === "submit" || action === "confirm") await this.assertUnits(tx, tenantId, scope.workspaceId, after.fields);
     if (["pending_review", "confirmed"].includes(after.status) && (!after.fields.evidenceReference || after.fields.lines.some(line => line.amount === null)))
       throw new BadRequestException("提交及确认须有核对依据与各行总额，未知拆分继续保留待核");
     for (const line of after.fields.lines) if (after.links.filter(link => link.lineId === line.id && link.status === "active").reduce((sum, link) => sum + link.quantity, 0) > line.quantity)

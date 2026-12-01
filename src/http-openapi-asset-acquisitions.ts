@@ -14,11 +14,13 @@ const sourceType: SchemaObject = { type: "string", enum: ["asset_onboarding", "s
 const array = (items: SchemaObject, maxItems?: number): SchemaObject => ({ type: "array", items, ...(maxItems ? { maxItems } : {}) });
 const obj = (fields: Record<string, SchemaObject>) => objectOf(fields, Object.keys(fields), false);
 const quantity: SchemaObject = { type: "integer", minimum: 1, maximum: 10_000_000 };
-const line = obj({ id: uuid, itemGroupId: id, locationId: id, quantity, amount: money, taxAmount: money, freightAmount: money,
-  installationAmount: money, note: { ...text(500), nullable: true } });
+const line = objectOf({ id: uuid, itemGroupId: id, locationId: id, unit: text(191), quantity, amount: money, taxAmount: money, freightAmount: money,
+  installationAmount: money, note: { ...text(500), nullable: true } }, ["id", "itemGroupId", "locationId", "quantity", "amount", "taxAmount", "freightAmount", "installationAmount", "note"], false);
 const fields = obj({ supplierName: text(200), sourceReference: text(200), source: { type: "string", enum: ["purchased", "entrusted", "leased", "other"] },
   occurredAt: { ...instant, nullable: true }, currency: { type: "string", enum: [...RENTAL_CURRENCY_CODES] },
   evidenceReference: { ...text(1000), nullable: true }, note: { ...text(1000), nullable: true }, lines: { ...array(line, 30), minItems: 1 } });
+const writeFields: SchemaObject = { ...fields, properties: { ...fields.properties,
+  lines: { ...array({ ...line, required: [...(line.required ?? []), "unit"] }, 30), minItems: 1 } } };
 const source = obj({ type: sourceType, id, scopeBasis: { type: "string", enum: ["current_asset", "original_receipt"] },
   assetId: { ...id, nullable: true }, assetNo: { ...text(191), nullable: true }, itemGroupId: id, locationId: id, recordedAt: instant,
   quantity: { ...quantity, maximum: 2_147_483_647 }, operationId: { ...id, nullable: true }, label: text(300) });
@@ -31,12 +33,12 @@ const record = obj({ id: uuid, tenantId: id, workspaceId: id, revision: { ...rev
 const command = { operationId: operation, expectedRevision: revision, reason: text(500), confirmed: { type: "boolean", enum: [true] } as SchemaObject };
 export const RENTAL_ACQUISITION_SCHEMAS: Record<string, SchemaObject> = {
   AssetAcquisition: record,
-  AcquisitionCommand: { oneOf: [obj(command), obj({ ...command, fields }), obj({ ...command, lineId: uuid, sourceType, sourceId: id, quantity }),
-    obj({ ...command, linkId: uuid })], description: "save/correct须fields；link须lineId/sourceType/sourceId/quantity；void_link须linkId；其余只接受共同命令字段。可空金额/资料须明确null。含费用总额包含运装，税额为其中税额；凭证确认不确认成本或付款。" },
+  AcquisitionCommand: { oneOf: [obj(command), obj({ ...command, fields: writeFields }), obj({ ...command, lineId: uuid, sourceType, sourceId: id, quantity }),
+    obj({ ...command, linkId: uuid })], description: "save/correct须fields且每行明确unit；link须lineId/sourceType/sourceId/quantity；void_link须linkId；其余只接受共同命令字段。历史正文unit可缺失，读取不补填。可空金额/资料须明确null。含费用总额包含运装，税额为其中税额；凭证确认不确认成本或付款。" },
   AcquisitionView: obj({ record: ref("AssetAcquisition"), history: array(obj({ action, operationId: operation, reason: text(500),
     before: { ...record, nullable: true }, after: ref("AssetAcquisition") }), 50), historyTruncated: { type: "boolean" }, timeZone: text(100) }),
   AcquisitionList: obj({ rows: array(ref("AssetAcquisition"), 50), hasMore: { type: "boolean" }, offset: revision, timeZone: text(100) }),
-  AcquisitionOptions: obj({ groups: array(obj({ id, name: text(200) }), 1000), locations: array(obj({ id, name: text(200) }), 1000),
+  AcquisitionOptions: obj({ groups: array(obj({ id, name: text(200), unit: text(191) }), 1000), locations: array(obj({ id, name: text(200) }), 1000),
     sources: array(source, 50), sourcesTruncated: { type: "boolean" }, sourceOffset: revision, timeZone: text(100) }),
   AcquisitionReceipt: { oneOf: [obj({ status: { type: "string", enum: ["unknown"] } }), obj({ status: { type: "string", enum: ["committed"] },
     operationId: operation, action, id: uuid, revision: { ...revision, minimum: 1 } }), obj({ status: { type: "string", enum: ["rejected"] },

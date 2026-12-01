@@ -31,5 +31,11 @@ export const rentalAcquisitionMessages = {
   "记录可核对的原凭证或线下材料编号；此处不上传文件，也不确认付款。": "Record a verifiable original document or offline reference. This field does not upload a file or confirm payment.",
   "各行金额为含运装费用的总额；税额是其中税额。未知金额留空，提交核对前补齐总额。": "Each line total includes freight and installation. Tax is an included amount. Leave unknown amounts blank and complete totals before submitting for verification.",
   "上一页": "Previous page", "下一页": "Next page", "修订履历": "Revision history", "型号": "Model", "草稿": "Draft", "操作失败": "Action failed", "确认时间": "Confirmed at",
-  "查看关联取得凭证": "View linked acquisitions"
+  "查看关联取得凭证": "View linked acquisitions",
+  "计量单位": "Quantity unit", "历史单位待核": "Historical unit unverified", "核对当前型号单位": "Verify the current model unit",
+  "单位随本次凭证登记保存，不折算数量；原接收未记录历史单位时不据此补造。": "The unit is retained with this document revision, without quantity conversion. It does not reconstruct a missing historical receipt unit.",
+  "请核对并登记凭证行计量单位": "Verify and record the quantity unit for each document line",
+  "已有接收历史的计量单位不可改写": "The unit of a line with receipt history cannot be changed",
+  "型号计量单位已变化，请重新核对凭证行": "The model unit changed. Reload and verify the document line.",
+  "型号计量单位不可读取": "The model quantity unit could not be read"
 };
