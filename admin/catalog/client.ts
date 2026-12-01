@@ -21,6 +21,7 @@ import type {
   RentalAssetControl, RentalAssetControlType, RentalAssetControlOptions, RentalAssetControlReceipt, RentalAssetControlEvent,
   RentalAssetControlCommand, CreateRentalAssetControlRequest, EmergencyRentalAssetControlRequest,
   ExtendRentalAssetControlRequest, SaveRentalAssetControlTypeRequest, RentalWorkOrderAssignee,
+  CreateAcquisitionEvidenceRequest, AcquisitionEvidenceFile, AcquisitionEvidenceObservation,
   CreateAssetControlEvidenceRequest, AssetControlEvidenceFile, AssetControlEvidenceObservation,
 } from "@rental-os/rental-core";
 import { createRentalOrderApi } from "../orders/client";
@@ -78,6 +79,12 @@ export function createRentalCatalogApi(
     finishAssetTransfer: (id: string, action: "receive" | "return_to_source", data: RentalAssetTransferCommand) =>
       request<RentalAssetTransferReceipt>(`/rental/v1/asset-transfers/${encodeURIComponent(id)}/${action === "receive" ? "receive" : "return-to-source"}`, { method: "post", data }),
     assetControls: (assetId?: string, options?: ReadOptions) => request<RentalAssetControl[]>("/rental/v1/asset-controls", { params: { assetId }, ...options }),
+    acquisitionEvidence: (id: string, options?: ReadOptions) => request<AcquisitionEvidenceFile[]>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/evidence`, options),
+    createAcquisitionEvidence: (id: string, data: CreateAcquisitionEvidenceRequest, options?: ReadOptions) => request<FileUploadSessionSummary>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/evidence/uploads`, { method: "post", data, ...options }),
+    completeAcquisitionEvidence: (id: string, sessionId: string, checksum: string, options?: ReadOptions) => request<AcquisitionEvidenceFile>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/evidence/uploads/${encodeURIComponent(sessionId)}/complete`, { method: "post", data: { checksum }, ...options }),
+    observeAcquisitionEvidence: (id: string, operationId: string, options?: ReadOptions) => request<AcquisitionEvidenceObservation>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/evidence/operations/${encodeURIComponent(operationId)}`, options),
+    reconcileAcquisitionEvidence: (id: string, operationId: string, options?: ReadOptions) => request<AcquisitionEvidenceObservation>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/evidence/operations/${encodeURIComponent(operationId)}/reconcile`, { method: "post", ...options }),
+    downloadAcquisitionEvidence: (id: string, fileId: string, options?: ReadOptions) => request<FileDownloadUrlSummary>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/evidence/${encodeURIComponent(fileId)}/download-url`, options),
     assetControlEvidence: (id: string, options?: ReadOptions) => request<AssetControlEvidenceFile[]>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence`, options),
     createControlEvidence: (id: string, data: CreateAssetControlEvidenceRequest, options?: ReadOptions) => request<FileUploadSessionSummary>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/uploads`, { method: "post", data, ...options }),
     completeControlEvidence: (id: string, sessionId: string, checksum: string, options?: ReadOptions) => request<AssetControlEvidenceFile>(`/rental/v1/asset-controls/${encodeURIComponent(id)}/evidence/uploads/${encodeURIComponent(sessionId)}/complete`, { method: "post", data: { checksum }, ...options }),

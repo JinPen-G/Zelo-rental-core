@@ -19,6 +19,7 @@ import { ClientChannelProfileController, MiniProgramChannelController, WebsiteCh
 import { MembershipController } from "./http-membership.controller";
 import { CustomerAvatarController } from "./http-customer-avatar.controller";
 import { FilesController } from "./http-files.controller";
+import { AcquisitionEvidenceController } from "./http-acquisition-evidence.controller";
 import { AssetControlEvidenceController } from "./http-asset-control-evidence.controller";
 import { StaffAuthController, type RentalStaffAuthHttpApplication } from "./http-staff-auth.controller";
 import { StaffUploadsController, type RentalStaffUploadsDatabase, type RentalStaffUploadsStorage, type RentalStaffUploadObservationParser, type RentalStaffInspectionEvidence } from "./http-staff-uploads.controller";
@@ -73,7 +74,7 @@ export const RENTAL_HTTP_CONTROLLERS = [
   StaffAuthController, CategoryGovernanceController, CategoryAdoptionPreparationController,
   MembershipController, EnterpriseWorkflowsController, EnterpriseReadController, EnterpriseMerchantController,
   EnterpriseRentalHandoffMerchantController, CustomerAvatarController, RentalCoreController, RentalBusinessController,
-  WorkspaceCapabilityController, FilesController, AssetControlEvidenceController, StaffUploadsController, StaffOfflinePaymentController,
+  WorkspaceCapabilityController, FilesController, AssetControlEvidenceController, AcquisitionEvidenceController, StaffUploadsController, StaffOfflinePaymentController,
   ClientApiController, MiniProgramChannelController, ClientChannelProfileController, WebsiteChannelProfileController,
 ];
 
@@ -131,7 +132,7 @@ export {
   StaffAuthController, CategoryGovernanceController, CategoryAdoptionPreparationController,
   MembershipController, EnterpriseWorkflowsController, EnterpriseReadController, EnterpriseMerchantController,
   EnterpriseRentalHandoffMerchantController, CustomerAvatarController, RentalCoreController, RentalBusinessController,
-  WorkspaceCapabilityController, FilesController, AssetControlEvidenceController, StaffUploadsController, StaffOfflinePaymentController,
+  WorkspaceCapabilityController, FilesController, AssetControlEvidenceController, AcquisitionEvidenceController, StaffUploadsController, StaffOfflinePaymentController,
   ClientApiController, MiniProgramChannelController, ClientChannelProfileController, WebsiteChannelProfileController,
 };
 

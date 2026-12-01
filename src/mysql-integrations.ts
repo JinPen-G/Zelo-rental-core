@@ -75,6 +75,8 @@ export class MysqlRentalIntegrationRepository implements RentalIntegrationStorag
     tenantId = requireRequestTenantId()
   ): Promise<FileAssetSummary> {
     if (input.uploadScene?.trim() === RENTAL_EXCHANGE_INSPECTION_MEDIA_SCENE) throw new BadRequestException("不能直接登记专用换货影像");
+    if (input.businessType?.trim() === "rental_asset_acquisition" || input.uploadScene?.trim() === "asset-acquisition-evidence")
+      throw new BadRequestException("取得凭证附件须经原文件上传和内容冻结，不可直接登记");
     if (input.businessType?.trim() === ASSET_CONTROL_EVIDENCE_BINDING.businessType || input.uploadScene?.trim() === ASSET_CONTROL_EVIDENCE_BINDING.uploadScene)
       throw new BadRequestException("管控附件须经原文件上传和内容冻结，不可直接登记");
     // This is still only the original simulation metadata insert. Its parent

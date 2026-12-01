@@ -581,6 +581,9 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
     (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId)); }
   assetAcquisition(tenantId: string, id: string, allowMissing = false) { return this.acquisitionRepository().read(tenantId, id, allowMissing); }
   assetAcquisitionReceiptRevision(tenantId: string, id: string, allowMissing: boolean) { return this.acquisitionRepository().receiptRevision(tenantId, id, allowMissing); }
+  readFileAssetAcquisition(tenantId: string, id: string, tx: TTransaction, purpose: "ordinary" | "original_result", revision?: number) {
+    return this.acquisitionRepository().fileReference(tenantId, id, tx, purpose, revision);
+  }
   assetAcquisitions(tenantId: string, offset: number, sourceType?: string, sourceId?: string) { return this.acquisitionRepository().list(tenantId, offset, sourceType, sourceId); }
   assetAcquisitionOptions(tenantId: string, itemGroupId?: string, locationId?: string, sourceOffset = 0) { return this.acquisitionRepository().options(tenantId, itemGroupId, locationId, sourceOffset); }
   commandAssetAcquisition(tenantId: string, id: string, action: AcquisitionAction, input: unknown, tx: TTransaction) {

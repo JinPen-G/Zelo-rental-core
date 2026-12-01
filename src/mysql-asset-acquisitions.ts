@@ -6,6 +6,8 @@ import { sqltag as sql, join } from "@prisma/client/runtime/library";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { frozenFileContentHash } from "@rental-os/platform-contracts/file-content-binding";
+import { ACQUISITION_EVIDENCE_BINDING } from "./acquisition-evidence";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { RENTAL_INDUSTRY_FEATURES, requireRentalIndustryEntitlement } from "./industry-entitlements";
@@ -78,6 +80,49 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     const expected = record.links.map(link => ({ id: link.id, acquisitionId: record.id, lineId: link.lineId, sourceType: link.source.type,
       sourceId: link.source.id, quantity: link.quantity, status: link.status })).sort((a, b) => a.id.localeCompare(b.id));
     if (!isDeepStrictEqual(claims, expected)) throw new ServiceUnavailableException("取得凭证与原来源关联账不一致");
+  }
+  /** 文件原修订也须在当前范围，后继正文改地点不能开放旧范围的证据。 */
+  private async visibleFileRevision(tx: Tx, scope: ReturnType<RentalAssetAcquisitionRepository<Tx>["scope"]>, record: AssetAcquisition, revision: number) {
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision > record.revision) throw new ConflictException("附件原凭证修订无效");
+    const rows = await tx.$queryRaw<Array<{ body: unknown }>>(sql`SELECT body FROM rental_asset_acquisition_events
+      WHERE tenantId=${record.tenantId} AND workspaceId=${record.workspaceId} AND acquisitionId=${record.id} AND revision=${revision}`);
+    const event = rows.length === 1 ? decode(rows[0].body) as AcquisitionEvent : undefined;
+    const parsed = AssetAcquisitionSchema.safeParse(event?.after);
+    if (!parsed.success || parsed.data.id !== record.id || parsed.data.tenantId !== record.tenantId || parsed.data.workspaceId !== record.workspaceId
+      || parsed.data.revision !== revision) throw new ServiceUnavailableException("附件缺少原凭证修订");
+    await this.visible(tx, scope, parsed.data);
+  }
+  /** 只供文件参加者复用调用方事务；original_result仅放行原操作观察/冻结归档，不能返回凭证正文。 */
+  async fileReference(tenantId: string, id: string, tx: Tx, purpose: "ordinary" | "original_result", revision?: number) {
+    const scope = this.scope(tx, tenantId);
+    await lockRentalBusinessTenant(tx, tenantId);
+    if (purpose === "ordinary") await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx,
+      { tenantId, workspaceId: scope.workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+    const spaces = await tx.$queryRaw<Array<{ id: string }>>(sql`SELECT id FROM business_workspaces WHERE tenantId=${tenantId} AND id=${scope.workspaceId} LOCK IN SHARE MODE`);
+    if (spaces.length !== 1) throw new ForbiddenException("取得凭证经营空间已变化");
+    const record = await this.load(tx, tenantId, scope.workspaceId, id, true);
+    if (!record) throw new NotFoundException("取得凭证不在当前范围");
+    await this.visible(tx, scope, record); await this.claims(tx, record);
+    if (revision !== undefined) await this.visibleFileRevision(tx, scope, record, revision);
+    await scope.current(); return { id: record.id, revision: record.revision, status: record.status };
+  }
+  private async assertEvidence(tx: Tx, scope: ReturnType<RentalAssetAcquisitionRepository<Tx>["scope"]>, record: AssetAcquisition) {
+    const ids = record.fields.evidenceFileIds;
+    if (!ids?.length) return;
+    type File = Pick<Prisma.FileAssetGetPayload<{}>, "id" | "tenantId" | "businessModule" | "businessType" | "businessId" | "uploadScene"
+      | "status" | "storageProvider" | "storageKey" | "checksum" | "metadata">;
+    const rows = await tx.$queryRaw<File[]>(sql`SELECT id,tenantId,businessModule,businessType,businessId,uploadScene,status,storageProvider,storageKey,checksum,metadata
+      FROM FileAsset WHERE tenantId=${record.tenantId} AND id IN (${join([...ids].sort())}) ORDER BY id LOCK IN SHARE MODE`);
+    if (rows.length !== ids.length) throw new ConflictException("凭证附件缺失或尚未完成");
+    for (const row of rows) {
+      row.metadata = decode(row.metadata) as File["metadata"];
+      const meta = row.metadata as Record<string, unknown> | null;
+      if (!ids.includes(row.id) || row.tenantId !== record.tenantId || row.businessModule !== ACQUISITION_EVIDENCE_BINDING.businessModule
+        || row.businessType !== ACQUISITION_EVIDENCE_BINDING.businessType || row.uploadScene !== ACQUISITION_EVIDENCE_BINDING.uploadScene
+        || row.businessId !== record.id || row.status !== "active" || meta?.workspaceId !== record.workspaceId
+        || !frozenFileContentHash(row) || meta.acquisitionContentHash !== frozenFileContentHash(row)) throw new ConflictException("凭证附件绑定或冻结内容无效");
+      await this.visibleFileRevision(tx, scope, record, Number(meta.acquisitionRevision));
+    }
   }
   read(tenantId: string, id: string, allowMissing = false) {
     return this.readScoped(tenantId, id, allowMissing, true);
@@ -238,6 +283,8 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     if (action === "save" || action === "correct") {
       if (action === "save" && before && before.status !== "draft" || action === "correct" && before?.status !== "confirmed") throw new ConflictException("当前凭证状态不能修改正文");
       const fields = (parsed.data as SaveAcquisition).fields;
+      // 老客户端未携带新增字段时保留原清单；删除须显式提交清单并记录更正前像。
+      if (fields.evidenceFileIds === undefined && before?.fields.evidenceFileIds !== undefined) fields.evidenceFileIds = [...before.fields.evidenceFileIds];
       await this.assertUnits(tx, tenantId, scope.workspaceId, fields, before);
       if (fields.occurredAt && Date.parse(fields.occurredAt) > Date.parse(now)) throw new BadRequestException("取得发生时间不能在未来");
       if (before?.links.length && (fields.currency !== before.fields.currency || before.links.some(link => {
@@ -280,7 +327,8 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     }
     await this.lineContext(tx, scope, tenantId, after.fields);
     if (action === "submit" || action === "confirm") await this.assertUnits(tx, tenantId, scope.workspaceId, after.fields);
-    if (["pending_review", "confirmed"].includes(after.status) && (!after.fields.evidenceReference || after.fields.lines.some(line => line.amount === null)))
+    if (["save", "correct", "submit", "confirm"].includes(action)) await this.assertEvidence(tx, scope, after);
+    if (["pending_review", "confirmed"].includes(after.status) && ((!after.fields.evidenceReference && !after.fields.evidenceFileIds?.length) || after.fields.lines.some(line => line.amount === null)))
       throw new BadRequestException("提交及确认须有核对依据与各行总额，未知拆分继续保留待核");
     for (const line of after.fields.lines) if (after.links.filter(link => link.lineId === line.id && link.status === "active").reduce((sum, link) => sum + link.quantity, 0) > line.quantity)
       throw new ConflictException("已关联接收数量超过取得凭证行数量");

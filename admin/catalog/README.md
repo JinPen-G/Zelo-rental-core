@@ -141,4 +141,14 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 
 [仓储](../../src/mysql-asset-acquisitions.ts)在原幂等事务内提交正文、范围索引、关联账和事件，[恢复驱动](asset-acquisition-operation.ts)在发请求前持久保存本人/空间的原键、动作、目标和修订。浏览器存储/Web Locks不可用不派发；unknown、认证失败或断线不换键重发，只查询原收据。确认后刷新失败只重读资料，旧修订的收据不被新修订替代。
 
-原单件经营档案和[库存接收浏览](StockReceivingSourcesPanel.tsx)提供受权凭证导航。当前材料依据为人工记录的原凭证/线下引用，不伪装已上传附件或已核银行流水；文件ACL、成本/支出归集另沿原任务接入。数据要求见[追加迁移说明](../../prisma/README.md#资产取得凭证开发数据)。离线编译/源行为与CI空库不代替真实登录页面、业务并发、现有库升级或真实存储验收。
+原单件经营档案和[库存接收浏览](StockReceivingSourcesPanel.tsx)提供受权凭证导航。核对依据可使用真实线下材料引用或本凭证已完成附件；两者均不证明银行付款。成本/支出归集仍由后续正式业务确认。数据要求见[追加迁移说明](../../prisma/README.md#资产取得凭证开发数据)。离线编译/源行为与CI空库不代替真实登录页面、业务并发、现有库升级或真实存储验收。
+
+[附件面板](AcquisitionEvidencePanel.tsx)沿原公共文件服务上传 jpeg/png/webp/PDF，单份不超过20 MiB，每凭证最多200份进行中或已完成附件。先保存草稿取得稳定ID，再上传；草稿上传需manage，已确认凭证补件需营运端confirm，待核对或已取消时不接受新附件。上传声明绑定原凭证修订、本人原键与内容摘要，当前修订变化后不能继续派发新内容。原文件能力未配置时明确不可用，不生成模拟成功。
+
+上传与正文选择分开。保存草稿或追加更正时，`fields.evidenceFileIds`显式选择最多30份已冻结的本凭证附件；提交/确认在同事务重新核验原文件、当前凭证与上传时原修订的地点/本人/关联资产范围。已确认修订不随新上传改变，后续更正保留原清单前像；取消选择不删除文件。旧历史未记录清单时保持缺失，旧客户端省略字段时保留既有清单，明确空数组才表示未选。缺失或不可读的附件显示原引用及原因，不补占位材料。
+
+专用[文件参加者](../../src/file-application-acquisition.ts)由同一原Auth、事实仓储和文件存储实例装配，HTTP位于`/api/rental/v1/asset-acquisitions/:acquisitionId/evidence`：GET列表、POST`uploads`、POST`uploads/:sessionId/complete`、GET`operations/:operationId`、POST`operations/:operationId/reconcile`、GET`:fileId/download-url`。普通读写与下载核当前ALC权益及原业务权限，通用文件接口不能代替专用入口或删除正式证据。原清理只处理未完成上传及已完成暂存对象。
+
+[浏览器恢复](acquisition-evidence-operation.ts)在每个运输步骤前保留相同原引用。unknown只观察，不生成新上传地址或重传；明确核验仅读取已占用的原冻结目标。Pro到期或凭证状态改变后，当前仍有原对象权限的本人可以观察原键，持原动作权限者可归档已有冻结结果，不因此改变已确认凭证清单。详情不可读时仍保留本地原键核对入口；Core停用没有新增放行。下载需当前范围、原文件审计和有效HTTPS引用。
+
+本片沿开发数据0.1.7的原JSON正文和公共文件表，不增加SQL或修改旧发行。选入新字段后，旧应用的严格正文解析器可能拒绝该修订；回退须使用能读取该正文的候选或原备份方案，不能删除字段、文件或原履历来伪造兼容。
