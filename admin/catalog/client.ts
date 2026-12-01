@@ -5,6 +5,7 @@ import type {
   AcquisitionList, AcquisitionView, AcquisitionOptions, AcquisitionAction, AcquisitionReceipt, AcquisitionCommand, SaveAcquisition, LinkAcquisition, VoidAcquisitionLink,
   RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
   RentalAssetRentalLineageView, RentalAssetRentalLineageQuery,
+  OperatingLotView, OperatingLotList, LotAction, LotCommand, LotReceipt,
   RentalStockReceivingSourcesQuery, RentalStockReceivingSourcesView,
   RentalAssetTransfer, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions,
   DispatchRentalAssetTransferRequest, RentalAssetTransferCommand,
@@ -40,6 +41,10 @@ export function createRentalCatalogApi(
   const locations = createRentalLocationApi(request);
   const workOrders = createRentalWorkOrderApi(request);
   return {
+    operatingLots: (params: { after?: string; acquisitionId?: string } = {}, options?: ReadOptions) => request<OperatingLotList>("/rental/v1/operating-lots", { params, ...options }),
+    operatingLot: (id: string, options?: ReadOptions) => request<OperatingLotView>(`/rental/v1/operating-lots/${encodeURIComponent(id)}`, options),
+    operatingLotCommand: (id: string, action: LotAction, data: LotCommand) => request<LotReceipt>(`/rental/v1/operating-lots/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),
+    operatingLotReceipt: (id: string, action: LotAction, operationId: string) => request<LotReceipt>(`/rental/v1/operating-lots/${encodeURIComponent(id)}/operations/${encodeURIComponent(operationId)}`, { params: { action } }),
     acquisitions: (params: { offset?: number; sourceType?: string; sourceId?: string } = {}, options?: ReadOptions) => request<AcquisitionList>("/rental/v1/asset-acquisitions", { params, ...options }),
     acquisition: (id: string, options?: ReadOptions) => request<AcquisitionView>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}`, options),
     acquisitionOptions: (params: { itemGroupId?: string; locationId?: string; sourceOffset?: number } = {}, options?: ReadOptions) => request<AcquisitionOptions>("/rental/v1/asset-acquisition-options", { params, ...options }),

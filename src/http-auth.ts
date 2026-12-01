@@ -6,6 +6,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import type { SystemUserRow } from "@rental-os/platform-contracts";
 import { RentalCategoryCode, type RentalCapability } from "./contracts";
 import { ASSET_PROFILE_READ_CODES } from "./asset-operating-profile";
+import { LOT_READ_CODES } from "./operating-lots";
 import { ASSET_TRANSFER_READ_CODES } from "./asset-transfers";
 import { ASSET_CONTROL_READ_CODES } from "./asset-controls";
 import type { RentalAuthService } from "./auth-service";
@@ -897,6 +898,8 @@ function requiredPermissions(method: string, path: string) {
   if (path === "/rental/v1/stock-operations") {
     return ["rental-core:asset:manage"];
   }
+  if (/^\/rental\/v1\/operating-lots(?:\/[^/]+(?:\/operations\/[^/]+)?)?$/u.test(path)) return method === "GET" ? [...LOT_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
+  if (/^\/rental\/v1\/operating-lots\/[^/]+\/commands\/(?:register|restructure)$/u.test(path)) return method === "POST" ? ["rental-core:asset:batch:manage"] : [UNMATCHED_ROUTE_PERMISSION];
   if (/^\/rental\/v1\/assets\/[^/]+\/operating-profile\/rental-lineage$/u.test(path))
     return method === "GET" ? [...ASSET_PROFILE_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
   if (/^\/rental\/v1\/assets\/[^/]+\/operating-profile(?:\/operations\/[^/]+)?$/u.test(path))

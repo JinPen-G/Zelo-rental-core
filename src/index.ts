@@ -6,6 +6,7 @@ export * from "./asset-controls";
 export * from "./asset-transfers";
 export * from "./asset-operating-profile";
 export * from "./asset-rental-lineage";
+export * from "./operating-lots";
 export * from "./asset-receiving-sources";
 export * from "./asset-acquisitions";
 export * from "./acquisition-evidence";

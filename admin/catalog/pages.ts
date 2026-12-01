@@ -60,6 +60,14 @@ export const RENTAL_CATALOG_PAGES = {
     permissions: rentalPagePermissions("asset-transfers"),
     menu: { group: RENTAL_WORK_ORDER_PAGES.workOrders.menu.group, order: RENTAL_WORK_ORDER_PAGES.workOrders.menu.order - 2 },
   },
+  operatingLots: {
+    id: "operating-lots", path: "/operating-lots", title: { default: "经营批次", translations: { "en-US": "Operating lots" } },
+    permissions: rentalPagePermissions("operating-lots"), menu: { group: RENTAL_WORK_ORDER_PAGES.workOrders.menu.group, order: RENTAL_WORK_ORDER_PAGES.workOrders.menu.order - .5 },
+  },
+  operatingLotDetail: {
+    id: "operating-lot-detail", path: "/operating-lots/:lotId", parent: "operating-lots",
+    title: { default: "经营批次详情", translations: { "en-US": "Operating lot details" } }, permissions: rentalPagePermissions("operating-lot-detail"),
+  },
   controls: {
     id: "asset-controls", path: "/asset-controls",
     title: { default: "人工管控中心", translations: { "en-US": "Asset controls" } },
