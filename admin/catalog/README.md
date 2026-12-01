@@ -106,6 +106,8 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 
 ## 单件资产经营档案
 
+本节、原登记/接收来源及取得凭证属于行业扩展的资产生命周期方向，默认关闭。普通读取与新办理先核原订阅的`rental.industry.asset-lifecycle`有效权益，再核各自业务权限和当前范围；没有目录、未开通或核验不可用时拒绝。当前仍有对象读取权限的本人原操作收据可独立核对，不能借此浏览普通详情或增加Core停用例外。原物理资产、基础库存、车辆运营和营销入口保持各自原规则。[八方向与开通依据](../../README.md)
+
 [资产详情的经营档案](AssetOperatingProfilePanel.tsx)消费原资产身份与当前保管地点，登记自购/托管/租入/其他/待核来源、所有权人类别与名称、取得/启用/资料生效时间、可空币种、来源依据编号和说明。未知值明确为null，不自动设成自有、零成本或当前时间。单件资产不限品类；数量型库存尚无真实批次来源时不提供经营档案，不虚构单件或批次利润。
 
 资产页仍需原`asset:view|manage`，档案另核`asset.profile:view|manage`；HTTP沿当前租户、空间、地点及本人资产可见性。普通资产查看不开放权属登记内容，管理权不含成本、利润、资金、出租或出售授权。页面以服务端营业时区录入与展示，缺失/失败/受限分开；历史补录保存实际登记时间及声明生效时间，不生成历史库存事件。来源依据当前为人工引用，未验证为采购凭证或法律权属，文件与金额随后沿取得凭证接入。
@@ -122,4 +124,19 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 
 [库存流水](StockOperationsPanel.tsx)的“查看原始入库来源”打开[只读来源浏览](StockReceivingSourcesPanel.tsx)，消费`GET /api/rental/v1/stock-receiving-sources`。它只接受原`receive/single`正数量与完整前后余额，排除盘点增加、调拨、归还、养护释放。使用原流水ID和operationId定位，展示真实已收数量、原型号/地点ID及明确标注的当前名称；batchLabel只是原手工标签，不推导批次余额或剩余成本。[领域合同](../../src/asset-receiving-sources.ts) · [仓储](../../src/mysql-asset-receiving-sources.ts) · [HTTP合同](../../src/http-openapi-asset-receiving-sources.ts)
 
-筛选`itemGroupId/locationId`与当前租户、空间和原地点范围取交集，游标绑定原筛选及记录截止，单页1～100条，默认50。每页独立使用RepeatableRead并复验当前身份；分页不是跨请求长事务或全历史导出，不显示截取数据的全量总额。营业时区来自原空间配置。普通库存读取权限可看来源，不包含采购金额、供应商资料或内部成本；员工仅开放同一GET，Core停用原善后集合保持。页面刷新/失败/空结果/撤权分别呈现，库存作业成功后使来源查询失效。该来源切片没有新增数据表、写入、迁移或付款动作。
+筛选`itemGroupId/locationId`与当前租户、空间和原地点范围取交集，游标绑定原筛选及记录截止，单页1～100条，默认50。每页独立使用RepeatableRead并复验当前身份；分页不是跨请求长事务或全历史导出，不显示截取数据的全量总额。营业时区来自原空间配置。开通资产生命周期方向后，原库存读取权限可看来源，不包含采购金额、供应商资料或内部成本；员工仅开放同一GET，Core停用原善后集合保持。页面刷新/失败/空结果/撤权分别呈现，库存作业成功后使来源查询失效。该来源切片没有新增数据表、写入、迁移或付款动作。
+
+
+## 资产取得凭证
+
+[列表和注册详情](AssetAcquisitionsPage.tsx)位于`/asset-acquisitions`与`/asset-acquisitions/:acquisitionId`，分别显示凭证行、分批原接收关联与最近50次修订；历史前后像保留原金额、数量、原因和操作号。录入使用[原表单驱动](../orders/useOrderEditor.ts)及公共UIArc的日期、表格、抽屉和确认入口，营业时点按服务端空间时区转换。权限不足、失败、空结果和未知金额分别展示；分页不提供全历史汇总。
+
+独立权限`asset.acquisition:view/manage/confirm`映射原`rental-core:asset:acquisition:*`。manage负责草稿、提交、取消及原接收关联；confirm负责确认、退回和追加更正。普通资产查看不开放来源方/金额；服务端始终核当前租户、空间、地点、own创建者以及关联资产的原范围。员工接口只放行读取及manage动作，核对类动作留营运端。Core停用没有新增善后放行。
+
+[正式合同](../../src/asset-acquisitions.ts)与[HTTP说明](../../src/http-openapi-asset-acquisitions.ts)供给`GET asset-acquisitions`、`GET asset-acquisition-options`、`GET asset-acquisitions/:id`、`POST asset-acquisitions/:id/commands/:action`及`GET asset-acquisitions/:id/operations/:operationId?action=...`，均在`/api/rental/v1`。列表每页50条，候选按型号/地点每页50条；原来源筛选只收窄范围。来源编号及手工批次标签不能代替内部身份。单件原事件未记历史型号/地点时，明确为关联时当前资产范围；数量接收保留原流水范围。
+
+凭证可有最多30行、200条关联历史。行总额包含运装费用，税额是其中税额；缺失保持null，提交核对须补总额和依据。确认、成本核定、付款与实际入库分别办理。每次关联同时检查本行余量和原实收余量，同一实收可按明确数量合法拆分到多行，超过原量拒绝；撤销只追加原关联的撤销事实，不减少库存或退款。更正有接收历史的行时保留其目标/币种，不将已收数量改小。数量层级不伪称真实批次利润。
+
+[仓储](../../src/mysql-asset-acquisitions.ts)在原幂等事务内提交正文、范围索引、关联账和事件，[恢复驱动](asset-acquisition-operation.ts)在发请求前持久保存本人/空间的原键、动作、目标和修订。浏览器存储/Web Locks不可用不派发；unknown、认证失败或断线不换键重发，只查询原收据。确认后刷新失败只重读资料，旧修订的收据不被新修订替代。
+
+原单件经营档案和[库存接收浏览](StockReceivingSourcesPanel.tsx)提供受权凭证导航。当前材料依据为人工记录的原凭证/线下引用，不伪装已上传附件或已核银行流水；文件ACL、成本/支出归集另沿原任务接入。数据要求见[追加迁移说明](../../prisma/README.md#资产取得凭证开发数据)。离线编译/源行为与CI空库不代替真实登录页面、业务并发、现有库升级或真实存储验收。

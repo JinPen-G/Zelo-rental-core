@@ -1,6 +1,7 @@
 /** 原 Web/员工/客户权限及受信只读租约的单源实现。
  * 宿主提供原发布常量及同一认证/数据库；规则不从 HTTP 输入注册，构造不启动业务。 */
 import { ForbiddenException, UnauthorizedException, type CanActivate, type ExecutionContext } from "@nestjs/common";
+import { ACQUISITION_ACTIONS, ACQUISITION_READ_CODES, acquisitionWritePermission, type AcquisitionAction } from "./asset-acquisitions";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { SystemUserRow } from "@rental-os/platform-contracts";
 import { RentalCategoryCode, type RentalCapability } from "./contracts";
@@ -880,6 +881,12 @@ function requiredPermissions(method: string, path: string) {
       ? ["rental-core:maintenance:view", "rental-core:asset:view", "rental-core:asset:manage"]
       : ["rental-core:maintenance:review", "rental-core:asset:manage"];
   }
+  if (path === "/rental/v1/asset-acquisitions" || path === "/rental/v1/asset-acquisition-options"
+    || /^\/rental\/v1\/asset-acquisitions\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path))
+    return method === "GET" ? [...ACQUISITION_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
+  const acquisitionCommand = path.match(/^\/rental\/v1\/asset-acquisitions\/[^/]+\/commands\/([^/]+)$/u);
+  if (acquisitionCommand) return method === "POST" && ACQUISITION_ACTIONS.includes(acquisitionCommand[1] as AcquisitionAction)
+    ? [acquisitionWritePermission(acquisitionCommand[1] as AcquisitionAction)] : [UNMATCHED_ROUTE_PERMISSION];
   if (path === "/rental/v1/stock-ledger" || path === "/rental/v1/stock-receiving-sources") {
     return method === "GET" ? ["rental-core:asset:view", "rental-core:asset:manage"] : ["rental-core:asset:manage"];
   }

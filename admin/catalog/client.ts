@@ -2,6 +2,7 @@
 import type { AdminRequestOptions, AdminRuntime } from "@rental-os/platform-admin/runtime";
 import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-os/platform-contracts/files";
 import type {
+  AcquisitionList, AcquisitionView, AcquisitionOptions, AcquisitionAction, AcquisitionReceipt, AcquisitionCommand, SaveAcquisition, LinkAcquisition, VoidAcquisitionLink,
   RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
   RentalStockReceivingSourcesQuery, RentalStockReceivingSourcesView,
   RentalAssetTransfer, RentalAssetTransferEvent, RentalAssetTransferReceipt, RentalAssetTransferOptions,
@@ -37,6 +38,12 @@ export function createRentalCatalogApi(
   const locations = createRentalLocationApi(request);
   const workOrders = createRentalWorkOrderApi(request);
   return {
+    acquisitions: (params: { offset?: number; sourceType?: string; sourceId?: string } = {}, options?: ReadOptions) => request<AcquisitionList>("/rental/v1/asset-acquisitions", { params, ...options }),
+    acquisition: (id: string, options?: ReadOptions) => request<AcquisitionView>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}`, options),
+    acquisitionOptions: (params: { itemGroupId?: string; locationId?: string; sourceOffset?: number } = {}, options?: ReadOptions) => request<AcquisitionOptions>("/rental/v1/asset-acquisition-options", { params, ...options }),
+    acquisitionCommand: (id: string, action: AcquisitionAction, data: AcquisitionCommand | SaveAcquisition | LinkAcquisition | VoidAcquisitionLink) =>
+      request<AcquisitionReceipt>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),
+    acquisitionReceipt: (id: string, action: AcquisitionAction, operationId: string) => request<AcquisitionReceipt>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/operations/${encodeURIComponent(operationId)}`, { params: { action } }),
     assetOperatingProfile: (assetId: string, options?: ReadOptions) => request<RentalAssetOperatingProfileView>(`/rental/v1/assets/${encodeURIComponent(assetId)}/operating-profile`, options),
     stockReceivingSources: (params: RentalStockReceivingSourcesQuery = {}, options?: ReadOptions) =>
       request<RentalStockReceivingSourcesView>("/rental/v1/stock-receiving-sources", { params, ...options }),

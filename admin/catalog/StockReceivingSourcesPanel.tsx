@@ -1,11 +1,13 @@
 /** 原数量接收来源浏览；每页独立复验当前范围，分页不暗示已取得全部历史或真实批次余额。 */
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { corePageKey, resolveCorePageLocation } from "@rental-os/core-contracts";
 import { QueryState, useCorePageHost } from "@rental-os/platform-admin/core";
 import { useLocale } from "@rental-os/platform-admin/locale";
 import { ActionButton, Alert, Button, DataTableText, ListSection, RecordDetailStack, Table } from "@rental-os/platform-admin/ui";
 import type { RentalStockReceivingSource } from "@rental-os/rental-core";
 import { useRentalCatalogPageContext } from "./page-context";
+import { RENTAL_CATALOG_PAGES } from "./pages";
 
 export function StockReceivingSourcesPanel() {
   const { api, scopeKey, currentScopeKey } = useRentalCatalogPageContext(), host = useCorePageHost(), { t, locale } = useLocale();
@@ -42,7 +44,14 @@ export function StockReceivingSourcesPanel() {
             { title: t("在手前后数量"), render: (_value, row) => `${row.onHandBefore} → ${row.onHandAfter}` },
             { title: t("手工批次标签"), render: (_value, row) => row.batchLabel ?? "—" },
             { title: t("原单据编号"), render: (_value, row) => row.sourceDocumentNo ?? t("待核实") },
-            { title: t("原来源引用"), render: (_value, row) => <DataTableText primary={row.entryId} secondary={row.operationId} /> }
+            { title: t("原来源引用"), render: (_value, row) => <DataTableText primary={row.entryId} secondary={row.operationId} /> },
+            { title: t("操作"), render: (_value, row) => host.canAccess("rental", RENTAL_CATALOG_PAGES.acquisitions.permissions)
+              && <Button disabled={query.isFetching} onClick={() => {
+                assertRead(); if (!snapshot.current?.rows.includes(row)) return;
+                const target = { coreId: "rental", pageId: RENTAL_CATALOG_PAGES.acquisitions.id }, page = live.current.host.pages.get(corePageKey(target.coreId, target.pageId));
+                if (!page || !live.current.host.canAccess(target.coreId, page.definition.permissions)) return;
+                live.current.host.navigate(`${resolveCorePageLocation(live.current.host.pages, target)}?${new URLSearchParams({ sourceType: row.sourceType, sourceId: row.entryId })}`);
+              }}>{t("查看关联取得凭证")}</Button> }
           ]} />
       </ListSection>}
     </QueryState>

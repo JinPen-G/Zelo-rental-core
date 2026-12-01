@@ -21,6 +21,7 @@ import { readFrozenInspectionTemplates, snapshotInspectionTemplate } from "./ins
 import { hasRentalBusinessTenantFence } from "./mysql-business-fence";
 import type { SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
 import type { RentalStockReceivingSourcesQuery } from "./asset-receiving-sources";
+import type { AcquisitionAction } from "./asset-acquisitions";
 import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
 import type { CreateRentalAssetControlRequest, EmergencyRentalAssetControlRequest, ExtendRentalAssetControlRequest,
   RentalAssetControlCommand, SaveRentalAssetControlTypeRequest } from "./asset-controls";
@@ -1927,6 +1928,35 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     this.workspaceOf(tenantId);
     if (!this.factStore.assetOperatingProfileReceiptRevision) throw new ServiceUnavailableException("经营档案原操作依据未装配");
     return this.factStore.assetOperatingProfileReceiptRevision(tenantId, assetId);
+  }
+  private async acquisitionRead<T extends object | null>(tenantId: string, read: () => Promise<T>) {
+    const workspaceId = this.workspaceOf(tenantId), identity = requestFingerprint(getRequestIdentity());
+    if (!this.configStore.readReadinessConfiguration) throw new ServiceUnavailableException("取得凭证营业配置未装配");
+    const value = await read(), config = await this.configStore.readReadinessConfiguration(tenantId, workspaceId), timeZone = config.businessSettings?.calendar.timeZone;
+    if (!timeZone || !isValidTimeZone(timeZone) || config.tenantId !== tenantId || config.workspaceId !== workspaceId) throw new ConflictException("取得凭证营业时区不可用");
+    if (requestFingerprint(getRequestIdentity()) !== identity) throw new ForbiddenException("取得凭证读取期间身份变化");
+    return value === null ? null : { ...value, timeZone };
+  }
+  assetAcquisition(tenantId: string, id: string, allowMissing = false) {
+    if (!this.factStore.assetAcquisition) throw new ServiceUnavailableException("取得凭证事实未装配");
+    return this.acquisitionRead(tenantId, () => this.factStore.assetAcquisition!(tenantId, id, allowMissing));
+  }
+  assetAcquisitionReceiptRevision(tenantId: string, id: string, allowMissing: boolean) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.assetAcquisitionReceiptRevision) throw new ServiceUnavailableException("取得凭证原操作依据未装配");
+    return this.factStore.assetAcquisitionReceiptRevision(tenantId, id, allowMissing);
+  }
+  async assetAcquisitions(tenantId: string, offset = 0, sourceType?: string, sourceId?: string) {
+    if (!this.factStore.assetAcquisitions) throw new ServiceUnavailableException("取得凭证事实未装配");
+    return (await this.acquisitionRead(tenantId, () => this.factStore.assetAcquisitions!(tenantId, offset, sourceType, sourceId)))!;
+  }
+  async assetAcquisitionOptions(tenantId: string, itemGroupId?: string, locationId?: string, sourceOffset = 0) {
+    if (!this.factStore.assetAcquisitionOptions) throw new ServiceUnavailableException("取得凭证引用未装配");
+    return (await this.acquisitionRead(tenantId, () => this.factStore.assetAcquisitionOptions!(tenantId, itemGroupId, locationId, sourceOffset)))!;
+  }
+  commandAssetAcquisition(tenantId: string, id: string, action: AcquisitionAction, input: unknown, tx: TTransaction) {
+    this.workspaceOf(tenantId); if (!this.factStore.commandAssetAcquisition || !tx) throw new ServiceUnavailableException("取得凭证原事务未装配");
+    return this.factStore.commandAssetAcquisition(tenantId, id, action, input, tx);
   }
   async stockReceivingSources(tenantId: string, query: RentalStockReceivingSourcesQuery) {
     const workspaceId = this.workspaceOf(tenantId), identity = requestFingerprint(getRequestIdentity());

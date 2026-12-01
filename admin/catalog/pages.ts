@@ -43,6 +43,17 @@ export const RENTAL_CATALOG_PAGES = {
     parent: "assets",
     permissions: rentalPagePermissions("asset-detail"),
   },
+  acquisitions: {
+    id: "asset-acquisitions", path: "/asset-acquisitions",
+    title: { default: "取得凭证", translations: { "en-US": "Asset acquisitions" } },
+    permissions: rentalPagePermissions("asset-acquisitions"),
+    menu: { group: RENTAL_WORK_ORDER_PAGES.workOrders.menu.group, order: RENTAL_WORK_ORDER_PAGES.workOrders.menu.order - 1 },
+  },
+  acquisitionDetail: {
+    id: "asset-acquisition-detail", path: "/asset-acquisitions/:acquisitionId", parent: "asset-acquisitions",
+    title: { default: "取得凭证详情", translations: { "en-US": "Acquisition details" } },
+    permissions: rentalPagePermissions("asset-acquisition-detail"),
+  },
   transfers: {
     id: "asset-transfers", path: "/asset-transfers",
     title: { default: "车辆调拨", translations: { "en-US": "Asset transfers" } },

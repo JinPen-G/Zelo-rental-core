@@ -58,6 +58,8 @@ import { RentalAssetOperatingProfileRepository } from "./mysql-asset-operating-p
 import type { SaveRentalAssetOperatingProfile } from "./asset-operating-profile";
 import { readStockReceivingSources } from "./mysql-asset-receiving-sources";
 import type { RentalStockReceivingSourcesQuery } from "./asset-receiving-sources";
+import { RentalAssetAcquisitionRepository } from "./mysql-asset-acquisitions";
+import type { AcquisitionAction } from "./asset-acquisitions";
 import { RentalAssetTransferRepository } from "./mysql-asset-transfers";
 import { readAssetTransfers } from "./mysql-asset-transfer-read";
 import type { DispatchRentalAssetTransferRequest, RentalAssetTransferCommand } from "./asset-transfers";
@@ -323,6 +325,11 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   assetOperatingProfileReceiptRevision?: RentalCoreFactRepository<TTransaction>["assetOperatingProfileReceiptRevision"];
   saveAssetOperatingProfile?: RentalCoreFactRepository<TTransaction>["saveAssetOperatingProfile"];
   stockReceivingSources?: RentalCoreFactRepository<TTransaction>["stockReceivingSources"];
+  assetAcquisition?: RentalCoreFactRepository<TTransaction>["assetAcquisition"];
+  assetAcquisitionReceiptRevision?: RentalCoreFactRepository<TTransaction>["assetAcquisitionReceiptRevision"];
+  assetAcquisitions?: RentalCoreFactRepository<TTransaction>["assetAcquisitions"];
+  assetAcquisitionOptions?: RentalCoreFactRepository<TTransaction>["assetAcquisitionOptions"];
+  commandAssetAcquisition?: RentalCoreFactRepository<TTransaction>["commandAssetAcquisition"];
   assetTransferOptions?: RentalCoreFactRepository<TTransaction>["assetTransferOptions"];
   listAssetTransfers?: RentalCoreFactRepository<TTransaction>["listAssetTransfers"];
   assetTransferHistory?: RentalCoreFactRepository<TTransaction>["assetTransferHistory"];
@@ -569,6 +576,15 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   private operatingProfileRepository() {
     return new RentalAssetOperatingProfileRepository(this.store, this.contacts,
       (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId));
+  }
+  private acquisitionRepository() { return new RentalAssetAcquisitionRepository(this.store, this.contacts,
+    (tx, tenantId, workspaceId, assetId) => this.assetVisibilityWhere(tx, tenantId, workspaceId, assetId)); }
+  assetAcquisition(tenantId: string, id: string, allowMissing = false) { return this.acquisitionRepository().read(tenantId, id, allowMissing); }
+  assetAcquisitionReceiptRevision(tenantId: string, id: string, allowMissing: boolean) { return this.acquisitionRepository().receiptRevision(tenantId, id, allowMissing); }
+  assetAcquisitions(tenantId: string, offset: number, sourceType?: string, sourceId?: string) { return this.acquisitionRepository().list(tenantId, offset, sourceType, sourceId); }
+  assetAcquisitionOptions(tenantId: string, itemGroupId?: string, locationId?: string, sourceOffset = 0) { return this.acquisitionRepository().options(tenantId, itemGroupId, locationId, sourceOffset); }
+  commandAssetAcquisition(tenantId: string, id: string, action: AcquisitionAction, input: unknown, tx: TTransaction) {
+    return this.acquisitionRepository().command(tenantId, id, action, input, tx);
   }
   stockReceivingSources(tenantId: string, query: RentalStockReceivingSourcesQuery) {
     return readStockReceivingSources(this.store, this.contacts, tenantId, query, () => this.staffLocationWhere());

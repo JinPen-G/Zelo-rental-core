@@ -1,6 +1,7 @@
 /** 当前资产经营登记与追加修订；同原资产详情范围，未知保存结果持久留原键，历史内容独立展示。 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { corePageKey, resolveCorePageLocation } from "@rental-os/core-contracts";
 import { QueryState, useCorePageHost } from "@rental-os/platform-admin/core";
 import { useLocale } from "@rental-os/platform-admin/locale";
 import { ActionButton, Alert, App, Button, Checkbox, DatePicker, Drawer, Form, Input, ListSection, RecordDetailStack,
@@ -11,6 +12,7 @@ import { useOrderEditor } from "../orders/useOrderEditor";
 import { businessDateBinding, businessInstantValid } from "../business-date";
 import type { RentalCatalogPageContext } from "./page-context";
 import { createAssetProfileRecovery } from "./asset-profile-operation";
+import { RENTAL_CATALOG_PAGES } from "./pages";
 const sources = { purchased: "自购", entrusted: "托管", leased: "租入", other: "其他来源", unknown: "来源待核" };
 const owners = { tenant: "本租户", external: "外部所有权人", unknown: "权属待核" };
 type Values = RentalAssetOperatingProfileFields & { reason: string; confirmed?: boolean };
@@ -104,7 +106,13 @@ export function AssetOperatingProfilePanel(context: RentalCatalogPageContext & {
           { key: "number", label: t("登记时资产编号"), value: data.registration.assetNoAtRegistration },
           { key: "recorded", label: t("原记录时间"), value: format(data.registration.recordedAt) },
           { key: "quantity", label: t("登记数量"), value: data.registration.quantity }
-        ]} /><p className="muted">{t("原登记事件没有历史型号或地点，不能用当前资料补填；登记时间不等于采购、取得或付款时间。")}</p></>
+        ]} /><p className="muted">{t("原登记事件没有历史型号或地点，不能用当前资料补填；登记时间不等于采购、取得或付款时间。")}</p>
+          {host.canAccess("rental", RENTAL_CATALOG_PAGES.acquisitions.permissions) && <Button disabled={query.isFetching} onClick={() => {
+            assertRead(); if (snapshot.current !== data || data.registration?.status !== "recorded") return;
+            const target = { coreId: "rental", pageId: RENTAL_CATALOG_PAGES.acquisitions.id }, page = live.current.host.pages.get(corePageKey(target.coreId, target.pageId));
+            if (!page || !live.current.host.canAccess(target.coreId, page.definition.permissions)) return;
+            live.current.host.navigate(`${resolveCorePageLocation(live.current.host.pages, target)}?${new URLSearchParams({ sourceType: "asset_onboarding", sourceId: data.registration.eventId })}`);
+          }}>{t("查看关联取得凭证")}</Button>}</>
           : <Alert type={data.registration?.status === "missing" ? "info" : "warning"} title={t(data.registration?.status === "missing"
             ? "未找到原单件登记事件，历史来源待核。" : data.registration?.status === "conflict"
               ? "原单件登记来源冲突，请先核对历史记录。" : "原单件登记来源尚未提供，请核对服务端版本。")} />}

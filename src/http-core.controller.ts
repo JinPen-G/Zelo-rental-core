@@ -104,6 +104,8 @@ import { PlatformOperationLogService } from "@rental-os/platform-server/operatio
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { rentalNativeResponse } from "./http-native-response";
 import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
+import { RentalAssetAcquisitionApplication } from "./asset-acquisition-application";
+import type { AcquisitionAction } from "./asset-acquisitions";
 import { RentalAssetTransferApplication } from "./asset-transfer-application";
 import type { AssetTransferAction } from "./asset-transfers";
 import { AssetTransferCommandDto, DispatchAssetTransferDto } from "./asset-transfer.dto";
@@ -706,6 +708,23 @@ export class RentalCoreController {
   }
   @Get("stock-receiving-sources") stockReceivingSources(@Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
     return this.service.stockReceivingSources(req.user.tenantId, query);
+  }
+  @Get("asset-acquisitions") assetAcquisitions(@Req() req: AuthenticatedRequest, @Query("offset") offset?: string, @Query("sourceType") sourceType?: string, @Query("sourceId") sourceId?: string) {
+    if (offset !== undefined && !/^\d{1,6}$/u.test(offset)) throw new BadRequestException("取得凭证分页无效");
+    return this.service.assetAcquisitions(req.user.tenantId, offset === undefined ? 0 : Number(offset), sourceType, sourceId);
+  }
+  @Get("asset-acquisition-options") assetAcquisitionOptions(@Req() req: AuthenticatedRequest, @Query("itemGroupId") itemGroupId?: string, @Query("locationId") locationId?: string, @Query("sourceOffset") sourceOffset?: string) {
+    if (sourceOffset !== undefined && !/^\d{1,6}$/u.test(sourceOffset)) throw new BadRequestException("原接收来源分页无效");
+    return this.service.assetAcquisitionOptions(req.user.tenantId, itemGroupId, locationId, sourceOffset === undefined ? 0 : Number(sourceOffset));
+  }
+  @Get("asset-acquisitions/:id") assetAcquisition(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.service.assetAcquisition(req.user.tenantId, id); }
+  @Post("asset-acquisitions/:id/commands/:action") commandAssetAcquisition(@Req() req: AuthenticatedRequest,
+    @Param("id") id: string, @Param("action") action: AcquisitionAction, @Body() body: unknown) {
+    return new RentalAssetAcquisitionApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, action, body);
+  }
+  @Get("asset-acquisitions/:id/operations/:operationId") assetAcquisitionReceipt(@Req() req: AuthenticatedRequest,
+    @Param("id") id: string, @Param("operationId") operationId: string, @Query("action") action: AcquisitionAction) {
+    return new RentalAssetAcquisitionApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
   }
 
   /**
