@@ -419,6 +419,10 @@
       "types": "./dist/merchant-delegation.d.ts",
       "default": "./dist/merchant-delegation.js"
     },
+    "./server-fact-context": {
+      "types": "./dist/server-fact-context.d.ts",
+      "default": "./dist/server-fact-context.js"
+    },
     "./server-quote-access": {
       "types": "./dist/server-quote-access.d.ts",
       "default": "./dist/server-quote-access.js"
@@ -2776,6 +2780,9 @@
       ],
       "merchant-delegation": [
         "dist/merchant-delegation.d.ts"
+      ],
+      "server-fact-context": [
+        "dist/server-fact-context.d.ts"
       ],
       "server-quote-access": [
         "dist/server-quote-access.d.ts"

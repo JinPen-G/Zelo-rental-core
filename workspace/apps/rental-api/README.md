@@ -26,7 +26,13 @@ node scripts/package-rental-host.cjs --development --repo <Zelo目录> --reposit
 
 ## 新装 Rental 与公共 AI
 
-在包含 v2 构建工具的固定 Zelo 检出，执行上面的命令，在 `--development` 后追加 `--fresh-ai`。用同一组 Git SHA 和 `--fresh-ai --profile host` 准备后台源码。API 运行包保存两个来源、编译证明、公共 AI 数据包和四阶段原 SQL。当前开发数据 `0.1.6` 的完整链为公共 14、Rental 7、公共 AI 1、Rental 扩展 1，共 23 条；旧发行仍保留自己的 18 条固定链。
+在包含 v2 构建工具的固定 Zelo 检出，执行上面的命令，在 `--development` 后追加 `--fresh-ai`。用同一组 Git SHA 和 `--fresh-ai --profile host` 准备后台源码。API 运行包保存两个来源、编译证明、公共 AI 数据包和四阶段原 SQL。迁移组成由同次正式准备材料和完整部署锁确定；公共数据 `0.1.14` 与 Rental 数据 `0.1.6` 的声明为公共 19、Rental 7、公共 AI 1、Rental 扩展 1。旧发行按各自原锁核对。
+
+### 历史 AI 快照的固定兼容覆盖
+
+[源码清单](../../../rental.source.json) 的 `freshAiCompatibility` 登记三份 [Rental 覆盖源码](../../../compatibility/fresh-ai/)。准备器先完整校验 `ce0abd68583889c07a5aa52bee287396b81a349a` 的 821 份旧 AI 服务源码及原摘要，再核每个目标的原文件摘要与固定 Rental 提交中的覆盖摘要。仅底座 `0.3.0`、公共 AI 数据 SDK `0.2.15` 的显式 `--fresh-ai` 组合选用这些覆盖。普通与历史组合仍取原快照。开发来源回执 `development.workspace.json` 同时记录补片的 Rental 仓库、完整提交、路径、摘要及被覆盖的原来源，后续运行包沿同一准备和打包入口生成。
+
+支付与核心事实适配通过 `@rental-os/rental-core/server-fact-context` 复用原 ALS 的 `getRentalHumanRequestIdentity`，服务主体在进入人类业务上下文前明确拒绝。历史工作中心的 `diagnostics` 沿当前 Task 原读取权限复核；该宿主尚无诊断参加者，返回 `AI_RESOURCE_UNAVAILABLE`，实际诊断结果需由正式宿主登记提供。
 
 使用专用空库，按包内说明生成两份 Client、应用完整锁声明的迁移并初始化 SaaS。设置 `RENTAL_AI_MODE=enabled`，`RENTAL_DEPLOYMENT_LOCK` 指向完整 v2 锁，`RENTAL_PUBLIC_AI_DATA_PACKAGE_DIR` 指向同包的 `public-ai-data`。先执行 [品类初始化](src/ai-fresh-initialize.ts)，再运行 [新装入口](src/ai-fresh-main.ts)。后台使用同一部署锁、数据包及已核标准 Rental 包，执行 `build:fresh`。旧库继续使用原 SQL、原锁与原账，不能直接重跑新装材料。
 
