@@ -29,6 +29,7 @@ import { PaymentOperationsController } from "./http-payment-operations.controlle
 import { PaymentReconciliationController } from "./http-payment-reconciliation.controller";
 import { StaffOfflinePaymentController } from "./http-staff-payments.controller";
 import { FilesController } from "./http-files.controller";
+import { AcquisitionEvidenceController } from "./http-acquisition-evidence.controller";
 import { AssetControlEvidenceController } from "./http-asset-control-evidence.controller";
 import { StaffUploadsController } from "./http-staff-uploads.controller";
 import { PaymentWebhookController } from "./http-payment-webhook.controller";
@@ -81,6 +82,7 @@ const client = ClientApiController.prototype;
 const enterprise = EnterpriseWorkflowsController.prototype, merchant = EnterpriseMerchantController.prototype;
 const handoff = EnterpriseRentalHandoffMerchantController.prototype;
 const files = FilesController.prototype, staffFiles = StaffUploadsController.prototype;
+const acquisitionFiles = AcquisitionEvidenceController.prototype;
 const controlFiles = AssetControlEvidenceController.prototype;
 const staffAuth = StaffAuthController.prototype, authExtensions = RentalAuthExtensionsController.prototype;
 const webhook = PaymentWebhookController.prototype;
@@ -154,6 +156,12 @@ function unresolved(controller: Type<unknown>, handlers: readonly Function[], re
 /** Only this bounded set has been traced through its current services. Additional
  * declarations must name actual controller functions and their reviewed boundary. */
 export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[] = Object.freeze([
+  ...reviewed(AcquisitionEvidenceController, [acquisitionFiles.list, acquisitionFiles.observe], "buffered-read",
+    "当前取得凭证及原修订范围同事务复验；普通读核ALC权益，本人原键仅观察冻结结果，不签发PUT"),
+  ...reviewed(AcquisitionEvidenceController, [acquisitionFiles.create, acquisitionFiles.complete, acquisitionFiles.reconcile], "transactional-write",
+    "原主体租约、凭证修订及动作权限参加文件事务；新派发核ALC权益，原冻结结果归档不重发且保留审计"),
+  ...reviewed(AcquisitionEvidenceController, [acquisitionFiles.download], "audited-read",
+    "当前ALC权益、凭证及上传原修订范围、文件冻结依据和原审计共同控制下载"),
   ...reviewed(AssetControlEvidenceController, [controlFiles.list, controlFiles.observe], "buffered-read",
     "管控附件在原Auth主体租约和同事务Core/空间/资产范围内读取；本人原键观察不签发PUT、不完成上传或产生重发许可"),
   ...reviewed(AssetControlEvidenceController, [controlFiles.create, controlFiles.complete, controlFiles.reconcile], "transactional-write",

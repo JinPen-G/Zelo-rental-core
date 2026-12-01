@@ -7,6 +7,7 @@ export * from "./asset-transfers";
 export * from "./asset-operating-profile";
 export * from "./asset-receiving-sources";
 export * from "./asset-acquisitions";
+export * from "./acquisition-evidence";
 export * from "./asset-control-evidence";
 export * from "./payment-contracts";
 export * from "./enterprise-booking";

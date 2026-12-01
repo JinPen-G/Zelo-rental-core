@@ -3,11 +3,13 @@ import { InputNumber } from "antd";
 /** 多行取得资料编辑，使用原Form域和营业时点；金额未知保留null，确认由外层原命令办理。 */
 import { DatePicker, Form, Input, Select, Button, ListSection } from "@rental-os/platform-admin/ui";
 import { useLocale } from "@rental-os/platform-admin/locale";
-import { RENTAL_CURRENCY_CODES, type AcquisitionOptions, type AssetAcquisition } from "@rental-os/rental-core";
+import { RENTAL_CURRENCY_CODES, type AcquisitionOptions, type AssetAcquisition, type AcquisitionEvidenceFile } from "@rental-os/rental-core";
 import { businessDateBinding, businessInstantValid } from "../business-date";
 export const acquisitionSources = { purchased: "自购", entrusted: "托管", leased: "租入", other: "其他来源" };
 export const newAcquisitionLine = () => ({ id: crypto.randomUUID(), quantity: 1, amount: null, taxAmount: null, freightAmount: null, installationAmount: null, note: null });
-export function AcquisitionFields({ options, original }: { options: AcquisitionOptions; original?: AssetAcquisition }) {
+export function AcquisitionFields({ options, original, evidence, evidenceUnavailable }: {
+  options: AcquisitionOptions; original?: AssetAcquisition; evidence?: AcquisitionEvidenceFile[]; evidenceUnavailable?: boolean;
+}) {
   const { t } = useLocale(), form = Form.useFormInstance();
   const lines = Form.useWatch(["fields", "lines"], form);
   const choice = (rows: Array<{ id: string; name: string }>) => rows.map(row => ({ value: row.id, label: row.name }));
@@ -22,6 +24,15 @@ export function AcquisitionFields({ options, original }: { options: AcquisitionO
       <DatePicker needConfirm showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" showNow={false} /></Form.Item>
     <Form.Item name={["fields", "evidenceReference"]} label={t("核对依据")} extra={t("记录可核对的原凭证或线下材料编号；此处不上传文件，也不确认付款。")}
       rules={[{ max: 1000 }]}><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
+    {original ? <Form.Item name={["fields", "evidenceFileIds"]} label={t("选入本次凭证的附件")}
+      extra={t("只可选择本凭证已完成附件；保存或更正时登记，确认后原修订保留。未选择不会删除文件。")}
+      rules={[{ type: "array", max: 30 }]}>
+      <Select mode="multiple" allowClear disabled={evidenceUnavailable || !evidence} options={[
+        ...(evidence ?? []).map(file => ({ value: file.id, label: file.fileName })),
+        ...(original.fields.evidenceFileIds ?? []).filter(id => !evidence?.some(file => file.id === id)).map(id => ({ value: id, label: `${t("附件缺失或不可读取")} · ${id}`, disabled: true }))
+      ]} />
+    </Form.Item> : <p>{t("先保存草稿，再从详情上传并选择凭证附件。")}</p>}
+    {original && evidenceUnavailable && <p role="status">{t("附件列表尚不可用，保留原引用；请关闭编辑并刷新核对。")}</p>}
     <Form.Item name={["fields", "note"]} label={t("说明")} rules={[{ max: 1000 }]}><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
     <p className="muted">{t("各行金额为含运装费用的总额；税额是其中税额。未知金额留空，提交核对前补齐总额。")}</p>
     <Form.List name={["fields", "lines"]}>{(rows, { add, remove }) => <>

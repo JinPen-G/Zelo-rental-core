@@ -25,6 +25,8 @@ export const AcquisitionFieldsSchema = z.object({ supplierName: text(200), sourc
   source: z.enum(["purchased", "entrusted", "leased", "other"]),
   occurredAt: instant.nullable(), currency: z.string().refine((value): value is RentalCurrency => RENTAL_CURRENCY_CODES.includes(value as RentalCurrency)),
   evidenceReference: text(1000).nullable(), note: text(1000).nullable(),
+  // 旧凭证没有附件清单时保持缺失；显式空数组表示本次核对未选附件。
+  evidenceFileIds: z.array(assetProfileId).max(30).refine(ids => new Set(ids).size === ids.length, "凭证附件引用重复").optional(),
   lines: z.array(AcquisitionLineSchema).min(1).max(ACQUISITION_LIMITS.lines)
 }).strict().superRefine((value, ctx) => {
   if (new Set(value.lines.map(line => line.id)).size !== value.lines.length) ctx.addIssue({ code: "custom", path: ["lines"], message: "凭证行标识重复" });

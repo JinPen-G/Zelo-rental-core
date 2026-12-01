@@ -884,6 +884,10 @@ function requiredPermissions(method: string, path: string) {
   if (path === "/rental/v1/asset-acquisitions" || path === "/rental/v1/asset-acquisition-options"
     || /^\/rental\/v1\/asset-acquisitions\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path))
     return method === "GET" ? [...ACQUISITION_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
+  if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/evidence(?:\/operations\/[^/]+|\/[^/]+\/download-url)?$/u.test(path))
+    return method === "GET" ? [...ACQUISITION_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
+  if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/evidence\/(?:uploads(?:\/[^/]+\/complete)?|operations\/[^/]+\/reconcile)$/u.test(path))
+    return method === "POST" ? ["rental-core:asset:acquisition:manage", "rental-core:asset:acquisition:confirm"] : [UNMATCHED_ROUTE_PERMISSION];
   const acquisitionCommand = path.match(/^\/rental\/v1\/asset-acquisitions\/[^/]+\/commands\/([^/]+)$/u);
   if (acquisitionCommand) return method === "POST" && ACQUISITION_ACTIONS.includes(acquisitionCommand[1] as AcquisitionAction)
     ? [acquisitionWritePermission(acquisitionCommand[1] as AcquisitionAction)] : [UNMATCHED_ROUTE_PERMISSION];

@@ -15,6 +15,7 @@ import { useOrderEditor } from "../orders/useOrderEditor";
 import { RENTAL_CATALOG_PAGES } from "./pages";
 import type { RentalCatalogPageContext } from "./page-context";
 import { AcquisitionFields, acquisitionSources, newAcquisitionLine } from "./AcquisitionFields";
+import { AcquisitionEvidencePanel } from "./AcquisitionEvidencePanel";
 import { createAcquisitionRecovery } from "./asset-acquisition-operation";
 const statusNames = { draft: "草稿", pending_review: "待核对", confirmed: "已确认", cancelled: "已取消" };
 const actionNames: Record<AcquisitionAction, string> = { save: "保存草稿", submit: "提交核对", return_draft: "退回补件", confirm: "确认凭证",
@@ -61,6 +62,9 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
       if (signal.aborted) throw new DOMException("Aborted", "AbortError"); return value; } });
   const rows = canRead() && !list.isError ? list.data : undefined, data = canRead() && !detail.isError ? detail.data : undefined;
   const options = canRead() && !optionsQuery.isError ? optionsQuery.data : undefined, record = data?.record;
+  const evidence = useQuery({ queryKey: ["rental-core", "acquisition-evidence", scopeKey, acquisitionId], enabled: canRead() && Boolean(record), retry: false,
+    queryFn: async ({ signal }) => { assertRead(); const value = await api.acquisitionEvidence(acquisitionId, { signal }); assertRead();
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError"); return value; } });
   const snapshot = useRef(record); snapshot.current = detail.isFetching ? undefined : record;
   const listSnapshot = useRef(rows); listSnapshot.current = list.isFetching ? undefined : rows;
   const timeZone = data?.timeZone ?? rows?.timeZone ?? options?.timeZone;
@@ -141,6 +145,8 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
     { key: "status", label: t("状态"), value: t(statusNames[value.status]) }, { key: "source", label: t("资产来源"), value: t(acquisitionSources[value.fields.source]) },
     { key: "amount", label: t("凭证总额"), value: money(acquisitionDeclaredAmount(value), value.fields.currency) },
     { key: "occurred", label: t("取得发生时间"), value: format(value.fields.occurredAt) }, { key: "evidence", label: t("核对依据"), value: value.fields.evidenceReference ?? t("待核实") },
+    { key: "files", label: t("本修订附件引用"), value: value.fields.evidenceFileIds === undefined ? t("此修订未记录附件清单")
+      : value.fields.evidenceFileIds.length ? value.fields.evidenceFileIds.join("、") : t("本修订未选择附件") },
     { key: "confirmed", label: t("确认时间"), value: format(value.confirmedAt) }, { key: "confirmedBy", label: t("确认人标识"), value: value.confirmedBy ?? "—" },
     { key: "updated", label: t("实际登记时间"), value: format(value.updatedAt) }, { key: "revision", label: t("修订"), value: value.revision },
     { key: "note", label: t("说明"), value: value.fields.note ?? "—" }
@@ -189,6 +195,8 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
           ]} />
         </RecordDetailLayout>}
       </QueryState>}
+      {acquisitionId && <AcquisitionEvidencePanel context={context} acquisitionId={acquisitionId} record={record}
+        refreshing={detail.isFetching} canWrite={canWrite} assertRead={assertRead} format={format} />}
     </RecordDetailStack>
     <Drawer open={Boolean(selectedHistory && data && data.history.includes(selectedHistory))} onClose={() => setSelectedHistory(undefined)} title={t("取得凭证原修订")}>
       {selectedHistory && data?.history.includes(selectedHistory) && <RecordDetailStack><p>{t("原操作号")}：{selectedHistory.operationId}</p><p>{t("办理原因")}：{selectedHistory.reason}</p>
@@ -199,7 +207,7 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
     <Drawer open={Boolean(editor)} title={editor ? t(actionNames[editor.action]) : ""} onClose={() => edit.dismiss(() => setEditor(undefined))}
       footer={<SaveButton label={t("确认提交")} form={boundForm} pending={edit.busy} disabled={blocked || !editor || !canWrite(editor.action) || !options || detail.isFetching || optionsQuery.isFetching} onSave={edit.submit} />}>
       <Form form={form} layout="vertical" {...edit.formProps} disabled={edit.busy || blocked || !editor || !canWrite(editor.action) || !options || detail.isFetching || optionsQuery.isFetching}>
-        {editor && ["save", "correct"].includes(editor.action) && options && <AcquisitionFields options={options} original={editor.original} />}
+        {editor && ["save", "correct"].includes(editor.action) && options && <AcquisitionFields options={options} original={editor.original} evidence={!evidence.isError ? evidence.data : undefined} evidenceUnavailable={evidence.isFetching || evidence.isError} />}
         {editor?.action === "link" && <>
           <Form.Item name="lineId" label={t("凭证行")} rules={[{ required: true }]}><Select options={record?.fields.lines.map(row => ({ value: row.id,
             label: `${record.linesContext.find(item => item.lineId === row.id)?.itemGroupName} · ${record.linesContext.find(item => item.lineId === row.id)?.locationName}` }))}

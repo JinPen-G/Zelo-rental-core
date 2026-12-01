@@ -88,6 +88,8 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
   if (path === "/rental/v1/stock-operations") return verb === "POST";
   if (path === "/rental/v1/asset-acquisitions" || path === "/rental/v1/asset-acquisition-options"
     || /^\/rental\/v1\/asset-acquisitions\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path)) return verb === "GET";
+  if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/evidence(?:\/operations\/[^/]+|\/[^/]+\/download-url)?$/u.test(path)) return verb === "GET";
+  if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/evidence\/(?:uploads(?:\/[^/]+\/complete)?|operations\/[^/]+\/reconcile)$/u.test(path)) return verb === "POST";
   // 员工只办理取得资料与接收关联；金额核对/确认/更正留营运端独立权限。
   if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/commands\/(?:save|submit|cancel|link|void_link)$/u.test(path)) return verb === "POST";
   if (path === "/rental/v1/stock-receiving-sources") return verb === "GET";
