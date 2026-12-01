@@ -16,7 +16,7 @@ concurrency:
 
 env:
   ZELO_COMMIT: 52cd6fb73a9df9d18d390f1ac6560ebdb2d3c051
-  CRM_COMMIT: 713d6bc8ba14ab54f614552cb3edca206be6e1de
+  CRM_COMMIT: a8f92bac065f40810d94ee0a5d898910b4438794
 
 jobs:
   development-build:
@@ -629,11 +629,14 @@ jobs:
           import assert from 'node:assert/strict';
           import { createServer, request as httpRequest } from 'node:http';
           import { randomUUID } from 'node:crypto';
-          import { writeFileSync } from 'node:fs';
+          import { existsSync, writeFileSync } from 'node:fs';
           import { resolve } from 'node:path';
           const task = process.env.COLLAB_TASK, base = 'http://127.0.0.1:3094', web = 'http://127.0.0.1:5196';
           const history = [], mappingPosts = [], mappingQueries = [], historyQueries = [], evidence = {}, heldMappings = new Set();
-          let dropMapping = false, mapping201Held = false, dropAdvance = false, advancePosts = 0, browser;
+          let dropMapping = false, mapping201Held = false, dropAdvance = false, advancePosts = 0, browser, completed = false;
+          const saveEvidence = () => writeFileSync(resolve(task, 'acceptance-report.json'), JSON.stringify({ platform: process.env.ZELO_COMMIT,
+            rental: process.env.GITHUB_SHA, crm: process.env.CRM_COMMIT, evidence, requests: history, realHttp: true,
+            browserExecuted: Boolean(browser), completed, syntheticOnly: true }, null, 2));
           async function api(path, token, body, status = body === undefined ? 200 : 201, method = body === undefined ? 'GET' : 'POST', key = randomUUID()) {
             const start = Date.now(), response = await fetch(base + path, { method,
               headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -788,13 +791,14 @@ jobs:
               { tenantId: tenant.tenant.tenantId, state: 'enabled', expectedRevision: stopped.revision, operationId: randomUUID() });
             evidence.business = { settled: true, explicitExistingCustomer: true, activity: 1, task: 1, bothMembershipsRevokedReadDenied: true,
               coreStoppedNewMappingDenied: true, originalKeysRetained: true };
+            saveEvidence();
             // Exactly one additional page in each original cursor contract; all rows are made through the real API.
             for (let i = 0; i < 10; i++) await api('/api/platform/collaboration/mappings', actor.accessToken,
               { ...mappingInput, operationId: randomUUID(), active: false, reason: '分页合成样本 ' + i });
             for (let i = 0; i < 5; i++) mapping = await api('/api/platform/collaboration/mappings', actor.accessToken,
               { ...mappingInput, operationId: randomUUID(), id: mapping.id, expectedRevision: mapping.revision, reason: '历史合成版本 ' + i });
             // Browser assertions below use this same host, data and current human session.
-            browser = await driver('/session', { capabilities: { alwaysMatch: { browserName: 'chrome',
+            browser = await driver('/session', { capabilities: { alwaysMatch: { browserName: 'chrome', 'goog:loggingPrefs': { browser: 'ALL' },
               'goog:chromeOptions': { args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,1000', '--lang=zh-CN',
                 '--disable-background-networking', '--disable-component-update', '--no-first-run', '--disable-sync', '--no-proxy-server',
                 '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1', `--user-data-dir=${resolve(task, 'browser-profile')}`] } } } });
@@ -886,17 +890,39 @@ jobs:
             await mappingForm();
             evidence.queuedSessionChange = { oldIntentNotSent: true, noNewOperationKey: true };
             writeFileSync(resolve(task, 'collaboration-session.png'), Buffer.from(await driver(prefix + '/screenshot'), 'base64'));
-            writeFileSync(resolve(task, 'acceptance-report.json'), JSON.stringify({ platform: process.env.ZELO_COMMIT, rental: process.env.GITHUB_SHA,
-              crm: process.env.CRM_COMMIT, evidence, requests: history, realHttp: true, browserExecuted: true, syntheticOnly: true }, null, 2));
+            completed = true;
           } finally {
-            try { if (browser) await driver('/session/' + browser.sessionId, undefined, 'DELETE'); }
+            try {
+              // 失败也保留已完成的原HTTP事实；仅提取模块错误类型/出口名，不记录页面正文、登录输入或完整日志。
+              if (browser && !completed) {
+                const prefix = '/session/' + browser.sessionId;
+                try {
+                  const logs = await driver(prefix + '/log', { type: 'browser' });
+                  evidence.browserModuleErrors = logs.flatMap(entry => {
+                    const missing = entry.message.match(/does not provide an export named ['"]([A-Za-z0-9_$]+)['"]/);
+                    if (missing) return [{ kind: 'missing_export', name: missing[1] }];
+                    const commonjs = entry.message.match(/\b(exports|require|module) is not defined\b/);
+                    return commonjs ? [{ kind: 'unconverted_commonjs', name: commonjs[1] }] : [];
+                  }).slice(0, 8);
+                  evidence.browserMount = await driver(prefix + '/execute/sync', { script:
+                    'return { rootChildren: document.querySelector("#root")?.childElementCount ?? 0, tenantInputs: document.querySelectorAll("input[autocomplete=organization]").length, viteError: !!document.querySelector("vite-error-overlay") };', args: [] });
+                  if (!existsSync(resolve(task, 'collaboration-pages.png')))
+                    writeFileSync(resolve(task, 'collaboration-pages.png'), Buffer.from(await driver(prefix + '/screenshot'), 'base64'));
+                } catch { evidence.browserObservationUnavailable = true; }
+              }
+              saveEvidence();
+            }
             finally {
-              for (const response of heldMappings) response.destroy(); heldMappings.clear();
-              proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
+              try { if (browser) await driver('/session/' + browser.sessionId, undefined, 'DELETE'); }
+              finally {
+                for (const response of heldMappings) response.destroy(); heldMappings.clear();
+                proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
+              }
             }
           }
           NODE
       - name: 保留三仓协作及页面的最少证据
+        if: always() && hashFiles('output/.tmp/rental-ci/collaboration/source-report.json') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: rental-crm-collaboration-${{ github.run_id }}-${{ github.run_attempt }}
