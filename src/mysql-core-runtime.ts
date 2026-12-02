@@ -1950,6 +1950,26 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.operatingLot) throw new ServiceUnavailableException("经营批次事实未装配");
     return this.acquisitionRead(tenantId, () => this.factStore.operatingLot!(tenantId, id, allowMissing));
   }
+  fixedComposition(tenantId: string, id: string, allowMissing = false) {
+    if (!this.factStore.fixedComposition) throw new ServiceUnavailableException("固定组合事实未装配");
+    return this.acquisitionRead(tenantId, () => this.factStore.fixedComposition!(tenantId, id, allowMissing));
+  }
+  fixedCompositionReceiptRevision(tenantId: string, id: string, allowMissing: boolean) {
+    this.workspaceOf(tenantId); if (!this.factStore.fixedCompositionReceiptRevision) throw new ServiceUnavailableException("固定组合原操作未装配");
+    return this.factStore.fixedCompositionReceiptRevision(tenantId, id, allowMissing);
+  }
+  async fixedCompositions(tenantId: string, after?: string) {
+    if (!this.factStore.fixedCompositions) throw new ServiceUnavailableException("固定组合事实未装配");
+    return (await this.acquisitionRead(tenantId, () => this.factStore.fixedCompositions!(tenantId, after)))!;
+  }
+  fixedCompositionMember(tenantId: string, kind: import("./fixed-compositions").CompositionMemberRef["kind"], id: string) {
+    this.workspaceOf(tenantId); if (!this.factStore.fixedCompositionMember) throw new ServiceUnavailableException("固定组合成员读取未装配");
+    return this.factStore.fixedCompositionMember(tenantId, kind, id);
+  }
+  commandFixedComposition(tenantId: string, id: string, action: import("./fixed-compositions").CompositionAction, input: unknown, tx: TTransaction) {
+    this.workspaceOf(tenantId); if (!this.factStore.commandFixedComposition || !tx) throw new ServiceUnavailableException("固定组合原事务未装配");
+    return this.factStore.commandFixedComposition(tenantId, id, action, input, tx);
+  }
   operatingLotReceiptRevision(tenantId: string, id: string, allowMissing: boolean) {
     this.workspaceOf(tenantId); if (!this.factStore.operatingLotReceiptRevision) throw new ServiceUnavailableException("经营批次原操作未装配");
     return this.factStore.operatingLotReceiptRevision(tenantId, id, allowMissing);

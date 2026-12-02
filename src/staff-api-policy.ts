@@ -94,6 +94,9 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
   if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/commands\/(?:save|submit|cancel|link|void_link)$/u.test(path)) return verb === "POST";
   if (path === "/rental/v1/stock-receiving-sources") return verb === "GET";
   if (/^\/rental\/v1\/operating-lots(?:\/[^/]+(?:\/operations\/[^/]+)?)?$/u.test(path)) return verb === "GET";
+  if (/^\/rental\/v1\/fixed-compositions(?:\/[^/]+(?:\/operations\/[^/]+)?)?$/u.test(path)
+    || /^\/rental\/v1\/fixed-composition-members\/(?:asset|lot)\/[^/]+$/u.test(path)) return verb === "GET";
+  if (/^\/rental\/v1\/fixed-compositions\/[^/]+\/commands\/(?:register|revise|close)$/u.test(path)) return verb === "POST";
   if (/^\/rental\/v1\/operating-lots\/[^/]+\/commands\/(?:register|restructure)$/u.test(path)) return verb === "POST";
   if (/^\/rental\/v1\/assets\/[^/]+\/operating-profile\/rental-lineage$/u.test(path)) return verb === "GET";
   if (/^\/rental\/v1\/assets\/[^/]+(?:\/status-history)?$/u.test(path)) return verb === "GET" || (verb === "PUT" && !path.endsWith("/status-history"));

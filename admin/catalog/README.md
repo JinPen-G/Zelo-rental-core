@@ -168,3 +168,17 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 [领域](../../src/operating-lots.ts)、[仓储](../../src/mysql-operating-lots.ts)和[原操作应用](../../src/operating-lot-application.ts)沿同一幂等事务提交批次、来源份额及前后像。已被根登记消费的原接收关联不能撤销；破坏原数量、金额或取得依据的更正拒绝，说明/附件补件仍沿原凭证流程。来源调整与成本消费须走其后续正式动作，不覆盖已使用依据。
 
 [HTTP合同](../../src/http-openapi-operating-lots.ts)在`/api/rental/v1/operating-lots`提供列表GET、`:id`详情GET、`:id/commands/:action`POST（register/restructure）和`:id/operations/:operationId?action=...`原收据GET。浏览器[恢复驱动](operating-lot-operation.ts)在发送前保存原引用，unknown或断线只核同一原收据；撤权、范围变化或收据不匹配时不清原键。Pro关闭后仍可在原本人/对象授权下核对原结果，不能借此浏览普通详情或提交新动作。真实页面、业务MySQL并发与存量升级需在获准环境另验。
+
+## 固定组合与成员区间
+
+[固定组合页面](FixedCompositionsPage.tsx)通过`/fixed-compositions`与`/fixed-compositions/:compositionId`登记实际组合、重组成员和结束组合。它与商品的BUNDLE配置、订单分配分别保存：商品配置不能回填实际成员历史，组合登记不改变可租库存、原订单或人工管控，不确认成本。后续经营归集须选择组合或成员单层，不能重复计算。
+
+普通读取与写入均要求资产生命周期Pro权益（默认关闭）以及独立`asset.composition:view/manage`。每名成员还须符合原单件资产/经营档案或经营批次的读取权、租户、空间、地点和本人范围；组合权限不扩大成员权限。单件须已有经营档案，数量成员须是有效经营批次。详情核完整前后像和成员区间，再按当前授权提供原成员导航。列表每页50条，受权范围变化、失败与空结果分别反馈。
+
+每次1～30个不重复成员；单件数量只能为1，批次数量不能超原数量。先读取全部原成员，提交冻结其原修订；服务端在同一Tenant→权益→空间→组合/原成员事务中再核来源、修订及半开区间峰值，不能把不同时期成员相加。同一单件不可重叠，批次在不同组合的重叠数量不可超量。批次仍有未结束组合引用时拒绝直接拆并，须先结束或重组原组合。
+
+登记可填写已发生且不早于成员来源的生效点，另存实际登记时间与核对依据。重组在提交瞬间结束旧成员并启用新成员；结束只关闭本组合。每组合最多200修订，199后只允许结束。详情保留各期冻结来源与结束边界，页面按空间营业时区展示；当前名称、型号、地点、单位是本次登记快照，不伪称过去实物状态，也不追溯改写旧组合来源。
+
+[HTTP合同](../../src/http-openapi-fixed-compositions.ts)提供组合列表/详情、`/fixed-composition-members/:kind/:id`成员准备GET、`:id/commands/:action`POST（register/revise/close）及`:id/operations/:operationId?action=...`原收据GET。[原应用](../../src/fixed-composition-application.ts)沿现有幂等事务与收据；[恢复驱动](fixed-composition-operation.ts)在发送前保存本人、空间、原键、目标、动作与修订。unknown仅核原结果，撤权或错误收据不清键；Pro关闭后仍可在当前原对象及成员权限下读取本人原收据，不放行普通读写，也不扩大Core停用的原恢复集合。
+
+需要完整开发数据0.1.9；新增结构见[迁移说明](../../prisma/README.md#固定组合开发数据)。离线源验证不代替真实登录页面、业务MySQL并发或存量升级验收。

@@ -6,6 +6,7 @@ import { AssetWorkspacePage } from "./AssetWorkspacePage";
 import { AssetSchedulePage } from "./AssetSchedulePage";
 import { AssetDetailPage } from "./AssetDetailPage";
 import { AssetAcquisitionsPage } from "./AssetAcquisitionsPage";
+import { FixedCompositionsPage } from "./FixedCompositionsPage";
 import { OperatingLotsPage } from "./OperatingLotsPage";
 import { AssetTransfersPage } from "./AssetTransfersPage";
 import { AssetControlsPage } from "./AssetControlsPage";
@@ -33,6 +34,7 @@ export function createRentalCatalogAdminContribution(
   const Schedule: CoreRouteComponent = () => <AssetSchedulePage {...usePageContext()} />;
   const Detail: CoreRouteComponent = () => <AssetDetailPage {...usePageContext()} />;
   const Acquisitions: CoreRouteComponent = () => <AssetAcquisitionsPage {...usePageContext()} />;
+  const Compositions: CoreRouteComponent = () => <FixedCompositionsPage {...usePageContext()} />;
   const Lots: CoreRouteComponent = () => <OperatingLotsPage {...usePageContext()} />;
   const Transfers: CoreRouteComponent = () => <AssetTransfersPage {...usePageContext()} />;
   const Controls: CoreRouteComponent = () => <AssetControlsPage {...usePageContext()} />;
@@ -48,6 +50,8 @@ export function createRentalCatalogAdminContribution(
       { ...RENTAL_CATALOG_PAGES.acquisitionDetail, component: Acquisitions },
       { ...RENTAL_CATALOG_PAGES.operatingLots, component: Lots },
       { ...RENTAL_CATALOG_PAGES.operatingLotDetail, component: Lots },
+      { ...RENTAL_CATALOG_PAGES.fixedCompositions, component: Compositions },
+      { ...RENTAL_CATALOG_PAGES.fixedCompositionDetail, component: Compositions },
       { ...RENTAL_CATALOG_PAGES.transfers, component: Transfers },
       { ...RENTAL_CATALOG_PAGES.controls, component: Controls },
     ],
