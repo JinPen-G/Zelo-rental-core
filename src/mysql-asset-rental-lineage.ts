@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { RentalCoreFactTransaction } from "./core-fact-storage";
 import { assetProfileId } from "./asset-operating-profile";
 import { allocationPickupReceiptSchema } from "./allocation-pickup-evidence";
+import { assetPossession } from "./asset-possession";
 import { ASSET_LINEAGE_PAGE_SIZE, type RentalAssetRentalLineageAllocation, type RentalAssetRentalLineageOrder,
   type RentalAssetRentalLineageQuery, type RentalAssetRentalLineageView } from "./asset-rental-lineage";
 
@@ -27,6 +28,8 @@ const inspectionMeta = z.object({ exchangeId: assetProfileId.optional(),
 const invalid = () => new ServiceUnavailableException("资产原分配或交接来源不完整、冲突或超过读取上限，请核对原订单");
 const decode = (value: unknown) => { try { return typeof value === "string" ? JSON.parse(value) : value; } catch { throw invalid(); } };
 const iso = (value: Date) => { if (!(value instanceof Date) || !Number.isFinite(value.getTime())) throw invalid(); return value.toISOString(); };
+const carrierEventType = z.enum(["customer_signed", "customer_handoff"]);
+const carrierProof = z.array(assetProfileId).min(1).max(50);
 
 export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tenantId: string, workspaceId: string, assetId: string,
   query: RentalAssetRentalLineageQuery, visibility: Prisma.RentalOrderWhereInput): Promise<RentalAssetRentalLineageView> {
@@ -58,8 +61,9 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
     const assignment = decode(sources[0].assignment), parsedHistory = assignment == null ? { history: [] } : history.safeParse(assignment);
     if ("success" in parsedHistory && !parsedHistory.success) throw invalid();
     const events = "success" in parsedHistory ? parsedHistory.data!.history : parsedHistory.history;
-    const byId = new Map<string, RentalAssetRentalLineageAllocation>();
-    const read = (value: unknown, isCurrent: boolean): RentalAssetRentalLineageAllocation | undefined => {
+    type OriginalAllocation = Omit<RentalAssetRentalLineageAllocation, "possession">;
+    const byId = new Map<string, OriginalAllocation>();
+    const read = (value: unknown, isCurrent: boolean): OriginalAllocation | undefined => {
       if (!value || typeof value !== "object" || (value as { assetId?: unknown }).assetId !== assetId) return;
       const parsed = allocation.safeParse(value);
       if (!parsed.success || parsed.data.orderId !== parent.id || parsed.data.quantity !== 1) throw invalid();
@@ -69,7 +73,7 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
       if (pickup && (pickup.quantity !== 1 || pickup.orderLineId !== row.orderLineId || pickup.sourceAllocationId !== row.id
         || !["picked_up", "returned", "released"].includes(row.status)
         || proof && Date.parse(proof.returnedAt) < Date.parse(pickup.pickedUpAt))) throw invalid();
-      const projected: RentalAssetRentalLineageAllocation = { id: row.id, orderLineId: row.orderLineId, itemGroupId: row.itemGroupId ?? null,
+      const projected: OriginalAllocation = { id: row.id, orderLineId: row.orderLineId, itemGroupId: row.itemGroupId ?? null,
         assetNo: row.assetNo ?? null, quantity: 1, status: row.status, current: isCurrent, assignedAt: row.metadata?.assignedAt ?? null,
         exchangeId: row.metadata?.exchangeId ?? null, pickupReceipt: pickup, returnReceipt: proof };
       const before = byId.get(row.id);
@@ -131,10 +135,25 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
       inspections.push({ id: record.id, revision, stage: record.stage as "pickup" | "return",
         recordedAt: iso(record.createdAt), exchangeId: meta.exchangeId ?? null, allocations: bound });
     }
+    const isCarrier = parent.fulfillmentMode === "carrier_shipping";
+    const carrierRentalStartAt = isCarrier && parent.actualRentalStartAt ? iso(parent.actualRentalStartAt) : null;
+    const shouldReadCarrier = isCarrier && [...byId.values()].some(row => row.pickupReceipt);
+    const carrierRows = shouldReadCarrier ? await tx.$queryRaw<Array<{ id: string; type: string; at: Date; evidence: unknown }>>(sql`
+      SELECT id,type,occurredAt AS at,
+        CASE WHEN OCTET_LENGTH(CAST(evidenceFileAssetIds AS CHAR))<=16384 THEN evidenceFileAssetIds ELSE NULL END AS evidence
+      FROM rental_carrier_shipment_events
+      WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND orderId=${parent.id}
+        AND type IN ('customer_signed','customer_handoff') ORDER BY occurredAt,id LIMIT 3`) : [];
+    const carrierEvents = carrierRows.map(row => {
+      const type = carrierEventType.safeParse(row.type);
+      if (!type.success || !assetProfileId.safeParse(row.id).success) throw invalid();
+      return { id: row.id, type: type.data, at: iso(row.at), verified: carrierProof.safeParse(decode(row.evidence)).success };
+    });
+    const carrier = isCarrier ? { orderStartAt: carrierRentalStartAt, events: carrierEvents } : undefined;
     orders.push({ orderId: parent.id, orderNo: parent.orderNo, plannedStartAt: iso(parent.startAt),
-      plannedEndAt: iso(parent.effectiveEndAt ?? parent.endAt), carrierRentalStartAt: parent.fulfillmentMode === "carrier_shipping"
-        && parent.actualRentalStartAt ? iso(parent.actualRentalStartAt) : null,
-      allocations: [...byId.values()], changes, inspections, unboundInspectionCount });
+      plannedEndAt: iso(parent.effectiveEndAt ?? parent.endAt), carrierRentalStartAt,
+      allocations: [...byId.values()].map(row => ({ ...row, possession: assetPossession(row, carrier) })),
+      changes, inspections, unboundInspectionCount });
   }
   return { assetId, after: query.after ?? null, nextAfter: parents.length > ASSET_LINEAGE_PAGE_SIZE ? orders.at(-1)!.orderId : null, orders };
 }

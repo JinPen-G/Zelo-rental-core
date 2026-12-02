@@ -30,7 +30,12 @@ const lineageAllocation: Record<keyof RentalAssetRentalLineageAllocation, Schema
   pickupReceipt: { ...complete({ batchId: id,
     basis: { type: "string", enum: ["direct_handover", "inspection", "carrier_signature", "exchange"] },
     pickedUpAt: instant, recordedAt: instant, sourceAllocationId: id, orderLineId: id, quantity: one }), nullable: true },
-  returnReceipt: { ...complete({ batchId: id, returnedAt: instant, sourceAllocationId: id, orderLineId: id, quantity: one }), nullable: true }
+  returnReceipt: { ...complete({ batchId: id, returnedAt: instant, sourceAllocationId: id, orderLineId: id, quantity: one }), nullable: true },
+  possession: complete({
+    status: { type: "string", enum: ["missing", "conflict", "open", "closed"] },
+    startAt: { ...instant, nullable: true }, endAt: { ...instant, nullable: true },
+    endSource: { ...complete({ kind: { type: "string", enum: ["return_receipt", "carrier_handoff"] }, id }), nullable: true }
+  })
 };
 const lineageOrder: Record<keyof RentalAssetRentalLineageOrder, SchemaObject> = {
   orderId: id, orderNo: { type: "string" }, plannedStartAt: instant, plannedEndAt: instant, carrierRentalStartAt: { ...instant, nullable: true },
