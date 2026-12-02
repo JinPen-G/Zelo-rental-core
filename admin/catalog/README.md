@@ -212,3 +212,5 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 单件资产详情的「经营档案」沿原始登记事件查找唯一有效接收关联。已确认时显示资产对应的币种、实收金额、资本化与日常费用、凭证修订、成本修订和办理时间。未关联、待确认与来源冲突分别显示。取得凭证仍提供原始修订及独立办理入口。
 
 `GET /api/rental/v1/assets/:assetId/operating-profile/acquisition-cost` 在同一快照内复核当前资产、经营档案、凭证及成本读取权和资产生命周期 Pro。资产后续换地点或改型号时，归属继续使用原登记与真实接收关联。[单件成本页面](SerializedAcquisitionCostPanel.tsx) · [HTTP 合同](../../src/http-openapi-asset-operating-profile.ts)
+
+实收成本详情可按经营空间时区选择截至时点，核对当时已登记的确认金额、资本化分类、依据及修订。查询覆盖完整修订链，支持早于最近 50 次履历的时点。确认之前显示当时尚无已确认成本。[工单成本](../work-orders/README.md#已验收工单成本)

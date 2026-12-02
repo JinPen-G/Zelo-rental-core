@@ -59,6 +59,8 @@ export function createRentalCatalogApi(
       `/rental/v1/assets/${encodeURIComponent(id)}/operating-profile/acquisition-cost`, options),
     operatingLotCosts: (id: string, revision: number, options?: ReadOptions) =>
       request<OperatingLotCosts>(`/rental/v1/operating-lots/${encodeURIComponent(id)}/acquisition-costs`, { params: { revision }, ...options }),
+    receiptCostAt: (id: string, knownAt: string, options?: ReadOptions) =>
+      request<{ knownAt: string; record: ReceiptCostView["record"] }>(`/rental/v1/receipt-costs/${encodeURIComponent(id)}/confirmed-at`, { ...options, params: { knownAt } }),
     receiptCost: (id: string, options?: ReadOptions) => request<ReceiptCostView>(`/rental/v1/receipt-costs/${encodeURIComponent(id)}`, options),
     receiptCostCommand: (id: string, action: ReceiptCostAction, data: ReceiptCostCommand) =>
       request<ReceiptCostReceipt>(`/rental/v1/receipt-costs/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),

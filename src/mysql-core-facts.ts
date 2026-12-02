@@ -346,9 +346,11 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   serializedAcquisitionCost?: RentalCoreFactRepository<TTransaction>["serializedAcquisitionCost"];
   operatingLotCosts?: RentalCoreFactRepository<TTransaction>["operatingLotCosts"];
   receiptCost?: RentalCoreFactRepository<TTransaction>["receiptCost"];
+  receiptCostAt?: RentalCoreFactRepository<TTransaction>["receiptCostAt"];
   receiptCostRevision?: RentalCoreFactRepository<TTransaction>["receiptCostRevision"];
   commandReceiptCost?: RentalCoreFactRepository<TTransaction>["commandReceiptCost"];
   workOrderCost?: RentalCoreFactRepository<TTransaction>["workOrderCost"];
+  workOrderCostAt?: RentalCoreFactRepository<TTransaction>["workOrderCostAt"];
   workOrderCostRevision?: RentalCoreFactRepository<TTransaction>["workOrderCostRevision"];
   commandWorkOrderCost?: RentalCoreFactRepository<TTransaction>["commandWorkOrderCost"];
   acquisitionCostBasis?: RentalCoreFactRepository<TTransaction>["acquisitionCostBasis"];
@@ -636,6 +638,7 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
     const costs = this.receiptCosts();
     return this.lotRepository().costs(tenantId, id, revision, (tx, claimId) => costs.confirmedSource(tx, tenantId, claimId));
   }
+  receiptCostAt(tenantId: string, id: string, knownAt: string) { return this.receiptCosts().readAt(tenantId, id, knownAt); }
   receiptCost(tenantId: string, id: string) { return this.receiptCosts().read(tenantId, id); }
   receiptCostRevision(tenantId: string, id: string, original: boolean) { return this.receiptCosts().revision(tenantId, id, original); }
   commandReceiptCost(tenantId: string, id: string, action: ReceiptCostAction, input: unknown, tx: TTransaction) {
@@ -645,6 +648,7 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
     return new RentalWorkOrderCostRepository(this.store, this.contacts, () => this.workOrderVisibilityWhere(),
       (tx, tenantId, workspaceId, id) => this.assetVisibilityWhere(tx, tenantId, workspaceId, id));
   }
+  workOrderCostAt(tenantId: string, id: string, knownAt: string) { return this.workOrderCosts().readAt(tenantId, id, knownAt); }
   workOrderCost(tenantId: string, id: string) { return this.workOrderCosts().read(tenantId, id); }
   workOrderCostRevision(tenantId: string, id: string, original: boolean, receiptRevision?: number) { return this.workOrderCosts().revision(tenantId, id, original, receiptRevision); }
   commandWorkOrderCost(tenantId: string, id: string, action: ReceiptCostAction, input: unknown, tx: TTransaction) {

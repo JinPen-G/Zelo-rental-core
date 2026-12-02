@@ -1,3 +1,4 @@
+import { CostAsOf } from "./CostAsOf";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { InputNumber } from "antd";
@@ -126,6 +127,8 @@ export function ReceiptCostPanel({ context, target, onClose, assertRead, assertT
       {target && <><p>{t("接收关联标识")} · {target.claimId}</p><p>{t("实收份额金额")} · {target.amount === null ? t("待核实") : money(target.amount, target.currency)}</p>
         <QueryState loading={query.isFetching || query.isLoading} error={query.error} onRetry={() => query.refetch({ throwOnError: true })}>
           {view && <><p>{view.record ? t(statuses[view.record.status]) : t("尚未登记成本")}</p>{view.record && facts(view.record)}
+            <CostAsOf key={JSON.stringify(key)} queryKey={key} id={target.claimId} timeZone={target.timeZone} render={facts}
+              read={async (at, signal) => { check(target); const result = await api.receiptCostAt(target.claimId, at, { signal }); check(target); return result; }} />
             {RECEIPT_COST_ACTIONS.filter(action => allowed(target, view, action)).map(action =>
               <Button key={action} disabled={blocked || Boolean(editor)} onClick={() => open(action)}>{t(actions[action])}</Button>)}
             {view.history.length > 0 && <Table rowKey={row => row.after.revision} dataSource={view.history} pagination={{ pageSize: 10 }} columns={[

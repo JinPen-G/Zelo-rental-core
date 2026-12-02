@@ -1,4 +1,12 @@
 export const rentalWorkCostMessages = {
+  "当时已确认的成本": "Cost confirmed as of the selected time",
+  "截至时点": "As of",
+  "该时点尚无已确认成本": "No cost had been confirmed at that time",
+  "历史成本结果与所选时点不符": "The historical cost does not match the selected time",
+  "历史成本修订不完整": "The historical cost revision is incomplete",
+  "历史成本暂不可读": "Historical costs are unavailable",
+  "请选择已发生且含时区的核算时点": "Choose a past time with a valid time zone",
+  "登记时钟早于原修订，请稍后重试": "The clock precedes the last revision. Try again later.",
   "受益工单的验收事实已变化": "The beneficiary work order acceptance has changed",
   "请明确保留、调整或移除原成本分摊": "Keep, amend or explicitly remove the original allocation",
   "每件资产和原工单只能参与一次分摊": "Each asset and work order may participate only once",

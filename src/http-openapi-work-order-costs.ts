@@ -35,6 +35,7 @@ const command = { operationId, expectedRevision, workOrderUpdatedAt: instant, re
 const receipt = { id, operationId, action };
 export const RENTAL_WORK_ORDER_COST_SCHEMAS: Record<string, SchemaObject> = {
   WorkCostCommand: { oneOf: [obj(command), obj({ ...command, fields })], description: "save、correct须提供结算凭证行、分类、服务期间及证据，其余动作复用已保存修订。" },
+  WorkCostAt: obj({ knownAt: instant, record: nullableRecord }),
   WorkCostView: obj({ timeZone: id, record: nullableRecord, historyTruncated: { type: "boolean" }, history: { type: "array", maxItems: 50,
     items: obj({ before: nullableRecord, after: saved, action, operationId, reason: text(500) }) } }),
   WorkCostReceipt: { oneOf: [obj({ status: { type: "string", enum: ["unknown"] } }),
@@ -43,6 +44,9 @@ export const RENTAL_WORK_ORDER_COST_SCHEMAS: Record<string, SchemaObject> = {
 };
 const base = "/api/rental/v1/work-order-costs/{id}";
 export const RENTAL_WORK_ORDER_COST_OPERATIONS: ContractOperation[] = [
+  { method: "get", path: base + "/confirmed-at", operationId: "workOrderCostAt", summary: "按实际登记时点读取原已确认成本",
+    permissions: [ACQUISITION_COST_VIEW], tag: "RentalCore", responseSchema: "WorkCostAt",
+    parameters: [{ name: "knownAt", in: "query", required: true, schema: instant }] },
   { method: "get", path: base, operationId: "readWorkOrderCost", summary: "按原养护工单读取成本与近50次修订", tag: "RentalCore", permissions: [ACQUISITION_COST_VIEW], responseSchema: "WorkCostView" },
   { method: "post", path: base + "/commands/{action}", operationId: "commandWorkOrderCost", summary: "核查看权、对应办理权、权益和原工单验收事实后登记或审批成本",
     tag: "RentalCore", permissions: [COST_MANAGE, COST_CONFIRM], requestSchema: "WorkCostCommand", responseSchema: "WorkCostReceipt", parameters: [{ name: "action", in: "path", required: true, schema: action }] },
