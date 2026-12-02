@@ -5,6 +5,7 @@ import { sqltag as sql } from "@prisma/client/runtime/library";
 import { z } from "zod";
 import type { RentalCoreFactTransaction } from "./core-fact-storage";
 import { assetProfileId } from "./asset-operating-profile";
+import { allocationPickupReceiptSchema } from "./allocation-pickup-evidence";
 import { ASSET_LINEAGE_PAGE_SIZE, type RentalAssetRentalLineageAllocation, type RentalAssetRentalLineageOrder,
   type RentalAssetRentalLineageQuery, type RentalAssetRentalLineageView } from "./asset-rental-lineage";
 
@@ -15,7 +16,8 @@ const receipt = z.object({ batchId: z.string().min(1).max(191), returnedAt: inst
 const allocation = z.object({ id: assetProfileId, orderId: assetProfileId, orderLineId: assetProfileId,
   assetId: assetProfileId.nullish(), itemGroupId: assetProfileId.nullish(), assetNo: z.string().max(191).nullish(),
   quantity: z.number().int().positive(), status,
-  metadata: z.object({ assignedAt: instant.optional(), exchangeId: assetProfileId.optional(), returnReceipt: receipt.optional() }).nullish() });
+  metadata: z.object({ assignedAt: instant.optional(), exchangeId: assetProfileId.optional(),
+    pickupReceipt: allocationPickupReceiptSchema.optional(), returnReceipt: receipt.optional() }).nullish() });
 const history = z.object({ history: z.array(z.object({ id: assetProfileId, at: instant, action: z.string().min(1).max(100),
   before: z.array(z.unknown()).max(200), after: z.array(z.unknown()).max(200) })).max(500) });
 const inspectionMeta = z.object({ exchangeId: assetProfileId.optional(),
@@ -63,12 +65,17 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
       if (!parsed.success || parsed.data.orderId !== parent.id || parsed.data.quantity !== 1) throw invalid();
       const row = parsed.data, proof = row.metadata?.returnReceipt ?? null;
       if (proof && (row.status !== "returned" || proof.orderLineId !== row.orderLineId)) throw invalid();
+      const pickup = row.metadata?.pickupReceipt ?? null;
+      if (pickup && (pickup.quantity !== 1 || pickup.orderLineId !== row.orderLineId || pickup.sourceAllocationId !== row.id
+        || !["picked_up", "returned", "released"].includes(row.status)
+        || proof && Date.parse(proof.returnedAt) < Date.parse(pickup.pickedUpAt))) throw invalid();
       const projected: RentalAssetRentalLineageAllocation = { id: row.id, orderLineId: row.orderLineId, itemGroupId: row.itemGroupId ?? null,
         assetNo: row.assetNo ?? null, quantity: 1, status: row.status, current: isCurrent, assignedAt: row.metadata?.assignedAt ?? null,
-        exchangeId: row.metadata?.exchangeId ?? null, returnReceipt: proof };
+        exchangeId: row.metadata?.exchangeId ?? null, pickupReceipt: pickup, returnReceipt: proof };
       const before = byId.get(row.id);
       if (before && (before.orderLineId !== projected.orderLineId || before.itemGroupId !== null && projected.itemGroupId !== null && before.itemGroupId !== projected.itemGroupId
-        || before.exchangeId !== projected.exchangeId)) throw invalid();
+        || before.exchangeId !== projected.exchangeId && proof?.batchId !== `exchange:${projected.exchangeId}`
+        || before.pickupReceipt && JSON.stringify(before.pickupReceipt) !== JSON.stringify(pickup))) throw invalid();
       byId.set(row.id, projected); return projected;
     };
     const changes: RentalAssetRentalLineageOrder["changes"] = [];
@@ -112,7 +119,9 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
       const meta = parsed.data, bound: Array<{ allocationId: string; quantity: 1 }> = [];
       for (const item of record.stage === "pickup" ? meta.pickupItems ?? [] : meta.returnedItems ?? []) {
         const row = byId.get(item.allocationId); if (!row) continue;
-        if (item.quantity !== 1 || (record.stage === "pickup" || meta.exchangeId !== undefined) && (meta.exchangeId ?? null) !== row.exchangeId
+        const pickupExchangeId = row.pickupReceipt ? row.pickupReceipt.basis === "exchange" ? row.pickupReceipt.batchId : null : row.exchangeId;
+        if (item.quantity !== 1 || (record.stage === "pickup" || meta.exchangeId !== undefined)
+            && (meta.exchangeId ?? null) !== (record.stage === "pickup" ? pickupExchangeId : row.exchangeId)
           || record.stage === "pickup" && (!("assetId" in item) || item.assetId !== assetId
             || !("itemGroupId" in item) || item.itemGroupId !== row.itemGroupId)
           || bound.some(previous => previous.allocationId === item.allocationId)) throw invalid();

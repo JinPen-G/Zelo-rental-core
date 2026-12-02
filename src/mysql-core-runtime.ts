@@ -6,6 +6,7 @@ export type { RentalCoreRuntimeTransaction, RentalCoreMemberships, RentalCoreCor
 import { BadRequestException, ConflictException, ForbiddenException, Logger, NotFoundException, ServiceUnavailableException, type OnApplicationBootstrap, type OnModuleInit } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
 import { RENTAL_EXCHANGE_INSPECTION_MEDIA_SCENE } from "./exchange-inspection-preparation";
+import { allocationPickupReceiptSchema, stampAllocationPickup } from "./allocation-pickup-evidence";
 import { sqltag as sql, join } from "@prisma/client/runtime/library";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
@@ -4186,7 +4187,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
       (order.allocations ?? []).filter((allocation) => allocation.status === "returned" || allocation.status === "released").map((allocation) => allocation.id)
     );
     if (template.stage === "pickup") {
-      await this.markPickedUp(tenantId, order, assetChanges, tx, input.operator || userName);
+      await this.markPickedUp(tenantId, order, assetChanges, tx, input.operator || userName, {
+        batchId: record.id, recordedAt: record.createdAt,
+        pickedUpAt: order.fulfillmentMode === "carrier_shipping" ? order.actualRentalStartAt! : record.createdAt,
+        basis: order.fulfillmentMode === "carrier_shipping" ? "carrier_signature" : "inspection"
+      });
     } else {
       if (partialReturnItems) {
         const returnedIds = await this.applyPartialReturnItems(tenantId, state, order, partialReturnItems, tx, assetChanges);
@@ -4744,6 +4749,13 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
       || Date.parse(exchangeAt) >= Date.parse(dueAt) || Date.parse(exchangeAt) > Date.now()) {
       throw new ConflictException("换货生效时点不属于原租期，须重新核价");
     }
+    if (allocation.metadata?.pickupReceipt) {
+      const originalPickup = allocationPickupReceiptSchema.safeParse(allocation.metadata.pickupReceipt);
+      if (!originalPickup.success || originalPickup.data.orderLineId !== allocation.orderLineId
+        || Date.parse(exchangeAt) < Date.parse(originalPickup.data.pickedUpAt)) {
+        throw new ConflictException("换货生效时点早于原实际领取或领取依据无效，须核对原交付");
+      }
+    }
     // 价格与实物资源共同使用锁内重报价的确认时点，不再另取时间造成两段事实错位。
     const period = bufferedRentalPeriod(exchangeAt, dueAt, order.ruleSnapshot);
     const periodStart = period.startAt;
@@ -4922,7 +4934,9 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
       assignedAt: allocation.metadata?.assignedAt ?? at,
       ...allocation.metadata,
       exchangeId,
-      exchangeDisposition: input.originalDisposition
+      exchangeDisposition: input.originalDisposition,
+      returnReceipt: { batchId: `exchange:${exchangeId}`, returnedAt: at,
+        sourceAllocationId: allocation.id, orderLineId: allocation.orderLineId, quantity: allocation.quantity }
     };
     const newReservation: RentalReservation = {
       id: `reservation_${randomUUID().replace(/-/g, "")}`,
@@ -4949,6 +4963,9 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
       // reserved. Retain the lock receipt and allow a later formal exchange.
       status: "picked_up",
       metadata: { source: "manual", protected: true, assignedAt: at, lockedAt: at, reservationId: newReservation.id, itemGroupName: replacement.name, locationId, exchangeId, exchangeDisposition: input.originalDisposition }
+    });
+    stampAllocationPickup(order.allocations[order.allocations.length - 1], {
+      batchId: exchangeId, basis: "exchange", pickedUpAt: at, recordedAt: now()
     });
     if (replacementAsset) assetChanges.push({ assetId: replacementAsset.id, status: RentalAssetStatus.Rented, reason: "取货后换货立即锁定新资产", operator });
     line.itemGroupId = replacement.id;
@@ -5761,7 +5778,8 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     order: RentalOrder,
     assetChanges: AssetStatusChange[],
     tx: TTransaction | undefined,
-    operator = "系统"
+    operator = "系统",
+    pickupEvidence?: Parameters<typeof stampAllocationPickup>[1]
   ) {
     if (order.assignment) order.assignment.operationLock = undefined;
     const state = this.state(tenantId);
@@ -5792,11 +5810,14 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
         row.status = RentalReservationStatus.Fulfilled;
       }
     });
+    const recordedAt = now();
+    const evidence = pickupEvidence ?? { batchId: id("pickup"), basis: "direct_handover" as const, pickedUpAt: recordedAt, recordedAt };
     order.allocations.forEach((row) => {
       if (!["locked", "allocated"].includes(row.status)) return;
       const group = state.itemGroups.find((item) => item.id === row.itemGroupId);
       if (group?.inventoryMode === RentalInventoryMode.Consumable) row.status = "consumed";
       else {
+        stampAllocationPickup(row, evidence);
         row.status = "picked_up";
         if (row.assetId) assetChanges.push({ assetId: row.assetId, status: RentalAssetStatus.Rented });
       }

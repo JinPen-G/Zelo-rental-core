@@ -1,6 +1,7 @@
 /** 单件资产的原分配和检查来源；检查登记时间不冒充实物交接时间。 */
 import { z } from "zod";
 import { assetProfileId } from "./asset-operating-profile";
+import type { RentalAllocationPickupReceipt } from "./contracts";
 
 export const AssetRentalLineageQuerySchema = z.object({ after: assetProfileId.optional() }).strict();
 export type RentalAssetRentalLineageQuery = z.infer<typeof AssetRentalLineageQuerySchema>;
@@ -8,6 +9,7 @@ export const ASSET_LINEAGE_PAGE_SIZE = 20;
 export interface RentalAssetRentalLineageAllocation {
   id: string; orderLineId: string; itemGroupId: string | null; assetNo: string | null;
   quantity: 1; status: string; current: boolean; assignedAt: string | null; exchangeId: string | null;
+  pickupReceipt: RentalAllocationPickupReceipt | null;
   returnReceipt: { batchId: string; returnedAt: string; sourceAllocationId: string; orderLineId: string; quantity: 1 } | null;
 }
 export interface RentalAssetRentalLineageOrder {
