@@ -48,6 +48,12 @@ export type ReceiptCostFields = z.infer<typeof ReceiptCostFields>;
 export type ReceiptCostCommand = z.infer<typeof command> & { fields?: ReceiptCostFields };
 export interface ReceiptCostEvent { action: ReceiptCostAction; operationId: string; reason: string; before: ReceiptCostRecord | null; after: ReceiptCostRecord }
 export interface ReceiptCostView { record: ReceiptCostRecord | null; history: ReceiptCostEvent[]; historyTruncated: boolean }
+export type SerializedAcquisitionCost =
+  | { assetId: string; status: "registration_missing" | "registration_conflict" }
+  | { assetId: string; status: "unlinked"; registrationId: string }
+  | { assetId: string; status: "pending"; registrationId: string; acquisitionId: string; claimId: string }
+  | { assetId: string; status: "confirmed"; registrationId: string; acquisitionId: string; claimId: string;
+      acquisitionRevision: number; costRevision: number; recordedAt: string; currency: string; amount: number; capital: number; expense: number };
 export type ReceiptCostReceipt = { status: "unknown" } | { status: "committed"; id: string; operationId: string; action: ReceiptCostAction; revision: number }
   | { status: "rejected"; id: string; operationId: string; action: ReceiptCostAction; expectedRevision: number; message: string };
 

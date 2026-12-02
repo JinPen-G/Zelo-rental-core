@@ -13,6 +13,7 @@ import { businessDateBinding, businessInstantValid } from "../business-date";
 import type { RentalCatalogPageContext } from "./page-context";
 import { createAssetProfileRecovery } from "./asset-profile-operation";
 import { RENTAL_CATALOG_PAGES } from "./pages";
+import { SerializedAcquisitionCostPanel } from "./SerializedAcquisitionCostPanel";
 import { AssetRentalLineagePanel } from "./AssetRentalLineagePanel";
 const sources = { purchased: "自购", entrusted: "托管", leased: "租入", other: "其他来源", unknown: "来源待核" };
 const owners = { tenant: "本租户", external: "外部所有权人", unknown: "权属待核" };
@@ -28,6 +29,8 @@ export function AssetOperatingProfilePanel(context: RentalCatalogPageContext & {
   const canWrite = () => canRead() && live.current.host.canAccess("rental", [{ resource: "asset.profile", action: "manage" }]);
   const assertRead = () => { if (!active.current || !canRead()) throw new DOMException(t("当前经营档案页面已失效"), "AbortError"); };
   const assertWrite = () => { assertRead(); if (!canWrite()) throw new Error(t("经营档案修订受限")); };
+  const canReadCost = () => canRead() && live.current.host.canAccess("rental", [{resource:"asset.cost",action:"view"}])
+    && live.current.host.canAccess("rental", RENTAL_CATALOG_PAGES.acquisitions.permissions);
   const currentRead = useRef(assertRead); currentRead.current = assertRead;
   const [, redraw] = useState(0), [form] = Form.useForm<Values>(), [editor, setEditor] = useState<{ revision: number; timeZone: string; key: number }>();
   const [historyRevision, setHistoryRevision] = useState<number>(), sequence = useRef(0);
@@ -117,7 +120,14 @@ export function AssetOperatingProfilePanel(context: RentalCatalogPageContext & {
           : <Alert type={data.registration?.status === "missing" ? "info" : "warning"} title={t(data.registration?.status === "missing"
             ? "未找到原单件登记事件，历史来源待核。" : data.registration?.status === "conflict"
               ? "原单件登记来源冲突，请先核对历史记录。" : "原单件登记来源尚未提供，请核对服务端版本。")} />}
-      </ListSection><AssetRentalLineagePanel key={`${scopeKey}:${assetId}`} {...context} timeZone={data.timeZone} />
+      </ListSection>
+      {canReadCost() && !query.isFetching && data.registration?.status === "recorded" &&
+        <SerializedAcquisitionCostPanel api={api} assetId={assetId} scopeKey={scopeKey} registrationId={data.registration.eventId}
+          formatTime={format} assertCurrent={() => {
+            assertRead();
+            if (!canReadCost() || snapshot.current !== data) throw new DOMException("Aborted", "AbortError");
+          }}/>}
+      <AssetRentalLineagePanel key={`${scopeKey}:${assetId}`} {...context} timeZone={data.timeZone} />
       <ListSection title={t("经营档案修订履历")}><Table<RentalAssetOperatingProfileEvent> rowKey={row => row.after.revision}
         dataSource={data.history} pagination={{ pageSize: 10 }} locale={{ emptyText: t("暂无经营档案修订") }} columns={[
           { title: t("修订"), render: (_value, row) => row.after.revision }, { title: t("实际登记时间"), render: (_value, row) => format(row.after.recordedAt) },

@@ -206,3 +206,9 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 同一接收登记多个根批次时，用累计数量计算到分。先分配总额，再按已确认分类分配该段的资本化金额，余额归日常费用。例如同一笔接收三件共 1 元，资本化和日常费用各 0.50 元。三次按单件登记时总额依次为 0.33、0.34、0.33 元，资本化依次为 0.17、0.17、0.16 元。拆并沿原事件冻结的子批次顺序分配本次参与的父批次份额。历史父项和后继子项各自有生效期间，读取显示当前已确认成本修订。
 
 接口为 `GET /api/rental/v1/operating-lots/:id/acquisition-costs?revision=...`。新登记会在原事务记录该根在实收数量中的起点，历史根按原登记时间及稳定 ID 在未占用区间中排序，无需改写原文。该内部起点仅供成本计算。[批次金额分配](../../src/operating-lot-costs.ts) · [批次详情](OperatingLotsPage.tsx)
+
+## 单件资产的取得成本
+
+单件资产详情的「经营档案」沿原始登记事件查找唯一有效接收关联。已确认时显示资产对应的币种、实收金额、资本化与日常费用、凭证修订、成本修订和办理时间。未关联、待确认与来源冲突分别显示。取得凭证仍提供原始修订及独立办理入口。
+
+`GET /api/rental/v1/assets/:assetId/operating-profile/acquisition-cost` 在同一快照内复核当前资产、经营档案、凭证及成本读取权和资产生命周期 Pro。资产后续换地点或改型号时，归属继续使用原登记与真实接收关联。[单件成本页面](SerializedAcquisitionCostPanel.tsx) · [HTTP 合同](../../src/http-openapi-asset-operating-profile.ts)

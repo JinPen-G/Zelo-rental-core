@@ -404,7 +404,7 @@ export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[]
   ...reviewed(RentalCoreController, [core.saveAssetControlType, core.createAssetControl, core.emergencyAssetControl,
     core.extendAssetControl, core.cancelAssetControl, core.releaseAssetControl], "transactional-write",
     "original idempotent executor commits control CAS/events and linked work order under Tenant/Core -> Workspace -> inventory locks in one transaction; emergency requires explicit original permission; replay retains current scope and original actor"),
-  ...reviewed(RentalCoreController, [core.receiptCost, core.receiptCostReceipt, core.operatingLotCosts], "buffered-read",
+  ...reviewed(RentalCoreController, [core.receiptCost, core.receiptCostReceipt, core.operatingLotCosts, core.serializedAcquisitionCost], "buffered-read",
     "实收成本核原凭证、当前与历史范围，原操作只返回本人原键结果"),
   ...reviewed(RentalCoreController, [core.commandReceiptCost], "transactional-write",
     "成本正文、分类、修订与本人原收据同事务提交，核原接收份额及成本独立权限"),
