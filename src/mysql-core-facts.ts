@@ -342,6 +342,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   assetAcquisition?: RentalCoreFactRepository<TTransaction>["assetAcquisition"];
   assetAcquisitionReceiptRevision?: RentalCoreFactRepository<TTransaction>["assetAcquisitionReceiptRevision"];
   assetAcquisitions?: RentalCoreFactRepository<TTransaction>["assetAcquisitions"];
+  operatingLotCosts?: RentalCoreFactRepository<TTransaction>["operatingLotCosts"];
   receiptCost?: RentalCoreFactRepository<TTransaction>["receiptCost"];
   receiptCostRevision?: RentalCoreFactRepository<TTransaction>["receiptCostRevision"];
   commandReceiptCost?: RentalCoreFactRepository<TTransaction>["commandReceiptCost"];
@@ -622,6 +623,10 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   }
   assetAcquisitions(tenantId: string, offset: number, sourceType?: string, sourceId?: string) { return this.acquisitionRepository().list(tenantId, offset, sourceType, sourceId); }
   private receiptCosts() { return new RentalReceiptCostRepository(this.store, this.contacts, this.acquisitionRepository()); }
+  operatingLotCosts(tenantId: string, id: string, revision: number) {
+    const costs = this.receiptCosts();
+    return this.lotRepository().costs(tenantId, id, revision, (tx, claimId) => costs.confirmedSource(tx, tenantId, claimId));
+  }
   receiptCost(tenantId: string, id: string) { return this.receiptCosts().read(tenantId, id); }
   receiptCostRevision(tenantId: string, id: string, original: boolean) { return this.receiptCosts().revision(tenantId, id, original); }
   commandReceiptCost(tenantId: string, id: string, action: ReceiptCostAction, input: unknown, tx: TTransaction) {

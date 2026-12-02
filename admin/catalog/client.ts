@@ -2,7 +2,7 @@
 import type { AdminRequestOptions, AdminRuntime } from "@rental-os/platform-admin/runtime";
 import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-os/platform-contracts/files";
 import type {
-  ReceiptCostView, ReceiptCostCommand, ReceiptCostAction, ReceiptCostReceipt,
+  OperatingLotCosts, ReceiptCostView, ReceiptCostCommand, ReceiptCostAction, ReceiptCostReceipt,
   AcquisitionCostBasis, AcquisitionList, AcquisitionView, AcquisitionOptions, AcquisitionAction, AcquisitionReceipt, AcquisitionCommand, SaveAcquisition, LinkAcquisition, VoidAcquisitionLink,
   RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
   RentalAssetRentalLineageView, RentalAssetRentalLineageQuery,
@@ -55,6 +55,8 @@ export function createRentalCatalogApi(
     operatingLotReceipt: (id: string, action: LotAction, operationId: string) => request<LotReceipt>(`/rental/v1/operating-lots/${encodeURIComponent(id)}/operations/${encodeURIComponent(operationId)}`, { params: { action } }),
     acquisitions: (params: { offset?: number; sourceType?: string; sourceId?: string } = {}, options?: ReadOptions) => request<AcquisitionList>("/rental/v1/asset-acquisitions", { params, ...options }),
     acquisition: (id: string, options?: ReadOptions) => request<AcquisitionView>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}`, options),
+    operatingLotCosts: (id: string, revision: number, options?: ReadOptions) =>
+      request<OperatingLotCosts>(`/rental/v1/operating-lots/${encodeURIComponent(id)}/acquisition-costs`, { params: { revision }, ...options }),
     receiptCost: (id: string, options?: ReadOptions) => request<ReceiptCostView>(`/rental/v1/receipt-costs/${encodeURIComponent(id)}`, options),
     receiptCostCommand: (id: string, action: ReceiptCostAction, data: ReceiptCostCommand) =>
       request<ReceiptCostReceipt>(`/rental/v1/receipt-costs/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),

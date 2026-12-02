@@ -1991,6 +1991,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.assetAcquisitions) throw new ServiceUnavailableException("取得凭证事实未装配");
     return (await this.acquisitionRead(tenantId, () => this.factStore.assetAcquisitions!(tenantId, offset, sourceType, sourceId)))!;
   }
+  operatingLotCosts(tenantId: string, id: string, revision: number) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.operatingLotCosts) throw new ServiceUnavailableException("批次取得成本暂不可读");
+    return this.factStore.operatingLotCosts(tenantId, id, revision);
+  }
   receiptCost(tenantId: string, id: string) {
     this.workspaceOf(tenantId);
     if (!this.factStore.receiptCost) throw new ServiceUnavailableException("实收成本暂不可读");

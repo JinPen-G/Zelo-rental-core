@@ -1,5 +1,13 @@
 /** 取得凭证文案并入公共LocaleProvider；不建立独立语言状态。 */
 export const rentalAcquisitionMessages = {
+  "取得成本待核": "Acquisition cost pending verification",
+  "批次取得成本": "Lot acquisition costs",
+  "已确认成本修订": "Confirmed cost revision",
+  "经营批次修订无效": "Invalid lot revision",
+  "批次取得成本暂不可读": "Lot acquisition costs are unavailable",
+  "批次成本来源谱系不一致": "The cost lineage does not match this lot",
+  "批次成本份额越界": "The cost portion exceeds the original quantity",
+  "按当前确认的成本修订展示本批次份额；父批次与后继批次的金额分别对应各自的有效期间。": "Amounts use the current confirmed cost revision. Parent and successor lots have separate effective periods.",
   "保存成本草稿": "Save cost draft",
   "凭证或实收成本修订已变化": "The document or receipt cost revision has changed",
   "办理人": "Recorded by",

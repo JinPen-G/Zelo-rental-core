@@ -46,6 +46,23 @@ function LotsBody(context:RentalCatalogPageContext&{lotId:string;acquisitionId:s
   const data=canRead()&&!detail.isError?detail.data:undefined,rows=canRead()&&!list.isError?list.data:undefined,record=data?.record;
   const source=canRead()&&!acquisition.isError?acquisition.data:undefined,timeZone=data?.timeZone??rows?.timeZone??source?.timeZone;
   const snapshot=useRef(record);snapshot.current=detail.isFetching?undefined:record;
+  const canReadCost = () => canRead() && live.current.host.canAccess("rental", [{resource:"asset.cost",action:"view"}])
+    && live.current.host.canAccess("rental", RENTAL_CATALOG_PAGES.acquisitions.permissions);
+  const costs = useQuery({ queryKey: ["rental-core","operating-lot-costs",scopeKey,lotId,record?.revision],
+    enabled: canReadCost() && Boolean(record) && !detail.isFetching, retry:false, staleTime:0, refetchOnMount:"always",
+    queryFn: async ({signal}) => {
+      const current = () => { assertRead(); if (!record || snapshot.current !== record || !canReadCost()) throw new DOMException("Aborted","AbortError"); };
+      current();
+      const value = await api.operatingLotCosts(lotId, record!.revision, {signal});
+      current();
+      if (signal.aborted || value.lotId !== lotId || value.lotRevision !== record!.revision || value.currency !== record!.currency ||
+          value.rows.length !== record!.portions.length || !record!.portions.every(part => value.rows.some(row => row.rootId === part.rootId && row.quantity === part.quantity)))
+        throw new Error(t("批次成本来源谱系不一致"));
+      return value;
+    } });
+  const currentCosts = canReadCost() && record && snapshot.current === record && !costs.isFetching && !costs.isError ? costs.data : undefined;
+  const costAmount = (value:number|null) => value === null || !currentCosts ? t("取得成本待核") :
+    new Intl.NumberFormat(locale,{style:"currency",currency:currentCosts.currency,minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
   const sourceSnapshot=useRef(source);sourceSnapshot.current=acquisition.isFetching?undefined:source;
   const listSnapshot=useRef(rows);listSnapshot.current=list.isFetching?undefined:rows;
   const format=(value:string|null)=>value&&timeZone?new Intl.DateTimeFormat(locale,{timeZone,dateStyle:"medium",timeStyle:"short"}).format(new Date(value)):t("未结束");
@@ -99,6 +116,17 @@ function LotsBody(context:RentalCatalogPageContext&{lotId:string;acquisitionId:s
         {title:t("原接收流水"),render:(_v,row)=>data.roots.find(root=>root.id===row.rootId)?.source.receiptId},
         {title:t("原凭证与修订"),render:(_v,row)=>{const source=data.roots.find(root=>root.id===row.rootId)?.source;return source?`${source.acquisitionId} / ${source.acquisitionRevision}`:"—";}}
       ]}/></ListSection>
+      {canReadCost() && !detail.isFetching && <ListSection title={t("批次取得成本")}>
+        <QueryState loading={costs.isLoading || costs.isFetching} error={costs.error} onRetry={() => costs.refetch({throwOnError:true})}>
+          {currentCosts && <><p>{t("按当前确认的成本修订展示本批次份额；父批次与后继批次的金额分别对应各自的有效期间。")}</p>
+            <Table rowKey="rootId" dataSource={currentCosts.rows} pagination={false} scroll={{x:660}} columns={[
+              {title:t("原根批次"),dataIndex:"rootId"},{title:t("接收关联标识"),dataIndex:"claimId"},
+              {title:t("份额数量"),render:(_v,row)=>`${row.quantity} ${currentCosts.unit}`},
+              {title:t("已确认成本修订"),render:(_v,row)=>row.confirmedCostRevision ?? t("取得成本待核")},
+              {title:t("资本化成本"),render:(_v,row)=>costAmount(row.capital)},{title:t("日常费用"),render:(_v,row)=>costAmount(row.expense)}
+            ]}/></>}
+        </QueryState>
+      </ListSection>}
       <ListSection title={t("父子批次")}>{[...record.parentIds,...record.childIds].map(id=><Button key={id} disabled={detail.isFetching} onClick={()=>{assertRead();if(snapshot.current===record)navigate(id);}}>{id}</Button>)}</ListSection>
       <ListSection title={t("原办理履历")}><Table rowKey={row=>row.after.revision} dataSource={data.history} pagination={false} columns={[
         {title:t("原操作号"),dataIndex:"operationId"},{title:t("动作"),render:(_v,row)=>t(row.action==="register"?"批次登记":"批次拆并")},{title:t("办理原因"),dataIndex:"reason"},

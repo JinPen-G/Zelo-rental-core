@@ -101,6 +101,15 @@ export class RentalReceiptCostRepository<Tx extends RentalCoreFactTransaction> {
     return { workspaceId, actor, record, document: source.record, claim: source.claim, current, assertRevisionVisible: source.assertRevisionVisible };
   }
 
+  async confirmedSource(tx: Tx, tenantId: string, claimId: string) {
+    const ctx = await this.context(tx, tenantId, claimId, false);
+    if (!ctx.record || ctx.record.status !== "confirmed") return null;
+    await this.acquisitions.verifyCostReceipt(tx, ctx.document, ctx.claim, false);
+    const source = shareSource(ctx.document, claimId);
+    if (!isDeepStrictEqual({ ...source, acquisitionRevision: ctx.record.source.acquisitionRevision }, ctx.record.source)) throw invalid();
+    await ctx.current();
+    return ctx.record;
+  }
   async read(tenantId: string, id: string): Promise<ReceiptCostView> {
     return this.store.$transaction(async tx => {
       const ctx = await this.context(tx, tenantId, id, false);

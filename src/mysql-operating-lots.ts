@@ -7,8 +7,10 @@ import type { RequestIdentity } from "@rental-os/platform-server/request-identit
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./industry-entitlements";
+import { inheritedLotCost, legacyLotRanges, type OperatingLotCosts, type OperatingLotCostRow } from "./operating-lot-costs";
+import type { ReceiptCostRecord } from "./receipt-costs";
 import { LOT_READ_CODES, LOT_ACTIONS, lotActionSchema, lotPortionTotals, OperatingLotSchema, OperatingLotEventSchema, OperatingLotRootSchema,
-  OperatingLotSourceSchema, type OperatingLot, type OperatingLotRoot, type OperatingLotSource, type OperatingLotEvent, type OperatingLotList,
+  OperatingLotSourceSchema, type OperatingLot, type OperatingLotSource, type OperatingLotEvent, type OperatingLotList,
   type OperatingLotView, type RegisterLot, type RestructureLot, type LotAction } from "./operating-lots";
 export function assertLotAuthority(identity: Partial<RequestIdentity> | undefined, tenantId: string, workspaceId: string, write = false) {
   if (!identity?.userId || identity.tenantId !== tenantId || identity.workspaceId !== workspaceId || !workspaceId || identity.isSaasAdmin
@@ -130,7 +132,79 @@ export class RentalOperatingLotRepository<Tx extends RentalCoreFactTransaction> 
       });
       if (history[0].before !== null || !isDeepStrictEqual(history.at(-1)!.after, record)
         || history.length === 2 && !isDeepStrictEqual(history[1].before,history[0].after)) throw invalid();
-      await scope.current(); return { record, roots, history };
+      await scope.current(); return { record, roots: roots.map(({ claimOffset, ...publicRoot }) => publicRoot), history };
+    }, { isolationLevel: "RepeatableRead" });
+  }
+  async costs(tenantId: string, id: string, revision: number, confirmed: (tx: Tx, claimId: string) => Promise<ReceiptCostRecord | null>): Promise<OperatingLotCosts> {
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision > 2) throw new BadRequestException("经营批次修订无效");
+    return this.store.$transaction(async tx => {
+      const scope = this.scope(tx, tenantId);
+      await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, scope, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+      await scope.current();
+      const lot = await this.load(tx, scope, id);
+      if (!lot) throw new NotFoundException("经营批次不在当前范围");
+      if (lot.revision !== revision) throw new ConflictException("经营批次已变化，请重新准备");
+      const roots = await this.roots(tx, scope, lot);
+      await this.lineage(tx, scope, lot);
+      const loaded = new Map([[lot.id, lot]]);
+      const readLots = async (ids: string[]) => {
+        const missing = ids.filter(key => !loaded.has(key));
+        if (missing.length) {
+          const rows = await tx.$queryRaw<Row[]>(sql`SELECT * FROM rental_operating_lots WHERE tenantId=${tenantId}
+            AND workspaceId=${scope.workspaceId} AND id IN (${join(missing)})`);
+          for (const row of rows) {
+            const related = this.parse(row);
+            if (related.tenantId !== tenantId || related.workspaceId !== scope.workspaceId || !missing.includes(related.id)
+              || related.locationId !== lot.locationId || related.currency !== lot.currency || related.unit !== lot.unit
+              || related.itemGroupId !== lot.itemGroupId || !isDeepStrictEqual(related.owner, lot.owner)) throw invalid();
+            loaded.set(related.id, related);
+          }
+        }
+        return ids.map(key => { const value = loaded.get(key); if (!value) throw invalid(); return value; });
+      };
+      const rows: OperatingLotCostRow[] = [];
+      const claims = new Map<string, ReceiptCostRecord | null>();
+      for (const root of roots) {
+        const { claimId, acquisitionId, claimQuantity } = root.source;
+        if (!claims.has(claimId)) claims.set(claimId, await confirmed(tx, claimId));
+        const cost = claims.get(claimId);
+        const row: OperatingLotCostRow = { rootId: root.id, acquisitionId, claimId, claimQuantity,
+          quantity: lot.portions.find(part => part.rootId === root.id)!.quantity,
+          confirmedCostRevision: cost?.revision ?? null, capital: null, expense: null };
+        if (cost) {
+          const source = cost.source;
+          if (source.acquisitionId !== acquisitionId || source.claimId !== claimId || source.lineId !== root.source.lineId
+            || source.receiptType !== "stock_receive" || source.receiptId !== root.source.receiptId
+            || source.quantity !== claimQuantity || source.currency !== lot.currency || source.locationId !== lot.locationId
+            || source.groupId !== lot.itemGroupId || source.unit !== lot.unit) throw invalid();
+          let rootRanges;
+          if (root.claimOffset === undefined) {
+            // UUID breaks ties between legacy registrations with the same recorded instant.
+            const totals = await tx.$queryRaw<Array<{ preceding: unknown }>>(sql`SELECT COALESCE(SUM(quantity),0) AS preceding
+              FROM rental_operating_lot_roots WHERE tenantId=${tenantId} AND workspaceId=${scope.workspaceId}
+              AND acquisitionId=${acquisitionId} AND claimId=${claimId} AND JSON_EXTRACT(body,'$.claimOffset') IS NULL
+              AND (JSON_UNQUOTE(JSON_EXTRACT(body,'$.recordedAt')) < ${root.recordedAt}
+                OR (JSON_UNQUOTE(JSON_EXTRACT(body,'$.recordedAt')) = ${root.recordedAt} AND id < ${root.id}))`);
+            if (totals.length !== 1 || totals[0].preceding == null) throw invalid();
+            const reserved = await tx.$queryRaw<Array<{ startOffset: unknown; quantity: number }>>(sql`SELECT
+              CAST(JSON_UNQUOTE(JSON_EXTRACT(body,'$.claimOffset')) AS UNSIGNED) AS startOffset,quantity
+              FROM rental_operating_lot_roots WHERE tenantId=${tenantId} AND workspaceId=${scope.workspaceId}
+              AND acquisitionId=${acquisitionId} AND claimId=${claimId} AND JSON_EXTRACT(body,'$.claimOffset') IS NOT NULL ORDER BY startOffset`);
+            rootRanges = legacyLotRanges(Number(totals[0].preceding), root.quantity, claimQuantity,
+              reserved.map(row => ({ offset: Number(row.startOffset), quantity: row.quantity })));
+          } else rootRanges = [{ offset: root.claimOffset, quantity: root.quantity }];
+          const cents = { capital: 0, expense: 0 };
+          for (const allocation of cost.fields.allocations) cents[allocation.classification] = Math.round(allocation.amount * 100);
+          const value = await inheritedLotCost({ lot, rootId: root.id, rootQuantity: root.quantity,
+            rootRanges, claimQuantity, cents, readLots });
+          row.capital = value.capital / 100;
+          row.expense = value.expense / 100;
+        }
+        rows.push(row);
+      }
+      await scope.current();
+      return { lotId: lot.id, lotRevision: lot.revision, currency: lot.currency, unit: lot.unit,
+        effectiveFrom: lot.effectiveFrom, effectiveTo: lot.effectiveTo, method: "root_quantity_transition_v1", rows };
     }, { isolationLevel: "RepeatableRead" });
   }
   async list(tenantId: string, after?: string, acquisitionId?: string): Promise<Omit<OperatingLotList,"timeZone">> {
@@ -186,9 +260,10 @@ export class RentalOperatingLotRepository<Tx extends RentalCoreFactTransaction> 
       if(Date.parse(create.effectiveFrom)>Date.parse(now)||Date.parse(create.effectiveFrom)<Date.parse(source.receiptRecordedAt))throw new BadRequestException("经营批次生效时间须在原接收登记之后且不在未来");
       const used=await tx.$queryRaw<Array<{quantity:number}>>(sql`SELECT quantity FROM rental_operating_lot_roots WHERE tenantId=${tenantId}
         AND workspaceId=${scope.workspaceId} AND acquisitionId=${create.acquisitionId} AND claimId=${create.claimId} FOR UPDATE`);
-      if(used.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1)||used.reduce((sum,row)=>sum+row.quantity,0)+create.quantity>source.claimQuantity)
+      const claimOffset = used.reduce((sum, row) => sum + row.quantity, 0);
+      if(used.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1)||claimOffset+create.quantity>source.claimQuantity)
         throw new ConflictException("原接收关联已被登记或本次超过可登记数量");
-      const root:OperatingLotRoot={id,tenantId,workspaceId:scope.workspaceId,quantity:create.quantity,source,recordedAt:now,recordedBy:scope.actor};
+      const root: z.infer<typeof OperatingLotRootSchema> = {id,tenantId,workspaceId:scope.workspaceId,quantity:create.quantity,claimOffset,source,recordedAt:now,recordedBy:scope.actor};
       const record:OperatingLot={id,tenantId,workspaceId:scope.workspaceId,revision:1,label:create.label,owner:create.owner,
         itemGroupId:source.itemGroupId,locationId:source.locationId,unit:source.unit,currency:source.currency,quantity:create.quantity,
         portions:[{rootId:id,quantity:create.quantity}],parentIds:[],childIds:[],effectiveFrom:new Date(create.effectiveFrom).toISOString(),effectiveTo:null,

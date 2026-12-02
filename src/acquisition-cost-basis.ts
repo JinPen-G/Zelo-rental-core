@@ -36,7 +36,7 @@ export interface AcquisitionCostBasis {
 
 // Round the cumulative share once in integer cents. The product can exceed
 // Number.MAX_SAFE_INTEGER even when both the input and result are safe.
-function cumulativeCents(cents: number, quantity: number, totalQuantity: number): number {
+export function cumulativeCents(cents: number, quantity: number, totalQuantity: number): number {
   const numerator = BigInt(cents) * BigInt(quantity);
   const denominator = BigInt(totalQuantity);
   return Number((2n * numerator + denominator) / (2n * denominator));
