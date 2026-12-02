@@ -7,6 +7,7 @@ import type { RentalCoreFactTransaction } from "./core-fact-storage";
 import { assetProfileId } from "./asset-operating-profile";
 import { allocationPickupReceiptSchema } from "./allocation-pickup-evidence";
 import { assetPossession } from "./asset-possession";
+import { readCarrierPossessionEvents } from "./mysql-asset-possession";
 import { ASSET_LINEAGE_PAGE_SIZE, type RentalAssetRentalLineageAllocation, type RentalAssetRentalLineageOrder,
   type RentalAssetRentalLineageQuery, type RentalAssetRentalLineageView } from "./asset-rental-lineage";
 
@@ -28,8 +29,6 @@ const inspectionMeta = z.object({ exchangeId: assetProfileId.optional(),
 const invalid = () => new ServiceUnavailableException("资产原分配或交接来源不完整、冲突或超过读取上限，请核对原订单");
 const decode = (value: unknown) => { try { return typeof value === "string" ? JSON.parse(value) : value; } catch { throw invalid(); } };
 const iso = (value: Date) => { if (!(value instanceof Date) || !Number.isFinite(value.getTime())) throw invalid(); return value.toISOString(); };
-const carrierEventType = z.enum(["customer_signed", "customer_handoff"]);
-const carrierProof = z.array(assetProfileId).min(1).max(50);
 
 export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tenantId: string, workspaceId: string, assetId: string,
   query: RentalAssetRentalLineageQuery, visibility: Prisma.RentalOrderWhereInput): Promise<RentalAssetRentalLineageView> {
@@ -138,17 +137,8 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
     const isCarrier = parent.fulfillmentMode === "carrier_shipping";
     const carrierRentalStartAt = isCarrier && parent.actualRentalStartAt ? iso(parent.actualRentalStartAt) : null;
     const shouldReadCarrier = isCarrier && [...byId.values()].some(row => row.pickupReceipt);
-    const carrierRows = shouldReadCarrier ? await tx.$queryRaw<Array<{ id: string; type: string; at: Date; evidence: unknown }>>(sql`
-      SELECT id,type,occurredAt AS at,
-        CASE WHEN OCTET_LENGTH(CAST(evidenceFileAssetIds AS CHAR))<=16384 THEN evidenceFileAssetIds ELSE NULL END AS evidence
-      FROM rental_carrier_shipment_events
-      WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND orderId=${parent.id}
-        AND type IN ('customer_signed','customer_handoff') ORDER BY occurredAt,id LIMIT 3`) : [];
-    const carrierEvents = carrierRows.map(row => {
-      const type = carrierEventType.safeParse(row.type);
-      if (!type.success || !assetProfileId.safeParse(row.id).success) throw invalid();
-      return { id: row.id, type: type.data, at: iso(row.at), verified: carrierProof.safeParse(decode(row.evidence)).success };
-    });
+    const carrierEvents = shouldReadCarrier ? await readCarrierPossessionEvents(tx, tenantId, workspaceId, parent.id) : [];
+    if (!carrierEvents) throw invalid();
     const carrier = isCarrier ? { orderStartAt: carrierRentalStartAt, events: carrierEvents } : undefined;
     orders.push({ orderId: parent.id, orderNo: parent.orderNo, plannedStartAt: iso(parent.startAt),
       plannedEndAt: iso(parent.effectiveEndAt ?? parent.endAt), carrierRentalStartAt,
