@@ -1041,6 +1041,10 @@ export class RentalCoreController {
   @Get("assets/:assetId/operating-profile") assetOperatingProfile(@Req() req: AuthenticatedRequest, @Param("assetId") assetId: string) {
     return this.service.assetOperatingProfile(req.user.tenantId, assetId);
   }
+  @Get("assets/:assetId/operating-profile/acquisition-cost")
+  serializedAcquisitionCost(@Req() req: AuthenticatedRequest, @Param("assetId") id: string) {
+    return this.service.serializedAcquisitionCost(req.user.tenantId, id);
+  }
   @Get("assets/:assetId/operating-profile/rental-lineage") assetRentalLineage(@Req() req: AuthenticatedRequest,
     @Param("assetId") assetId: string, @Query() query: import("./asset-rental-lineage").RentalAssetRentalLineageQuery) {
     return this.service.assetRentalLineage(req.user.tenantId, assetId, query);

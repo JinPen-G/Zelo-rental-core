@@ -8,6 +8,9 @@ import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTrans
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { RENTAL_INDUSTRY_FEATURES, requireRentalIndustryEntitlement } from "./industry-entitlements";
 import { readAssetRegistrationSource } from "./mysql-asset-receiving-sources";
+import { ACQUISITION_COST_VIEW } from "./acquisition-cost-basis";
+import { ACQUISITION_READ_CODES } from "./asset-acquisitions";
+import type { ReceiptCostRecord, SerializedAcquisitionCost } from "./receipt-costs";
 import { readAssetRentalLineage } from "./mysql-asset-rental-lineage";
 import { AssetRentalLineageQuerySchema, type RentalAssetRentalLineageQuery } from "./asset-rental-lineage";
 import { ASSET_PROFILE_READ_CODES, AssetOperatingProfileSchema, AssetOperatingProfileEventSchema,
@@ -73,6 +76,43 @@ export class RentalAssetOperatingProfileRepository<Tx extends RentalCoreFactTran
     await scope.current();
     return {kind:"asset",id:assetId,revision:profile.revision,label:asset.assetNo,itemGroupId:asset.itemGroupId,locationId:asset.locationId,
       unit:group.unit,quantity:1,effectiveFrom:profile.effectiveFrom,sourceRecordedAt:profile.recordedAt};
+  }
+  acquisitionCost(tenantId: string, assetId: string, confirmed: (tx: Tx, claimId: string) => Promise<ReceiptCostRecord | null>): Promise<SerializedAcquisitionCost> {
+    return this.store.$transaction(async tx => {
+      const scope = this.scope(tx, tenantId, assetId, false), { workspaceId } = scope;
+      const current = async () => {
+        await scope.current();
+        const identity = this.contacts.getRequestIdentity() as Partial<RequestIdentity>;
+        const has = (codes: readonly string[]) => identity.permissions?.some(code => code === "*" || codes.includes(code));
+        if (!has([ACQUISITION_COST_VIEW]) || !has(ACQUISITION_READ_CODES) || !has(["rental-core:asset:view", "rental-core:asset:manage"]))
+          throw new ForbiddenException("单件取得成本需要资产、凭证及成本读取权限");
+      };
+      await current();
+      await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+      await this.asset(tx, tenantId, workspaceId, assetId);
+      const registration = await readAssetRegistrationSource(tx, tenantId, workspaceId, assetId);
+      if (registration.status !== "recorded") {
+        await current();
+        return { assetId, status: registration.status === "missing" ? "registration_missing" : "registration_conflict" };
+      }
+      const registrationId = registration.eventId;
+      const links = await tx.$queryRaw<Array<{ id: string; acquisitionId: string; quantity: number }>>(sql`SELECT id,acquisitionId,quantity
+        FROM rental_asset_acquisition_claims WHERE tenantId=${tenantId} AND workspaceId=${workspaceId}
+        AND sourceType='asset_onboarding' AND sourceId=${registrationId} AND status='active' LIMIT 2`);
+      if (!links.length) { await current(); return { assetId, registrationId, status: "unlinked" }; }
+      if (links.length !== 1 || links[0].quantity !== 1) throw new ServiceUnavailableException("原单件接收关联不唯一或数量不符");
+      const { id: claimId, acquisitionId } = links[0];
+      const cost = await confirmed(tx, claimId);
+      await current();
+      if (!cost) return { assetId, registrationId, acquisitionId, claimId, status: "pending" };
+      if (cost.id !== claimId || cost.source.acquisitionId !== acquisitionId || cost.source.receiptType !== "asset_onboarding" ||
+        cost.source.receiptId !== registrationId || cost.source.assetId !== assetId || cost.source.quantity !== 1)
+        throw new ServiceUnavailableException("单件已确认成本与原登记不一致");
+      const allocation = (kind: "capital" | "expense") => cost.fields.allocations.find(row => row.classification === kind)?.amount ?? 0;
+      return { assetId, registrationId, acquisitionId, claimId, status: "confirmed", acquisitionRevision: cost.source.acquisitionRevision,
+        costRevision: cost.revision, recordedAt: cost.recordedAt, currency: cost.source.currency, amount: cost.source.amount,
+        capital: allocation("capital"), expense: allocation("expense") };
+    }, { isolationLevel: "RepeatableRead" });
   }
   rentalLineage(tenantId: string, assetId: string, input: RentalAssetRentalLineageQuery, orderWhere: () => Prisma.RentalOrderWhereInput) {
     const query = AssetRentalLineageQuerySchema.safeParse(input);

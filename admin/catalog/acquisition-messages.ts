@@ -1,5 +1,12 @@
 /** 取得凭证文案并入公共LocaleProvider；不建立独立语言状态。 */
 export const rentalAcquisitionMessages = {
+  "单件取得成本": "Individual asset acquisition cost",
+  "原登记尚未关联取得凭证。": "No acquisition document is linked to the original registration.",
+  "接收已关联，取得成本尚未确认。": "The receipt is linked. Its acquisition cost is awaiting confirmation.",
+  "单件取得成本需要资产、凭证及成本读取权限": "Asset, acquisition document and cost read permissions are required",
+  "原单件接收关联不唯一或数量不符": "The original asset receipt link is ambiguous or its quantity is invalid",
+  "单件已确认成本与原登记不一致": "The confirmed asset cost does not match its original registration",
+  "单件取得成本暂不可读": "Individual asset acquisition costs are unavailable",
   "取得成本待核": "Acquisition cost pending verification",
   "批次取得成本": "Lot acquisition costs",
   "已确认成本修订": "Confirmed cost revision",

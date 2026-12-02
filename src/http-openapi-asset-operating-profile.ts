@@ -41,7 +41,16 @@ const lineageOrder: Record<keyof RentalAssetRentalLineageOrder, SchemaObject> = 
 const lineageView: Record<keyof RentalAssetRentalLineageView, SchemaObject> = {
   assetId: id, after: { ...id, nullable: true }, nextAfter: { ...id, nullable: true }, orders: { ...arrayOf(complete(lineageOrder)), maxItems: ASSET_LINEAGE_PAGE_SIZE }
 };
+const registered = { assetId:id, registrationId:id };
+const linked = { ...registered, acquisitionId:{type:"string",format:"uuid"} as SchemaObject, claimId:{type:"string",format:"uuid"} as SchemaObject };
+const costMoney:SchemaObject = {type:"number",minimum:0,multipleOf:0.01,maximum:1_000_000_000};
 export const RENTAL_ASSET_PROFILE_SCHEMAS: Record<string, SchemaObject> = {
+  SerializedAcquisitionCost: {oneOf:[
+    complete({assetId:id,status:{type:"string",enum:["registration_missing","registration_conflict"]}}),
+    complete({...registered,status:{type:"string",enum:["unlinked"]}}),complete({...linked,status:{type:"string",enum:["pending"]}}),
+    complete({...linked,status:{type:"string",enum:["confirmed"]},acquisitionRevision:{...revision,minimum:1},costRevision:{...revision,minimum:1},
+      recordedAt:instant,currency:{type:"string",enum:[...RENTAL_CURRENCY_CODES]},amount:costMoney,capital:costMoney,expense:costMoney})
+  ]},
   RentalAssetRentalLineageView: complete(lineageView),
   SaveRentalAssetOperatingProfile: { ...objectOf(request, Object.keys(request), false),
     description: "所有可空字段必须明确传null。外部所有权人必填名称；其他权属不填外部名称。已知来源须有依据。启用不早于取得，时间为已发生事实。登记不构成权属验证或经营授权。" },
@@ -61,6 +70,9 @@ export const RENTAL_ASSET_PROFILE_SCHEMAS: Record<string, SchemaObject> = {
 };
 const path = "/api/rental/v1/assets/{assetId}/operating-profile";
 export const RENTAL_ASSET_PROFILE_OPERATIONS: ContractOperation[] = [
+  { method:"get", path:path+"/acquisition-cost", operationId:"readSerializedAcquisitionCost",tag:"RentalCore",
+    summary:"按单件原登记和有效接收关联核当前确认成本、币种及分类，同时要求原资产、档案、凭证与成本范围",
+    permissions:["rental-core:asset:cost:view"],responseSchema:"SerializedAcquisitionCost" },
   { method: "get", path: `${path}/rental-lineage`, operationId: "readAssetRentalLineage", tag: "RentalCore",
     summary: "读取单件资产原分配及明确绑定的交接检查；同时要求经营档案、资产、订单读取权及ALC权益；不推定实际租赁区间或收益",
     permissions: [...ASSET_PROFILE_READ_CODES], responseSchema: "RentalAssetRentalLineageView",
