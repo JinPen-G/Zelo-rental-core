@@ -759,6 +759,10 @@ export class RentalCoreController {
   receiptCostReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string, @Query("action") action: ReceiptCostAction) {
     return new RentalReceiptCostApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
   }
+  @Get("preventive-maintenance/basis")
+  preventiveMaintenanceBasis(@Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    return this.service.preventiveMaintenanceBasis(req.user.tenantId, query);
+  }
   @Get("work-order-costs/:id")
   workOrderCost(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.service.workOrderCost(req.user.tenantId, id);

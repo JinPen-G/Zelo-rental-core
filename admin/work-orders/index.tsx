@@ -5,6 +5,7 @@
 import type { CoreAdminContribution } from "@rental-os/core-contracts";
 import type { CoreRouteComponent } from "@rental-os/platform-admin/core";
 import { MaintenanceWorkOrdersPage } from "./MaintenanceWorkOrdersPage";
+import { PreventiveMaintenancePage } from "./PreventiveMaintenancePage";
 import { RENTAL_WORK_ORDER_CORE_ID, RENTAL_WORK_ORDER_PAGES } from "./pages";
 import type { RentalWorkOrderPageContext } from "./page-context";
 
@@ -20,9 +21,12 @@ export function createRentalWorkOrdersAdminContribution(
   usePageContext: () => RentalWorkOrderPageContext
 ): CoreAdminContribution<CoreRouteComponent> {
   const Page: CoreRouteComponent = () => <MaintenanceWorkOrdersPage {...usePageContext()} />;
+  const Preventive: CoreRouteComponent = () => <PreventiveMaintenancePage {...usePageContext()} />;
   return {
     coreId: RENTAL_WORK_ORDER_CORE_ID,
     implementationVersion,
-    pages: Object.values(RENTAL_WORK_ORDER_PAGES).map(definition => ({ ...definition, component: Page }))
+    pages: Object.values(RENTAL_WORK_ORDER_PAGES).map(definition => ({
+      ...definition, component: definition.id === RENTAL_WORK_ORDER_PAGES.preventiveMaintenance.id ? Preventive : Page
+    }))
   };
 }

@@ -51,6 +51,7 @@ import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
 import { RentalWorkOrderCostRepository } from "./mysql-work-order-costs";
+import { RentalPreventiveMaintenanceRepository } from "./mysql-preventive-maintenance";
 import { RentalReceiptCostRepository } from "./mysql-receipt-costs";
 import type { ReceiptCostAction } from "./receipt-costs";
 import { RentalFixedCompositionRepository } from "./mysql-fixed-compositions";
@@ -349,6 +350,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   receiptCostRevision?: RentalCoreFactRepository<TTransaction>["receiptCostRevision"];
   commandReceiptCost?: RentalCoreFactRepository<TTransaction>["commandReceiptCost"];
   workOrderCost?: RentalCoreFactRepository<TTransaction>["workOrderCost"];
+  preventiveMaintenanceBasis?: RentalCoreFactRepository<TTransaction>["preventiveMaintenanceBasis"];
   workOrderCostRevision?: RentalCoreFactRepository<TTransaction>["workOrderCostRevision"];
   commandWorkOrderCost?: RentalCoreFactRepository<TTransaction>["commandWorkOrderCost"];
   acquisitionCostBasis?: RentalCoreFactRepository<TTransaction>["acquisitionCostBasis"];
@@ -603,6 +605,13 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   }
   private lotRepository() { return new RentalOperatingLotRepository(this.store, this.contacts,
     (tx, tenantId, id, revision, claimId) => this.acquisitionRepository().operatingLotSource(tx, tenantId, id, revision, claimId)); }
+  preventiveMaintenanceBasis(tenantId: string, query: unknown) {
+    return new RentalPreventiveMaintenanceRepository(this.store, this.contacts, {
+      assetWhere: (tx, tenant, workspace, id) => this.assetVisibilityWhere(tx, tenant, workspace, id),
+      orderWhere: () => this.requestOrderVisibilityWhere(),
+      lot: (tx, tenant, id, lock) => this.lotRepository().compositionSource(tx, tenant, id, true, lock)
+    }).basis(tenantId, query);
+  }
   private compositionRepository() { return new RentalFixedCompositionRepository(this.store, this.contacts,
     (tx, tenantId, kind, id, active, lock) => kind === "asset" ? this.operatingProfileRepository().compositionSource(tx, tenantId, id, lock)
       : this.lotRepository().compositionSource(tx, tenantId, id, active, lock)); }

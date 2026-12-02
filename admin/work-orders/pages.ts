@@ -28,6 +28,13 @@ export const RENTAL_WORK_ORDER_PAGES = {
     title: { default: "养护工单详情", translations: { "en-US": "Work order details" } },
     parent: "work-orders",
     permissions: rentalPagePermissions("work-order-detail")
+  },
+  preventiveMaintenance: {
+    id: "preventive-maintenance",
+    path: "/preventive-maintenance",
+    title: { default: "预防养护", translations: { "en-US": "Preventive maintenance" } },
+    permissions: rentalPagePermissions("preventive-maintenance"),
+    menu: { group: { default: "商品与资产", translations: { "en-US": "Items & assets" } }, order: 31 }
   }
 } satisfies Record<string, CorePageDescriptor>;
 

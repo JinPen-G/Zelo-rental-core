@@ -13,6 +13,7 @@ export * from "./asset-acquisitions";
 export * from "./acquisition-cost-basis";
 export * from "./receipt-costs";
 export * from "./work-order-costs";
+export * from "./preventive-maintenance";
 export type { OperatingLotCostRow, OperatingLotCosts } from "./operating-lot-costs";
 export * from "./acquisition-evidence";
 export * from "./asset-control-evidence";
