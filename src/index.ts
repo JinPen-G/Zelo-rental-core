@@ -12,6 +12,7 @@ export * from "./asset-receiving-sources";
 export * from "./asset-acquisitions";
 export * from "./acquisition-cost-basis";
 export * from "./receipt-costs";
+export { RENTAL_REVENUE_VIEW, type OrderRentBasis, type RentBasisGroup, type RentBasisLine } from "./order-rent-basis";
 export * from "./work-order-costs";
 export type { OperatingLotCostRow, OperatingLotCosts } from "./operating-lot-costs";
 export * from "./acquisition-evidence";

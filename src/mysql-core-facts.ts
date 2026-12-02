@@ -48,6 +48,7 @@ import {
   type RentalWorkOrderStatus
 } from "./contracts";
 import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
+import { readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
 import { RentalWorkOrderCostRepository } from "./mysql-work-order-costs";
@@ -351,6 +352,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   commandReceiptCost?: RentalCoreFactRepository<TTransaction>["commandReceiptCost"];
   workOrderCost?: RentalCoreFactRepository<TTransaction>["workOrderCost"];
   workOrderCostAt?: RentalCoreFactRepository<TTransaction>["workOrderCostAt"];
+  orderRentBasis?: RentalCoreFactRepository<TTransaction>["orderRentBasis"];
   workOrderCostRevision?: RentalCoreFactRepository<TTransaction>["workOrderCostRevision"];
   commandWorkOrderCost?: RentalCoreFactRepository<TTransaction>["commandWorkOrderCost"];
   acquisitionCostBasis?: RentalCoreFactRepository<TTransaction>["acquisitionCostBasis"];
@@ -649,6 +651,9 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
       (tx, tenantId, workspaceId, id) => this.assetVisibilityWhere(tx, tenantId, workspaceId, id));
   }
   workOrderCostAt(tenantId: string, id: string, knownAt: string) { return this.workOrderCosts().readAt(tenantId, id, knownAt); }
+  orderRentBasis(tenantId: string, id: string) {
+    return readOriginalOrderRentBasis(this.store, this.contacts, tenantId, id, () => this.requestOrderVisibilityWhere());
+  }
   workOrderCost(tenantId: string, id: string) { return this.workOrderCosts().read(tenantId, id); }
   workOrderCostRevision(tenantId: string, id: string, original: boolean, receiptRevision?: number) { return this.workOrderCosts().revision(tenantId, id, original, receiptRevision); }
   commandWorkOrderCost(tenantId: string, id: string, action: ReceiptCostAction, input: unknown, tx: TTransaction) {

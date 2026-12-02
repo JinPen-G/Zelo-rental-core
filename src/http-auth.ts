@@ -1,6 +1,7 @@
 /** 原 Web/员工/客户权限及受信只读租约的单源实现。
  * 宿主提供原发布常量及同一认证/数据库；规则不从 HTTP 输入注册，构造不启动业务。 */
 import { ForbiddenException, UnauthorizedException, type CanActivate, type ExecutionContext } from "@nestjs/common";
+import { RENTAL_REVENUE_VIEW } from "./order-rent-basis";
 import { RECEIPT_COST_ACTIONS, receiptCostWriteCode, type ReceiptCostAction } from "./receipt-costs";
 import { ACQUISITION_COST_VIEW } from "./acquisition-cost-basis";
 import { ACQUISITION_ACTIONS, ACQUISITION_READ_CODES, acquisitionWritePermission, type AcquisitionAction } from "./asset-acquisitions";
@@ -932,6 +933,8 @@ function requiredPermissions(method: string, path: string) {
   if (path === "/rental/v1/orders") {
     return method === "GET" ? ["rental-os:order:view"] : ["rental-os:order:operate", "rental-os:order:create"];
   }
+  if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-basis$/u.test(path))
+    return method === "GET" ? [RENTAL_REVENUE_VIEW] : [UNMATCHED_ROUTE_PERMISSION];
   if (path.match(/^\/rental\/v1\/orders\/[^/]+\/delivery-address\/reveal$/u)) return ["rental-os:customer:reveal-sensitive"];
   if (path.match(/^\/rental\/v1\/orders\/[^/]+\/carrier-shipment\/events$/u)) {
     return method === "GET" ? ["rental-os:order:view"] : ["rental-os:order:operate"];

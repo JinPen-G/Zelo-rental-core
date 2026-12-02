@@ -1,5 +1,6 @@
 /** 原 staff-api-policy 的单源规则；宿主只提供原 HTTP 常量，不从请求注册策略。 */
 import type { RentalGuardContracts } from "./auth-guard-contracts";
+import { RENTAL_REVENUE_VIEW } from "./order-rent-basis";
 export function createRentalStaffPolicy(contracts: Pick<RentalGuardContracts, "AI_STAFF_INSPECTION_HTTP_DRAFT" | "AI_INSPECTION_RECOGNITION_TASK_HTTP_DRAFT" | "AI_STAFF_INSPECTION_TASK_POLICY_HTTP_DRAFT" | "AI_AUTOMATION_REVIEW_GRANT_HTTP_DRAFT" | "AI_AUTOMATION_EVENT_TASK_HTTP_DRAFT" | "AI_AUTOMATION_PENDING_BATCH_HTTP_DRAFT" | "STAFF_UPLOAD_OBSERVATION_HTTP" | "AI_BUSINESS_OUTBOX_OBSERVATION_HTTP_DRAFT" | "AI_ENTRY_SCENE_CATALOG_HTTP" | "AI_REGISTERED_ENTRY_ACTION_HTTP" | "AI_REGISTERED_ENTRY_ACTION_CONTRACTS">) {
 const { AI_STAFF_INSPECTION_HTTP_DRAFT, AI_INSPECTION_RECOGNITION_TASK_HTTP_DRAFT, AI_STAFF_INSPECTION_TASK_POLICY_HTTP_DRAFT, AI_AUTOMATION_REVIEW_GRANT_HTTP_DRAFT, AI_AUTOMATION_EVENT_TASK_HTTP_DRAFT, AI_AUTOMATION_PENDING_BATCH_HTTP_DRAFT, STAFF_UPLOAD_OBSERVATION_HTTP, AI_BUSINESS_OUTBOX_OBSERVATION_HTTP_DRAFT, AI_ENTRY_SCENE_CATALOG_HTTP, AI_REGISTERED_ENTRY_ACTION_HTTP, AI_REGISTERED_ENTRY_ACTION_CONTRACTS } = contracts;
 
@@ -123,7 +124,7 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
       if (/\/funding-events$/u.test(path)) return verb === "GET";
       return verb === "POST";
     }
-    if (verb === "GET") return /^\/rental\/v1\/orders\/[^/]+\/(?:allocation-candidates|inspections|extensions|funding-events|internal-notes)$/u.test(path);
+    if (verb === "GET") return /^\/rental\/v1\/orders\/[^/]+\/(?:allocation-candidates|inspections|extensions|funding-events|internal-notes|original-rent-basis)$/u.test(path);
     return verb === "POST" && /^\/rental\/v1\/orders\/[^/]+\/(?:confirm|cancel|expire-pending|mark-pickup-overdue|no-show-notice|confirm-no-show|resume-pickup|allocate|assignments|operation-lock|inspections|handover\/(?:pickup|return)|partial-return|extensions|extensions\/preview|extensions\/[^/]+\/refund-review|inspections\/[^/]+\/(?:usage-correction|exceptions\/[^/]+\/(?:review|customer-response|re-review)))$/u.test(path);
   }
 
@@ -154,6 +155,7 @@ function staffRoutePermissions(method: string, path: string, body?: unknown) {
     // Entry permission only, not model execution or inspection submission.
     return ["rental-os:order:view"];
   }
+  if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-basis$/u.test(path)) return [RENTAL_REVENUE_VIEW];
   if (/^\/rental\/v1\/orders\/[^/]+\/internal-notes$/u.test(path)) return method.toUpperCase() === "GET" ? ["rental-os:order:view"] : ["rental-os:order:operate"];
   if (/^\/rental\/v1\/orders\/[^/]+\/operation-lock$/u.test(path) && method.toUpperCase() === "POST") {
     const action = body && typeof body === "object" ? String((body as { action?: unknown }).action ?? "") : "";

@@ -1337,6 +1337,10 @@ export class RentalCoreController {
     }, { isolationLevel: prismaRuntime.TransactionIsolationLevel.ReadCommitted });
     return snapshot;
   }
+  @Get("orders/:id/original-rent-basis")
+  orderRentBasis(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.orderRentBasis(req.user.tenantId, id);
+  }
   @Get("orders/:id") async order(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     const order = await this.service.getOrder(req.user.tenantId, id);
     assertRentalClientOrderLocation(rentalClientLocationId(req), order);

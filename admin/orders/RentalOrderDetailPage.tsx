@@ -31,6 +31,7 @@ import { TableRefreshProvider } from "@rental-os/platform-admin/ui";
 import { CarrierShipmentPanel } from "./CarrierShipmentPanel";
 import { FEE_REVIEW_STATUS_COLORS, FEE_REVIEW_TYPE_LABELS, feeReviewStatusText, feeReviewAmountCeiling, feeReviewAmountError, hasPendingFeeReview } from "./orderFeeReview";
 import { OrderDetailSummary, OrderMoney } from "./OrderDetailSummary";
+import { OrderRentBasisPanel } from "./OrderRentBasisPanel";
 import { detailResourceLabels, detailChargeLabels, knownMoney } from "./orderDetailPresentation";
 import { OrderFundingPanel } from "./OrderFundingPanel";
 import detailStyles from "./OrderDetail.module.css";
@@ -1249,6 +1250,7 @@ function RentalOrderDetailContent() {
     { title: t("金额"), dataIndex: "amount", align: "right", render: value => <OrderMoney value={Number(value)} currency={detail.currency} /> },
   ]} />
 </ListSection>
+<OrderRentBasisPanel order={detail} scopeKey={queryScope} refreshOrder={async () => (await order.refetch({ throwOnError: true })).data} />
 {Boolean(detail.membershipBenefitEvaluations?.length) && <ListSection title={t("会员权益应用快照")} extra={<Tag color="processing">{t("按下单时会员方案固化")}</Tag>}>
         <Table rowKey={(row) => `${row.planVersionId}:${row.type}:${row.appliesTo}`} pagination={false} size="small" dataSource={detail.membershipBenefitEvaluations} columns={[
           { title: t("权益来源"), render: (_, row) => <>{row.planName}<br /><span className="muted">{t(row.source === "corporate" ? "企业员工权益" : "个人会员权益")}</span></> },

@@ -2021,6 +2021,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!tx || !this.factStore.commandReceiptCost) throw new ServiceUnavailableException("实收成本事务未装配");
     return this.factStore.commandReceiptCost(tenantId, id, action, input, tx);
   }
+  orderRentBasis(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.orderRentBasis) throw new ServiceUnavailableException("原始租金依据暂不可读");
+    return this.factStore.orderRentBasis(tenantId, id);
+  }
   workOrderCostAt(tenantId: string, id: string, knownAt: string) {
     this.workspaceOf(tenantId);
     if (!this.factStore.workOrderCostAt) throw new ServiceUnavailableException("历史成本暂不可读");
