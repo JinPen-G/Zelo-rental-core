@@ -22,7 +22,7 @@ export interface OperatingLotCosts {
   rows: OperatingLotCostRow[];
 }
 type Cents = { capital: number; expense: number };
-function share(cost: Cents, offset: number, quantity: number, total: number): Cents {
+export function splitCostCents(cost: Cents, offset: number, quantity: number, total: number): Cents {
   if (!Number.isSafeInteger(offset) || offset < 0 || quantity <= 0 || offset + quantity > total)
     throw new Error("批次成本份额越界");
   const totalCents = cost.capital + cost.expense;
@@ -77,7 +77,7 @@ export async function inheritedLotCost(input: {
       if (input.rootRanges.reduce((sum, range) => sum + range.quantity, 0) !== input.rootQuantity) throw invalid();
       result = { capital: 0, expense: 0 };
       for (const range of input.rootRanges) {
-        const portion = share(input.cents, range.offset, range.quantity, input.claimQuantity);
+        const portion = splitCostCents(input.cents, range.offset, range.quantity, input.claimQuantity);
         result.capital += portion.capital;
         result.expense += portion.expense;
       }
@@ -97,7 +97,7 @@ export async function inheritedLotCost(input: {
         pool.expense += value.expense;
       }
       const offset = siblings.slice(0, siblings.findIndex(row => row.id === lot.id)).reduce((sum, row) => sum + quantity(row), 0);
-      result = share(pool, offset, quantity(lot), sourceQuantity);
+      result = splitCostCents(pool, offset, quantity(lot), sourceQuantity);
       visiting.delete(lot.id);
     }
     calculated.set(lot.id, result);

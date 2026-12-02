@@ -19,18 +19,24 @@ const source = obj({ workOrderId: id, workNo: id, type: { type: "string", enum: 
 const classification = obj({ allocations: { type: "array", minItems: 1, maxItems: 2,
   items: obj({ classification: { type: "string", enum: ["capital", "expense"] }, amount }) },
   evidence: text(1000), serviceFrom: instant, serviceTo: instant });
-const fields = obj({ currency: { type: "string", enum: [...RENTAL_CURRENCY_CODES] }, classification,
+const distribution = { ...obj({ method: { type: "string", enum: ["asset_count_v1","service_minutes_v1"] },
+  targets: { type: "array", minItems: 2, maxItems: 30, items: obj({ workOrderId: id, assetId: id, locationId: id, updatedAt: instant,
+    minutes: { type: "integer", minimum: 1, maximum: 10_000_000, nullable: true } }) } }), nullable: true };
+const shares: SchemaObject = { type: "array", minItems: 2, maxItems: 30, items: obj({ assetId: id,
+  weight: { type: "integer", minimum: 1 }, amount: { type: "number", minimum: 0 }, capital: amount, expense: amount }) };
+const fields = objectOf({ distribution, currency: { type: "string", enum: [...RENTAL_CURRENCY_CODES] }, classification,
   lines: { type: "array", minItems: 1, maxItems: 30, items: obj({ issuer: text(191), document: text(191), line: text(191),
-    amount, includedTax: { ...amount, nullable: true } }) } });
-const record: Record<keyof WorkCostRecord, SchemaObject> = { id, tenantId: id, workspaceId: id, revision,
+    amount, includedTax: { ...amount, nullable: true } }) } }, ["currency","classification","lines"], false);
+const record: Record<keyof WorkCostRecord, SchemaObject> = { shares, id, tenantId: id, workspaceId: id, revision,
   status: { type: "string", enum: ["draft", "pending_review", "confirmed"] }, source, fields, createdBy: id, recordedBy: id, recordedAt: instant };
-const nullableRecord = { ...obj(record), nullable: true };
+const saved = objectOf(record, Object.keys(record).filter(key => key !== "shares"), false);
+const nullableRecord = { ...saved, nullable: true };
 const command = { operationId, expectedRevision, workOrderUpdatedAt: instant, reason: text(500), confirmed: { type: "boolean", enum: [true] } as SchemaObject };
 const receipt = { id, operationId, action };
 export const RENTAL_WORK_ORDER_COST_SCHEMAS: Record<string, SchemaObject> = {
   WorkCostCommand: { oneOf: [obj(command), obj({ ...command, fields })], description: "save、correct须提供结算凭证行、分类、服务期间及证据，其余动作复用已保存修订。" },
   WorkCostView: obj({ timeZone: id, record: nullableRecord, historyTruncated: { type: "boolean" }, history: { type: "array", maxItems: 50,
-    items: obj({ before: nullableRecord, after: obj(record), action, operationId, reason: text(500) }) } }),
+    items: obj({ before: nullableRecord, after: saved, action, operationId, reason: text(500) }) } }),
   WorkCostReceipt: { oneOf: [obj({ status: { type: "string", enum: ["unknown"] } }),
     obj({ ...receipt, status: { type: "string", enum: ["committed"] }, revision }),
     obj({ ...receipt, status: { type: "string", enum: ["rejected"] }, expectedRevision, message: { type: "string" } })] }

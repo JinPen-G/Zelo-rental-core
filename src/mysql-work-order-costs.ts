@@ -10,8 +10,8 @@ import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./in
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { assertReceiptCostAuthority } from "./mysql-receipt-costs";
 import { RECEIPT_COST_ACTIONS, nextReceiptCostStatus, type ReceiptCostAction } from "./receipt-costs";
-import { WorkCostRecord, WorkCostSource, workCostSourceKey, workCostCommandSchema,
-  type WorkCostCommand, type WorkCostFields, type WorkCostEvent, type WorkCostView } from "./work-order-costs";
+import { WorkCostRecord, WorkCostSource, workCostShares, workCostSourceKey, workCostCommandSchema,
+  type WorkCostDistribution, type WorkCostCommand, type WorkCostFields, type WorkCostEvent, type WorkCostView } from "./work-order-costs";
 
 const invalid = () => new ServiceUnavailableException("工单成本原记录不完整");
 const forbidden = () => new ForbiddenException("原工单或资产不在当前受权范围");
@@ -29,7 +29,25 @@ export function assertWorkCostAuthority(identity: Partial<RequestIdentity> | und
 export class RentalWorkOrderCostRepository<Tx extends RentalCoreFactTransaction> {
   constructor(private readonly store: RentalCoreFactStorage<Tx>, private readonly contacts: RentalCoreFactContacts<Tx>,
     private readonly orderWhere: () => Prisma.RentalWorkOrderWhereInput,
-    private readonly assetWhere: (tx: Tx, tenantId: string, workspaceId: string, id: string) => Promise<Prisma.RentalAssetWhereInput>) {}
+    private readonly assetWhere: (tx: Tx, tenantId: string, workspaceId: string, id?: string) => Promise<Prisma.RentalAssetWhereInput>) {}
+
+  private async verifyTargets(tx: Tx, tenantId: string, workspaceId: string, targets: WorkCostDistribution["targets"], writing = false) {
+    if (!targets.length) return;
+    const ids = [...new Set(targets.map(row => row.workOrderId))];
+    const orders = await tx.rentalWorkOrder.findMany({ where: { tenantId, workspaceId, id: { in: ids }, AND: [this.orderWhere()] },
+      select: { id: true, assetId: true, locationId: true, status: true, reviewedAt: true, reviewedBy: true, updatedAt: true, quantity: true } });
+    const byId = new Map(orders.map(row => [row.id, row]));
+    for (const target of targets) {
+      const order = byId.get(target.workOrderId);
+      if (!order || order.assetId !== target.assetId || order.locationId !== target.locationId) throw forbidden();
+      if (writing && (order.updatedAt.toISOString() !== target.updatedAt || order.status !== "completed" ||
+        !order.reviewedBy || !order.reviewedAt || order.quantity !== 1)) throw new ConflictException("受益工单的验收事实已变化");
+    }
+    const assetIds = [...new Set(targets.map(row => row.assetId))];
+    const visible = await tx.rentalAsset.findMany({ where: { tenantId, workspaceId, id: { in: assetIds },
+      AND: [await this.assetWhere(tx, tenantId, workspaceId)] }, select: { id: true } });
+    if (visible.length !== assetIds.length) throw forbidden();
+  }
 
   private async context(tx: Tx, tenantId: string, id: string, original: boolean, action?: ReceiptCostAction) {
     if (!assetProfileId.safeParse(id).success) throw new BadRequestException("工单标识无效");
@@ -65,6 +83,7 @@ export class RentalWorkOrderCostRepository<Tx extends RentalCoreFactTransaction>
     if (record && scope === "own" && record.createdBy !== actor) throw forbidden();
     // A finalized work order is immutable. Never project archived fields for a different object or location.
     if (record && (record.source.locationId !== order.locationId || record.source.assetId !== order.assetId)) throw forbidden();
+    await this.verifyTargets(tx, tenantId, workspaceId, record?.fields.distribution?.targets ?? []);
     await current();
     return { workspaceId, order, record, actor, current };
   }
@@ -89,13 +108,28 @@ export class RentalWorkOrderCostRepository<Tx extends RentalCoreFactTransaction>
         successor = previous;
         history.push(event);
       }
+      await this.verifyTargets(tx, tenantId, ctx.workspaceId, history.flatMap(event => event.before?.fields.distribution?.targets ?? []));
       await ctx.current();
       return { record: ctx.record, history, historyTruncated: rows.length > 50 };
     }, { isolationLevel: "RepeatableRead" });
   }
-  async revision(tenantId: string, id: string, original: boolean) {
-    return this.store.$transaction(async tx => (await this.context(tx, tenantId, id, original)).record?.revision ?? null,
-      { isolationLevel: "RepeatableRead" });
+  async revision(tenantId: string, id: string, original: boolean, receiptRevision?: number) {
+    return this.store.$transaction(async tx => {
+      const ctx = await this.context(tx, tenantId, id, original);
+      if (receiptRevision !== undefined) {
+        const rows = await tx.$queryRaw<{ body: unknown }[]>(sql`SELECT body FROM rental_work_order_cost_events
+          WHERE tenantId=${tenantId} AND workspaceId=${ctx.workspaceId} AND id=${id} AND revision=${receiptRevision}`);
+        if (rows.length !== 1) throw invalid();
+        const event = decode(rows[0].body) as WorkCostEvent;
+        for (const record of [event.after, event.before].filter((row): row is WorkCostRecord => row !== null)) {
+          if (!WorkCostRecord.safeParse(record).success || record.id !== id || record.tenantId !== tenantId || record.workspaceId !== ctx.workspaceId) throw invalid();
+          await this.verifyTargets(tx, tenantId, ctx.workspaceId, record.fields.distribution?.targets ?? []);
+        }
+        if (event.after.revision !== receiptRevision) throw invalid();
+      }
+      await ctx.current();
+      return ctx.record?.revision ?? null;
+    }, { isolationLevel: "RepeatableRead" });
   }
 
   private async claimLines(tx: Tx, tenantId: string, workspaceId: string, id: string, fields: WorkCostFields) {
@@ -126,10 +160,18 @@ export class RentalWorkOrderCostRepository<Tx extends RentalCoreFactTransaction>
     if (!status) throw new ConflictException("当前工单成本状态不支持该动作");
     const fields = input.fields ?? before?.fields;
     if (!fields) throw invalid();
+    if (before?.fields.distribution && input.fields && input.fields.distribution === undefined)
+      throw new ConflictException("请明确保留、调整或移除原成本分摊");
+    if (fields.distribution) {
+      if (!fields.distribution.targets.some(row => row.workOrderId === id && row.assetId === source.assetId))
+        throw new BadRequestException("分摊须包含原工单的单件资产");
+      await this.verifyTargets(tx, tenantId, workspaceId, fields.distribution.targets, true);
+    }
     const now = new Date().toISOString();
     if (Date.parse(fields.classification.serviceTo) > Date.parse(now)) throw new BadRequestException("成本服务期间须已发生");
     if (before?.status === "confirmed" && before.fields.currency !== fields.currency) throw new ConflictException("已确认成本须保留原币种");
     const after = WorkCostRecord.parse({ id, tenantId, workspaceId, revision: input.expectedRevision + 1, status, source, fields,
+      ...(fields.distribution ? { shares: workCostShares(fields) } : {}),
       createdBy: before?.createdBy ?? actor, recordedBy: actor, recordedAt: now });
     if (before) {
       const count = await tx.$executeRaw(sql`UPDATE rental_work_order_costs SET revision=${after.revision},status=${status},body=${JSON.stringify(after)}
