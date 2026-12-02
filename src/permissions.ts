@@ -20,6 +20,8 @@ const legacyModules: PermissionModule[] = [
         { code: "rental-core:asset:manage", name: "通用资产库存管理" },
         { code: "rental-core:asset:acquisition:view", name: "取得凭证查看", description: "受权地点及本人范围的来源方、金额和原接收关联" },
         { code: "rental-core:asset:acquisition:manage", name: "取得凭证录入", description: "草稿、提交核对、取消及原接收关联，不含确认、库存或资金" },
+        { code: "rental-core:asset:cost:manage", name: "实收成本登记", description: "保存成本分类、服务期间与证据并提交核对" },
+        { code: "rental-core:asset:cost:confirm", name: "实收成本确认", description: "退回、确认实收成本及追加更正" },
         { code: "rental-core:asset:cost:view", name: "资产成本查看", description: "核实已确认凭证的原接收份额和金额依据" },
         { code: "rental-core:asset:acquisition:confirm", name: "取得凭证确认", description: "独立核对、退回和追加更正，不确认成本或付款" },
         { code: "rental-core:asset:profile:view", name: "资产经营档案查看", description: "当前资产范围内读取来源、权属登记及修订依据，不含成本利润" },

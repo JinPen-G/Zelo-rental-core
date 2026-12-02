@@ -15,6 +15,7 @@ import { useOrderEditor } from "../orders/useOrderEditor";
 import { RENTAL_CATALOG_PAGES } from "./pages";
 import type { RentalCatalogPageContext } from "./page-context";
 import { AcquisitionFields, acquisitionSources, newAcquisitionLine } from "./AcquisitionFields";
+import { ReceiptCostPanel, type CostTarget } from "./ReceiptCostPanel";
 import { AcquisitionCostBasisPanel } from "./AcquisitionCostBasisPanel";
 import { AcquisitionEvidencePanel } from "./AcquisitionEvidencePanel";
 import { createAcquisitionRecovery } from "./asset-acquisition-operation";
@@ -31,6 +32,7 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
   const { api, scopeKey, currentScopeKey, acquisitionId } = context, host = useCorePageHost(), { t, locale } = useLocale(), { message } = App.useApp();
   const queryClient = useQueryClient(), [search] = useSearchParams(), sourceType = search.get("sourceType") ?? undefined, sourceId = search.get("sourceId") ?? undefined;
   const [offset, setOffset] = useState(0), [sourceOffset, setSourceOffset] = useState(0), [editor, setEditor] = useState<Editor>();
+  const [costTarget, setCostTarget] = useState<CostTarget>();
   const [tab, setTab] = useState("lines"), [selectedHistory, setSelectedHistory] = useState<AcquisitionEvent>(), [form] = Form.useForm<Values>();
   const sequence = useRef(0), active = useRef(false), live = useRef({ host, scopeKey, acquisitionId }); live.current = { host, scopeKey, acquisitionId };
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
@@ -70,6 +72,15 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
   const canReadCost = () => canRead() && live.current.host.canAccess("rental", [{ resource: "asset.cost", action: "view" }]);
   const listSnapshot = useRef(rows); listSnapshot.current = list.isFetching ? undefined : rows;
   const timeZone = data?.timeZone ?? rows?.timeZone ?? options?.timeZone;
+  const openCost = (claimId: string, amount: number | null) => {
+    assertRead();
+    const claim = record?.links.find(link => link.id === claimId);
+    if (!record || snapshot.current !== record || !canReadCost() || !timeZone || !claim) return;
+    setCostTarget({ claimId, acquisitionId: record.id, acquisitionRevision: record.revision, currency: record.fields.currency,
+      amount, active: claim.status === "active", timeZone });
+  };
+  const currentCostTarget = costTarget && snapshot.current === record && record && record.id === costTarget.acquisitionId
+    && record.revision === costTarget.acquisitionRevision && timeZone === costTarget.timeZone ? costTarget : undefined;
   const lineId = Form.useWatch("lineId", form), line = record?.fields.lines.find(row => row.id === lineId);
   const sources = useQuery({ queryKey: ["rental-core", "acquisition-sources", scopeKey, line?.itemGroupId, line?.locationId, sourceOffset],
     enabled: canRead() && editor?.action === "link" && Boolean(line), retry: false,
@@ -192,12 +203,14 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
               { title: t("原接收时间"), render: (_value, row) => format(row.source.recordedAt) }, { title: t("原实收数量"), render: (_value, row) => row.source.quantity },
               { title: t("关联数量"), dataIndex: "quantity" }, { title: t("状态"), render: (_value, row) => t(row.status === "active" ? "有效" : "已撤销") },
               { title: t("原来源标识"), render: (_value, row) => row.source.id },
+              { title: t("实收取得成本"), render: (_value, row) => row.status === "voided" && canReadCost() &&
+                <Button disabled={detail.isFetching} onClick={() => openCost(row.id, null)}>{t("查看详情")}</Button> },
               { title: t("操作"), render: (_value, row) => row.status === "active" && canWrite("void_link") && <Button disabled={blocked || detail.isFetching} onClick={() => {
                 assertRead(); if (snapshot.current?.links.includes(row)) open("void_link", row.id); }}>{t("撤销接收关联")}</Button> }
             ]} /> },
             ...(record.status === "confirmed" && canReadCost() ? [{
               key: "costBasis", label: t("取得成本依据"), children: tab === "costBasis" && !detail.isFetching &&
-                <AcquisitionCostBasisPanel key={record.revision} record={record} api={api} scopeKey={scopeKey} formatTime={format}
+                <AcquisitionCostBasisPanel key={record.revision} record={record} api={api} scopeKey={scopeKey} formatTime={format} openCost={openCost}
                   assertCurrent={() => {
                     assertRead();
                     if (!canReadCost() || snapshot.current !== record) throw new DOMException(t("取得成本依据与当前修订不一致"), "AbortError");
@@ -211,6 +224,11 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
           ]} />
         </RecordDetailLayout>}
       </QueryState>}
+      {canReadCost() && <ReceiptCostPanel context={context} target={currentCostTarget} onClose={() => setCostTarget(undefined)}
+        assertRead={() => { assertRead(); if (!canReadCost()) throw new DOMException("Aborted", "AbortError"); }}
+        assertTarget={subject => { if (!snapshot.current || snapshot.current.id !== subject.acquisitionId || snapshot.current.revision !== subject.acquisitionRevision)
+          throw new DOMException("Aborted", "AbortError"); }}
+        canWrite={action => canReadCost() && live.current.host.canAccess("rental", [{ resource: "asset.cost", action: action === "save" || action === "submit" ? "manage" : "confirm" }])} />}
       {acquisitionId && <AcquisitionEvidencePanel context={context} acquisitionId={acquisitionId} record={record}
         refreshing={detail.isFetching} canWrite={canWrite} assertRead={assertRead} format={format} />}
     </RecordDetailStack>
