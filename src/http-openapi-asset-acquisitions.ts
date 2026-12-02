@@ -1,5 +1,6 @@
 /** 取得凭证的公开读/命令/原收据；原库存、付款与成本仍由各自权威执行。 */
 import { ACQUISITION_ACTIONS, ACQUISITION_STATUSES, ACQUISITION_READ_CODES } from "./asset-acquisitions";
+import { ACQUISITION_COST_VIEW } from "./acquisition-cost-basis";
 import { RENTAL_CURRENCY_CODES } from "./contracts";
 import { objectOf, ref, type SchemaObject, type ContractOperation } from "./http-openapi-contract";
 const id: SchemaObject = { type: "string", minLength: 1, maxLength: 191 };
@@ -43,6 +44,12 @@ export const RENTAL_ACQUISITION_SCHEMAS: Record<string, SchemaObject> = {
     ["id", "fileName", "mimeType", "sizeBytes", "createdAt"], false),
   AcquisitionEvidenceObservation: objectOf({ operationId: operation, status: { type: "string", enum: ["unknown", "pending_upload", "freeze_pending", "failed", "completed"] },
     descriptionHash: { type: "string", pattern: "^[a-f0-9]{64}$" }, file: ref("AcquisitionEvidenceFile"), retryable: { type: "boolean", enum: [false] } }, ["operationId", "status", "retryable"], false),
+  AcquisitionCostBasis: obj({ acquisitionId: uuid, revision: { ...revision, minimum: 1 },
+    currency: { type: "string", enum: [...RENTAL_CURRENCY_CODES] }, method: { type: "string", enum: ["receipt_quantity_cumulative_v1"] },
+    lines: array(obj({ lineId: uuid, itemGroupId: id, locationId: id, unit: { ...text(191), nullable: true }, quantity,
+      receivedQuantity: { ...quantity, minimum: 0 }, outstandingQuantity: { ...quantity, minimum: 0 }, declaredAmount: money,
+      receivedAmount: money, outstandingAmount: money, shares: array(obj({ claimId: uuid, receiptId: id, receiptType: sourceType,
+        assetId: { ...id, nullable: true }, receivedAt: instant, quantity, amount: money }), 200) }), 30) }),
   AssetAcquisition: record,
   AcquisitionCommand: { oneOf: [obj(command), obj({ ...command, fields: writeFields }), obj({ ...command, lineId: uuid, sourceType, sourceId: id, quantity }),
     obj({ ...command, linkId: uuid })], description: "save/correct须fields且每行明确unit；link须lineId/sourceType/sourceId/quantity；void_link须linkId；其余只接受共同命令字段。历史正文unit可缺失，读取不补填。可空金额/资料须明确null。含费用总额包含运装，税额为其中税额；凭证确认不确认成本或付款。" },
@@ -71,6 +78,10 @@ export const RENTAL_ACQUISITION_OPERATIONS: ContractOperation[] = [
   ] as const).map(([suffix, operationId, requestSchema, responseSchema]) => ({ method: "post" as const, path: `${base}/{acquisitionId}/evidence${suffix}`, operationId,
     tag: "RentalCore", summary: "草稿附件需manage，已确认补件需营运端confirm；新派发核ALC权益/原修订，reconcile仅核已有冻结结果，上传不改变正文清单",
     permissions: ["rental-core:asset:acquisition:manage", "rental-core:asset:acquisition:confirm"], ...(requestSchema ? { requestSchema } : {}), responseSchema })),
+  { method: "get", path: `${base}/{id}/cost-basis`, operationId: "acquisitionCostBasis", tag: "RentalCore",
+    summary: "当前确认修订的实收金额依据，另核凭证读取权、原接收范围及资产生命周期权益",
+    permissions: [ACQUISITION_COST_VIEW], responseSchema: "AcquisitionCostBasis",
+    parameters: [{ ...query("revision", { ...revision, minimum: 1 }), required: true }] },
   { method: "get", path: base, operationId: "assetAcquisitions", tag: "RentalCore", summary: "当前范围取得凭证，每页50条；来源筛选只收窄范围，无全量总额",
     permissions: [...ACQUISITION_READ_CODES], responseSchema: "AcquisitionList", parameters: [query("offset", { ...revision, maximum: 100_000 }), query("sourceType", sourceType), query("sourceId", id)] },
   { method: "get", path: "/api/rental/v1/asset-acquisition-options", operationId: "assetAcquisitionOptions", tag: "RentalCore", summary: "受权型号/地点与每页50条原接收候选；两项筛选同时提供，原单件历史未记录型号地点时明确当前资产关联范围",

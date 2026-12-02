@@ -2,7 +2,7 @@
 import type { AdminRequestOptions, AdminRuntime } from "@rental-os/platform-admin/runtime";
 import type { FileUploadSessionSummary, FileDownloadUrlSummary } from "@rental-os/platform-contracts/files";
 import type {
-  AcquisitionList, AcquisitionView, AcquisitionOptions, AcquisitionAction, AcquisitionReceipt, AcquisitionCommand, SaveAcquisition, LinkAcquisition, VoidAcquisitionLink,
+  AcquisitionCostBasis, AcquisitionList, AcquisitionView, AcquisitionOptions, AcquisitionAction, AcquisitionReceipt, AcquisitionCommand, SaveAcquisition, LinkAcquisition, VoidAcquisitionLink,
   RentalAssetOperatingProfileView, SaveRentalAssetOperatingProfile, RentalAssetOperatingProfileReceipt,
   RentalAssetRentalLineageView, RentalAssetRentalLineageQuery,
   OperatingLotView, OperatingLotList, LotAction, LotCommand, LotReceipt,
@@ -54,6 +54,8 @@ export function createRentalCatalogApi(
     operatingLotReceipt: (id: string, action: LotAction, operationId: string) => request<LotReceipt>(`/rental/v1/operating-lots/${encodeURIComponent(id)}/operations/${encodeURIComponent(operationId)}`, { params: { action } }),
     acquisitions: (params: { offset?: number; sourceType?: string; sourceId?: string } = {}, options?: ReadOptions) => request<AcquisitionList>("/rental/v1/asset-acquisitions", { params, ...options }),
     acquisition: (id: string, options?: ReadOptions) => request<AcquisitionView>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}`, options),
+    acquisitionCostBasis: (id: string, revision: number, options?: ReadOptions) =>
+      request<AcquisitionCostBasis>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/cost-basis`, { params: { revision }, ...options }),
     acquisitionOptions: (params: { itemGroupId?: string; locationId?: string; sourceOffset?: number } = {}, options?: ReadOptions) => request<AcquisitionOptions>("/rental/v1/asset-acquisition-options", { params, ...options }),
     acquisitionCommand: (id: string, action: AcquisitionAction, data: AcquisitionCommand | SaveAcquisition | LinkAcquisition | VoidAcquisitionLink) =>
       request<AcquisitionReceipt>(`/rental/v1/asset-acquisitions/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data }),

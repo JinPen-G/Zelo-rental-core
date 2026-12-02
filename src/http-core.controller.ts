@@ -740,6 +740,10 @@ export class RentalCoreController {
     if (offset !== undefined && !/^\d{1,6}$/u.test(offset)) throw new BadRequestException("取得凭证分页无效");
     return this.service.assetAcquisitions(req.user.tenantId, offset === undefined ? 0 : Number(offset), sourceType, sourceId);
   }
+  @Get("asset-acquisitions/:id/cost-basis")
+  acquisitionCostBasis(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Query("revision") revision?: string) {
+    return this.service.acquisitionCostBasis(req.user.tenantId, id, Number(revision));
+  }
   @Get("asset-acquisition-options") assetAcquisitionOptions(@Req() req: AuthenticatedRequest, @Query("itemGroupId") itemGroupId?: string, @Query("locationId") locationId?: string, @Query("sourceOffset") sourceOffset?: string) {
     if (sourceOffset !== undefined && !/^\d{1,6}$/u.test(sourceOffset)) throw new BadRequestException("原接收来源分页无效");
     return this.service.assetAcquisitionOptions(req.user.tenantId, itemGroupId, locationId, sourceOffset === undefined ? 0 : Number(sourceOffset));

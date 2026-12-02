@@ -10,6 +10,7 @@ export * from "./operating-lots";
 export * from "./fixed-compositions";
 export * from "./asset-receiving-sources";
 export * from "./asset-acquisitions";
+export * from "./acquisition-cost-basis";
 export * from "./acquisition-evidence";
 export * from "./asset-control-evidence";
 export * from "./payment-contracts";

@@ -340,6 +340,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   assetAcquisition?: RentalCoreFactRepository<TTransaction>["assetAcquisition"];
   assetAcquisitionReceiptRevision?: RentalCoreFactRepository<TTransaction>["assetAcquisitionReceiptRevision"];
   assetAcquisitions?: RentalCoreFactRepository<TTransaction>["assetAcquisitions"];
+  acquisitionCostBasis?: RentalCoreFactRepository<TTransaction>["acquisitionCostBasis"];
   assetAcquisitionOptions?: RentalCoreFactRepository<TTransaction>["assetAcquisitionOptions"];
   commandAssetAcquisition?: RentalCoreFactRepository<TTransaction>["commandAssetAcquisition"];
   assetTransferOptions?: RentalCoreFactRepository<TTransaction>["assetTransferOptions"];
@@ -615,6 +616,9 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
     return this.acquisitionRepository().fileReference(tenantId, id, tx, purpose, revision);
   }
   assetAcquisitions(tenantId: string, offset: number, sourceType?: string, sourceId?: string) { return this.acquisitionRepository().list(tenantId, offset, sourceType, sourceId); }
+  acquisitionCostBasis(tenantId: string, id: string, revision: number) {
+    return this.acquisitionRepository().costBasis(tenantId, id, revision);
+  }
   assetAcquisitionOptions(tenantId: string, itemGroupId?: string, locationId?: string, sourceOffset = 0) { return this.acquisitionRepository().options(tenantId, itemGroupId, locationId, sourceOffset); }
   commandAssetAcquisition(tenantId: string, id: string, action: AcquisitionAction, input: unknown, tx: TTransaction) {
     return this.acquisitionRepository().command(tenantId, id, action, input, tx);
