@@ -406,6 +406,8 @@ export const RENTAL_HTTP_REVIEWED_ACCESS: readonly RentalHttpAccessDeclaration[]
     "original idempotent executor commits control CAS/events and linked work order under Tenant/Core -> Workspace -> inventory locks in one transaction; emergency requires explicit original permission; replay retains current scope and original actor"),
   ...reviewed(RentalCoreController, [core.workOrderCost, core.workOrderCostReceipt, core.receiptCost, core.receiptCostReceipt, core.operatingLotCosts, core.serializedAcquisitionCost], "buffered-read",
     "实收成本核原凭证、当前与历史范围，原操作只返回本人原键结果"),
+  ...reviewed(RentalCoreController, [core.preventiveMaintenanceBasis], "buffered-read",
+    "预防养护当前权益与原资产、批次、检查的租户、空间、地点及本人范围同快照核验，只读原依据"),
   ...reviewed(RentalCoreController, [core.commandReceiptCost, core.commandWorkOrderCost], "transactional-write",
     "成本正文、分类、修订与本人原收据同事务提交，核原接收份额及成本独立权限"),
   ...reviewed(RentalCoreController, [core.acquisitionCostBasis, core.assetAcquisitions, core.assetAcquisitionOptions, core.assetAcquisition, core.assetAcquisitionReceipt], "buffered-read",

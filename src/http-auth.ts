@@ -12,6 +12,7 @@ import { LOT_READ_CODES } from "./operating-lots";
 import { COMPOSITION_READ_CODES } from "./fixed-compositions";
 import { ASSET_TRANSFER_READ_CODES } from "./asset-transfers";
 import { ASSET_CONTROL_READ_CODES } from "./asset-controls";
+import { PM_READ_CODES } from "./preventive-maintenance";
 import type { RentalAuthService } from "./auth-service";
 import type { ClientAuthService } from "./mysql-client-auth";
 import type { ClientApiRateLimitService } from "./mysql-client-rate-limit";
@@ -893,6 +894,8 @@ function requiredPermissions(method: string, path: string) {
     return method === "GET" ? [...ACQUISITION_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
   if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/evidence\/(?:uploads(?:\/[^/]+\/complete)?|operations\/[^/]+\/reconcile)$/u.test(path))
     return method === "POST" ? ["rental-core:asset:acquisition:manage", "rental-core:asset:acquisition:confirm"] : [UNMATCHED_ROUTE_PERMISSION];
+  if (path.startsWith("/rental/v1/preventive-maintenance/"))
+    return method === "GET" && path === "/rental/v1/preventive-maintenance/basis" ? [...PM_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
   if (/^\/rental\/v1\/(?:receipt-costs|work-order-costs)\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path))
     return method === "GET" ? [ACQUISITION_COST_VIEW] : [UNMATCHED_ROUTE_PERMISSION];
   if (path.startsWith("/rental/v1/receipt-costs/") || path.startsWith("/rental/v1/work-order-costs/")) {

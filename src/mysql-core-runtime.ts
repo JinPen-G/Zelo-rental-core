@@ -2016,6 +2016,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!tx || !this.factStore.commandReceiptCost) throw new ServiceUnavailableException("实收成本事务未装配");
     return this.factStore.commandReceiptCost(tenantId, id, action, input, tx);
   }
+  preventiveMaintenanceBasis(tenantId: string, query: unknown) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.preventiveMaintenanceBasis) throw new ServiceUnavailableException("预防养护来源暂不可读");
+    return this.factStore.preventiveMaintenanceBasis(tenantId, query);
+  }
   async workOrderCost(tenantId: string, id: string) {
     this.workspaceOf(tenantId);
     if (!this.factStore.workOrderCost) throw new ServiceUnavailableException("工单成本暂不可读");

@@ -3,6 +3,7 @@
  * 地点、数据范围、库存恢复和工单流转由原服务端裁定，业务写入沿原提交与结果核对。
  */
 import type {
+  MaintenanceBasisView,
   WorkCostCommand, WorkCostView, ReceiptCostAction, ReceiptCostReceipt,
   AssignRentalWorkOrderRequest,
   CancelRentalWorkOrderRequest,
@@ -22,6 +23,8 @@ type ReadOptions = Pick<AdminRequestOptions, "signal">;
 
 export function createRentalWorkOrderApi(request: AdminRuntime["request"]) {
   return {
+    preventiveMaintenanceBasis: (params: Record<string, string | undefined>, options?: ReadOptions) =>
+      request<MaintenanceBasisView>("/rental/v1/preventive-maintenance/basis", { ...options, params }),
     workOrderCost: (id: string, options?: ReadOptions) => request<WorkCostView & { timeZone: string }>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}`, options),
     workOrderCostCommand: (id: string, action: ReceiptCostAction, data: WorkCostCommand) =>
       request<ReceiptCostReceipt>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data, retryAuthentication: false }),
