@@ -893,10 +893,10 @@ function requiredPermissions(method: string, path: string) {
     return method === "GET" ? [...ACQUISITION_READ_CODES] : [UNMATCHED_ROUTE_PERMISSION];
   if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/evidence\/(?:uploads(?:\/[^/]+\/complete)?|operations\/[^/]+\/reconcile)$/u.test(path))
     return method === "POST" ? ["rental-core:asset:acquisition:manage", "rental-core:asset:acquisition:confirm"] : [UNMATCHED_ROUTE_PERMISSION];
-  if (/^\/rental\/v1\/receipt-costs\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path))
+  if (/^\/rental\/v1\/(?:receipt-costs|work-order-costs)\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path))
     return method === "GET" ? [ACQUISITION_COST_VIEW] : [UNMATCHED_ROUTE_PERMISSION];
-  if (path.startsWith("/rental/v1/receipt-costs/")) {
-    const action = path.match(/^\/rental\/v1\/receipt-costs\/[^/]+\/commands\/([^/]+)$/u)?.[1] as ReceiptCostAction;
+  if (path.startsWith("/rental/v1/receipt-costs/") || path.startsWith("/rental/v1/work-order-costs/")) {
+    const action = path.match(/^\/rental\/v1\/(?:receipt-costs|work-order-costs)\/[^/]+\/commands\/([^/]+)$/u)?.[1] as ReceiptCostAction;
     return method === "POST" && RECEIPT_COST_ACTIONS.includes(action) ? [receiptCostWriteCode(action)] : [UNMATCHED_ROUTE_PERMISSION];
   }
   if (/^\/rental\/v1\/operating-lots\/[^/]+\/acquisition-costs$/u.test(path)) return method === "GET" ? [ACQUISITION_COST_VIEW] : [UNMATCHED_ROUTE_PERMISSION];

@@ -2,6 +2,7 @@
  * Rental 养护工单列表、看板、详情与原操作表单的单源页面。
  * 宿主供给当前权限、经营空间和唯一 API，公共 CorePage 承载声明操作，服务端裁定库存与流转。
  */
+import { WorkOrderCostPanel } from "./WorkOrderCostPanel";
 import { WorkOrderBoard } from "./WorkOrderBoard";
 import type { WorkOrderBoardAction } from "./workOrderBoardPolicy";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -185,6 +186,14 @@ export function MaintenanceWorkOrdersPage({
   const dispositions = useQuery({ queryKey: ["rental-core", "stock-dispositions", boardScope], queryFn: ({ signal }) => rentalCoreApi.stockDispositions(undefined, { signal }) });
   const workOrders = useQuery({ queryKey: ["rental-core", "work-orders", boardScope], queryFn: ({ signal }) => rentalCoreApi.workOrders(undefined, { signal }) });
   const activeWorkOrder = workOrderId ? workOrders.data?.find(row => row.id === workOrderId) : actionWorkOrder;
+  const [costTarget, setCostTarget] = useState<RentalWorkOrder>();
+  const canReadCost = host.canAccess("rental", [{ resource: "asset.cost", action: "view" }]);
+  const currentCostOrder = workOrderId && !workOrders.isFetching && !workOrders.isError && activeWorkOrder?.status === "completed" ? activeWorkOrder : undefined;
+  const visibleCostTarget = costTarget === currentCostOrder ? costTarget : undefined;
+  const assertCostRead = () => {
+    if (!activePage.current || !canReadCost || currentScopeKey() !== boardScope || liveScope.current !== boardScope)
+      throw new DOMException("Aborted", "AbortError");
+  };
   const independentWorkOrder = Boolean(activeWorkOrder?.assetId && !activeWorkOrder.orderId && !activeWorkOrder.dispositionId && !activeWorkOrder.assetControl);
   const validationTarget = useRef("");
   validationTarget.current = JSON.stringify([
@@ -479,6 +488,10 @@ export function MaintenanceWorkOrdersPage({
   detailActions.push({ id: "back", kind: "open", slot: "navigation", label: t("返回列表"), icon: <ArrowLeftOutlined aria-hidden />, open: () => navigateWorkOrder() });
 
   return <>
+    {canReadCost && <WorkOrderCostPanel key={boardScope} context={{ api: rentalCoreApi, scopeKey: boardScope, operationScopeKey }}
+      target={visibleCostTarget} onClose={() => setCostTarget(undefined)} assertRead={assertCostRead}
+      assertTarget={order => { assertCostRead(); if (order !== currentCostOrder) throw new DOMException("Aborted", "AbortError"); }}
+      canWrite={action => host.canAccess("rental", [{ resource: "asset.cost", action: action === "save" || action === "submit" ? "manage" : "confirm" }])} />}
     {!workOrderId && <>
     <CorePage description={t("异常隔离须完成养护并通过验收后才能恢复库存。")} actions={listActions}>
       {manualState.pending && dialog !== "create" && recoveryNotice}
@@ -600,6 +613,7 @@ export function MaintenanceWorkOrdersPage({
                 : activeWorkOrder.assetId || "—" },
               { key: "order", label: "来源订单", value: activeWorkOrder.orderId && canViewOrders ? <Button type="link" onClick={() => openOrder(activeWorkOrder.orderId!)}>{activeWorkOrder.orderId}</Button> : activeWorkOrder.orderId || "—" }
             ]} /></ListSection>
+            {currentCostOrder && canReadCost && <Button onClick={() => { assertCostRead(); setCostTarget(currentCostOrder); }}>{t("养护工单成本")}</Button>}
             <RecordDisclosure key={activeWorkOrder.id} title={t("追溯资料")}><RecordFacts items={[
               { key: "disposition", label: "归还处置", value: activeWorkOrder.dispositionId || "—" },
               { key: "evidence", label: "证据引用", value: activeWorkOrder.attachments?.length ? activeWorkOrder.attachments.join('、') : "—", wide: true }

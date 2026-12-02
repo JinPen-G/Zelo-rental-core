@@ -9,6 +9,7 @@ import { rentalPaymentReconciliationMessages } from './payment-reconciliation/me
 import { rentalAssetProfileMessages } from "./catalog/asset-profile-messages";
 import { rentalLotMessages } from './catalog/lot-messages';
 import { rentalCompositionMessages } from './catalog/composition-messages';
+import { rentalWorkCostMessages } from "./work-orders/cost-messages";
 import { rentalAcquisitionMessages } from './catalog/acquisition-messages';
 import { rentalScheduleMessages } from './catalog/schedule-messages';
 
@@ -4025,6 +4026,7 @@ export const rentalAdminMessages: AdminMessages = {
   ...rentalPaymentReconciliationMessages,
   ...rentalScheduleMessages,
   ...rentalAcquisitionMessages,
+  ...rentalWorkCostMessages,
   ...rentalLotMessages,
   ...rentalCompositionMessages,
   ...rentalAssetProfileMessages,

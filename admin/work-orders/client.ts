@@ -3,6 +3,7 @@
  * 地点、数据范围、库存恢复和工单流转由原服务端裁定，业务写入沿原提交与结果核对。
  */
 import type {
+  WorkCostCommand, WorkCostView, ReceiptCostAction, ReceiptCostReceipt,
   AssignRentalWorkOrderRequest,
   CancelRentalWorkOrderRequest,
   CreateRentalWorkOrderRequest,
@@ -21,6 +22,11 @@ type ReadOptions = Pick<AdminRequestOptions, "signal">;
 
 export function createRentalWorkOrderApi(request: AdminRuntime["request"]) {
   return {
+    workOrderCost: (id: string, options?: ReadOptions) => request<WorkCostView & { timeZone: string }>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}`, options),
+    workOrderCostCommand: (id: string, action: ReceiptCostAction, data: WorkCostCommand) =>
+      request<ReceiptCostReceipt>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data, retryAuthentication: false }),
+    workOrderCostReceipt: (id: string, action: ReceiptCostAction, operationId: string) =>
+      request<ReceiptCostReceipt>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}/operations/${encodeURIComponent(operationId)}`, { params: { action } }),
     assets: (options: ReadOptions = {}) => request<RentalWorkOrderAsset[]>("/rental/v1/work-order-assets", options),
     stockDispositions: (orderId?: string, options: ReadOptions = {}) => request<RentalStockDisposition[]>("/rental/v1/stock-dispositions", { ...options, params: { orderId } }),
     restoreStockDisposition: (id: string) => request<RentalStockDisposition>(`/rental/v1/stock-dispositions/${id}/restore`, { method: "post" }),

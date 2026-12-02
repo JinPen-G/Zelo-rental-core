@@ -50,6 +50,7 @@ import {
 import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
+import { RentalWorkOrderCostRepository } from "./mysql-work-order-costs";
 import { RentalReceiptCostRepository } from "./mysql-receipt-costs";
 import type { ReceiptCostAction } from "./receipt-costs";
 import { RentalFixedCompositionRepository } from "./mysql-fixed-compositions";
@@ -347,6 +348,9 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   receiptCost?: RentalCoreFactRepository<TTransaction>["receiptCost"];
   receiptCostRevision?: RentalCoreFactRepository<TTransaction>["receiptCostRevision"];
   commandReceiptCost?: RentalCoreFactRepository<TTransaction>["commandReceiptCost"];
+  workOrderCost?: RentalCoreFactRepository<TTransaction>["workOrderCost"];
+  workOrderCostRevision?: RentalCoreFactRepository<TTransaction>["workOrderCostRevision"];
+  commandWorkOrderCost?: RentalCoreFactRepository<TTransaction>["commandWorkOrderCost"];
   acquisitionCostBasis?: RentalCoreFactRepository<TTransaction>["acquisitionCostBasis"];
   assetAcquisitionOptions?: RentalCoreFactRepository<TTransaction>["assetAcquisitionOptions"];
   commandAssetAcquisition?: RentalCoreFactRepository<TTransaction>["commandAssetAcquisition"];
@@ -636,6 +640,15 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   receiptCostRevision(tenantId: string, id: string, original: boolean) { return this.receiptCosts().revision(tenantId, id, original); }
   commandReceiptCost(tenantId: string, id: string, action: ReceiptCostAction, input: unknown, tx: TTransaction) {
     return this.receiptCosts().command(tenantId, id, action, input, tx);
+  }
+  private workOrderCosts() {
+    return new RentalWorkOrderCostRepository(this.store, this.contacts, () => this.workOrderVisibilityWhere(),
+      (tx, tenantId, workspaceId, id) => this.assetVisibilityWhere(tx, tenantId, workspaceId, id));
+  }
+  workOrderCost(tenantId: string, id: string) { return this.workOrderCosts().read(tenantId, id); }
+  workOrderCostRevision(tenantId: string, id: string, original: boolean) { return this.workOrderCosts().revision(tenantId, id, original); }
+  commandWorkOrderCost(tenantId: string, id: string, action: ReceiptCostAction, input: unknown, tx: TTransaction) {
+    return this.workOrderCosts().command(tenantId, id, action, input, tx);
   }
   acquisitionCostBasis(tenantId: string, id: string, revision: number) {
     return this.acquisitionRepository().costBasis(tenantId, id, revision);

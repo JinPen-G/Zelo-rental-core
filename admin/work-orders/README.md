@@ -62,3 +62,9 @@ node --no-compilation-cache --test tests/admin-work-order-board.test.cjs
 ```
 
 [既有冒烟](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/admin-work-order-board.test.cjs>)覆盖原流转门槛、筛选后个人排序、旧宿主薄适配、弹窗退出与提交、重复提交、迟到校验，以及保留看板的实际键盘处理。浏览器、真实 HTTP/数据库与标准组合验收按实际环境核对；公共接入步骤见[Core接入手册](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/packages/core-contracts/README.md#%E4%BA%94%E6%AD%A5%E5%BF%AB%E9%80%9F%E6%8E%A5%E5%85%A5>)。
+
+## 已验收工单成本
+
+已开通资产生命周期 Pro 的经营空间可在已完成工单详情登记结算成本。每份工单保存原币种、签发方、凭证号、行号、含税金额、其中税额、服务期间和分类依据。操作员可按权限保存、提交、退回、确认或追加更正。分类合计必须等于凭证行合计。确认后，原签发方、凭证号和行号的组合保留在原工单，其他工单不能重复消费。页面按营业时区展示服务期间，可查看最近 50 次修订及前后记录。
+
+普通查询与提交同时核验工单读取权、成本权限和当前工单与资产范围。付款由财务流程办理。响应丢失可在工单页核对本人原操作号，商户停用该 Pro 方向后仍可按当前权限核原收据。[成本存储](../../prisma/README.md#养护工单成本)

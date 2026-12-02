@@ -2016,6 +2016,21 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!tx || !this.factStore.commandReceiptCost) throw new ServiceUnavailableException("实收成本事务未装配");
     return this.factStore.commandReceiptCost(tenantId, id, action, input, tx);
   }
+  async workOrderCost(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.workOrderCost) throw new ServiceUnavailableException("工单成本暂不可读");
+    return (await this.acquisitionRead(tenantId, () => this.factStore.workOrderCost!(tenantId, id)))!;
+  }
+  workOrderCostRevision(tenantId: string, id: string, original: boolean) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.workOrderCostRevision) throw new ServiceUnavailableException("工单成本修订暂不可读");
+    return this.factStore.workOrderCostRevision(tenantId, id, original);
+  }
+  commandWorkOrderCost(tenantId: string, id: string, action: import("./receipt-costs").ReceiptCostAction, input: unknown, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    if (!tx || !this.factStore.commandWorkOrderCost) throw new ServiceUnavailableException("工单成本事务未装配");
+    return this.factStore.commandWorkOrderCost(tenantId, id, action, input, tx);
+  }
   acquisitionCostBasis(tenantId: string, id: string, revision: number) {
     this.workspaceOf(tenantId);
     if (!this.factStore.acquisitionCostBasis) throw new ServiceUnavailableException("取得成本依据暂不可读");
