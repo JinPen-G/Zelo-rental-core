@@ -66,7 +66,7 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
       const row = parsed.data, proof = row.metadata?.returnReceipt ?? null;
       if (proof && (row.status !== "returned" || proof.orderLineId !== row.orderLineId)) throw invalid();
       const pickup = row.metadata?.pickupReceipt ?? null;
-      if (pickup && (pickup.quantity !== 1 || pickup.orderLineId !== row.orderLineId
+      if (pickup && (pickup.quantity !== 1 || pickup.orderLineId !== row.orderLineId || pickup.sourceAllocationId !== row.id
         || !["picked_up", "returned", "released"].includes(row.status)
         || proof && Date.parse(proof.returnedAt) < Date.parse(pickup.pickedUpAt))) throw invalid();
       const projected: RentalAssetRentalLineageAllocation = { id: row.id, orderLineId: row.orderLineId, itemGroupId: row.itemGroupId ?? null,
@@ -97,10 +97,7 @@ export async function readAssetRentalLineage(tx: RentalCoreFactTransaction, tena
       const source = metadata.find(item => item.id === row.id);
       if (!source || ![true, 1, 1n].includes(source.available) || !read({ ...row, metadata: decode(source.metadata) }, true)) throw invalid();
     }
-    for (const row of byId.values()) {
-      if (row.returnReceipt && !byId.has(row.returnReceipt.sourceAllocationId)) throw invalid();
-      if (row.pickupReceipt && !byId.has(row.pickupReceipt.sourceAllocationId)) throw invalid();
-    }
+    for (const row of byId.values()) if (row.returnReceipt && !byId.has(row.returnReceipt.sourceAllocationId)) throw invalid();
     if (!byId.size || byId.size > 200) throw invalid();
     const records = await tx.$queryRaw<Array<{ id: string; stage: string; createdAt: Date; revision: number | bigint; meta: unknown; available: number | bigint | boolean }>>(sql`
       SELECT id,stage,createdAt,revision,
