@@ -2,6 +2,7 @@ import { z } from "zod";
 import { assetProfileId } from "./asset-operating-profile";
 import { RENTAL_CURRENCY_CODES } from "./contracts";
 import { roundMoney, sumMoney } from "./money";
+import type { AssetRentPreview } from "./order-asset-rent";
 
 export const RENTAL_REVENUE_VIEW = "rental-core:asset:revenue:view";
 const money = z.number().min(0).max(9_999_999_999.99).refine(value => roundMoney(value) === value);
@@ -35,6 +36,7 @@ export interface OrderRentBasis {
   orderId: string; quoteId: string; quoteNo: string; currency: string; orderUpdatedAt: string;
   status: "available" | "source_missing" | "source_conflict"; gross: number | null; net: number | null; groups: RentBasisGroup[];
   lineLinkStatus: "available" | "source_missing" | "source_conflict";
+  assetAttributions: AssetRentPreview[];
 }
 
 const orderChargeLink = z.object({ type: text, code: text, amount: z.number().finite(), originalOrderLineId: assetProfileId.optional() });
@@ -60,7 +62,7 @@ function readOrderChargeLinks(quotedRent: readonly OriginalRentalCharge[], input
 export function originalRentBasis(workspaceId: string, header: Pick<OrderRentBasis,"orderId" | "quoteId" | "quoteNo" | "currency" | "orderUpdatedAt">,
   input: unknown, orderCharges?: unknown, orderLineIds: readonly string[] = []): OrderRentBasis {
   const unavailable = (status: "source_missing" | "source_conflict"): OrderRentBasis =>
-    ({ ...header, status, lineLinkStatus: status, gross: null, net: null, groups: [] });
+    ({ ...header, status, lineLinkStatus: status, gross: null, net: null, groups: [], assetAttributions: [] });
   if (input == null) return unavailable("source_missing");
   const parsed = original.safeParse(input);
   if (!parsed.success || !RENTAL_CURRENCY_CODES.some(code => code === header.currency)) return unavailable("source_conflict");
@@ -133,5 +135,5 @@ export function originalRentBasis(workspaceId: string, header: Pick<OrderRentBas
     }
   }
   return { ...header, status: "available", lineLinkStatus: links.status, gross: source.rentalAmount,
-    net: sumMoney([...groups.values()].map(group => group.net)), groups: [...groups.values()] };
+    net: sumMoney([...groups.values()].map(group => group.net)), groups: [...groups.values()], assetAttributions: [] };
 }

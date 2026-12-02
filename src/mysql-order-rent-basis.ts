@@ -7,10 +7,12 @@ import { assetProfileId } from "./asset-operating-profile";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./industry-entitlements";
 import { originalRentBasis, RENTAL_REVENUE_VIEW, type OrderRentBasis } from "./order-rent-basis";
+import { readOrderAssetRent } from "./mysql-order-asset-rent";
 
 export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransaction>(
   store: RentalCoreFactStorage<Tx>, contacts: RentalCoreFactContacts<Tx>, tenantId: string, orderId: string,
-  orderWhere: () => Prisma.RentalOrderWhereInput
+  orderWhere: () => Prisma.RentalOrderWhereInput,
+  assetWhere?: (tx: Tx, workspaceId: string) => Promise<Prisma.RentalAssetWhereInput>
 ): Promise<OrderRentBasis> {
   if (!assetProfileId.safeParse(orderId).success) throw new BadRequestException("订单标识无效");
   const identity = structuredClone(contacts.getRequestIdentity()) as Partial<RequestIdentity> | undefined;
@@ -29,7 +31,8 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
     const parent = await tx.rentalOrder.findFirst({
       where: { id: orderId, tenantId, workspaceId, AND: [orderWhere()] },
       select: { id: true, tenantId: true, workspaceId: true, quoteId: true, quoteNo: true, currency: true, updatedAt: true,
-        lines: { select: { id: true }, take: 201, orderBy: { id: "asc" } } }
+        startAt: true, endAt: true, status: true, fulfillmentMode: true, actualRentalStartAt: true,
+        lines: { select: { id: true, cancelledQuantity: true, inventoryMode: true }, take: 201, orderBy: { id: "asc" } } }
     });
     if (!parent) throw new NotFoundException("订单不存在或不可读取原始租金依据");
     if (parent.id !== orderId || parent.tenantId !== tenantId || parent.workspaceId !== workspaceId) throw forbidden();
@@ -38,7 +41,8 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
       orderUpdatedAt: parent.updatedAt.toISOString() };
     // Bound historical JSON at the storage boundary and project only the pricing fields.
     const rows = await tx.$queryRaw<{ quoteId: string; quoteNo: string; currency: string; linked: number | bigint;
-      rentalAmount: Prisma.Decimal; discountAmount: Prisma.Decimal; couponAmount: Prisma.Decimal; basis: unknown; orderCharges: unknown }[]>(sql`
+      rentalAmount: Prisma.Decimal; discountAmount: Prisma.Decimal; couponAmount: Prisma.Decimal; basis: unknown; orderCharges: unknown;
+      originalTerm: unknown; originalInventory: unknown }[]>(sql`
       SELECT q.id AS quoteId, q.quoteNo, q.currency, q.rentalAmount, q.discountAmount, q.couponAmount,
         (q.categoryCode = o.categoryCode AND q.categoryVersionId <=> o.categoryVersionId
           AND q.createdAt <= o.createdAt) AS linked,
@@ -52,15 +56,19 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
           'targetAmounts', q.rentalLineAmounts, 'plans', q.discountEvaluations,
           'coupon', q.couponEvaluation, 'members', q.membershipBenefitEvaluations)
         ELSE JSON_OBJECT() END AS basis,
-        CASE WHEN OCTET_LENGTH(CAST(o.chargeLines AS CHAR)) <= 1048576 THEN o.chargeLines ELSE NULL END AS orderCharges
+        CASE WHEN OCTET_LENGTH(CAST(o.chargeLines AS CHAR)) <= 1048576 THEN o.chargeLines ELSE NULL END AS orderCharges,
+        JSON_OBJECT('startAt',JSON_EXTRACT(q.request,'$.startAt'),'endAt',JSON_EXTRACT(q.request,'$.endAt'),
+          'fulfillmentMode',JSON_EXTRACT(q.request,'$.fulfillmentMode')) AS originalTerm,
+        CASE WHEN OCTET_LENGTH(CAST(q.inventoryBasis AS CHAR))<=1048576 THEN q.inventoryBasis ELSE NULL END AS originalInventory
       FROM rental_orders AS o
       JOIN rental_quotes AS q ON q.id = o.quoteId AND q.tenantId = o.tenantId AND q.workspaceId = o.workspaceId
       WHERE o.id = ${orderId} AND o.tenantId = ${tenantId} AND o.workspaceId = ${workspaceId}
         AND o.updatedAt = ${parent.updatedAt}
       LIMIT 1`);
-    if (!isDeepStrictEqual(identity, contacts.getRequestIdentity()) || !isDeepStrictEqual(locations, contacts.getRequestLocationIds()) ||
+    const assertCurrent = () => { if (!isDeepStrictEqual(identity, contacts.getRequestIdentity()) || !isDeepStrictEqual(locations, contacts.getRequestLocationIds()) ||
       scope !== contacts.getRequestDataScope() || workspaceId !== contacts.getRequestWorkspaceId() ||
-      identity.userId !== contacts.getRequestUserId()) throw forbidden();
+      identity.userId !== contacts.getRequestUserId()) throw forbidden(); };
+    assertCurrent();
 
     if (!rows.length) return originalRentBasis(workspaceId, header, null);
     const [row] = rows;
@@ -77,9 +85,16 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
       try { orderCharges = JSON.parse(orderCharges) as unknown; }
       catch { orderCharges = null; }
     }
-    return originalRentBasis(workspaceId, header, {
+    const result = originalRentBasis(workspaceId, header, {
       ...(basis && typeof basis === "object" ? basis : {}),
       rentalAmount: Number(row.rentalAmount), discountAmount: Number(row.discountAmount), couponAmount: Number(row.couponAmount)
     }, orderCharges, parent.lines.length <= 200 ? parent.lines.map(line => line.id) : []);
+    if (result.status === "available") {
+      result.assetAttributions = await readOrderAssetRent(tx, tenantId, workspaceId, parent,
+        result.groups.flatMap(group => group.lines), { term: row.originalTerm, inventory: row.originalInventory },
+        has("rental-core:asset:view") || has("rental-core:asset:manage") ? assetWhere : undefined);
+      assertCurrent();
+    }
+    return result;
   }, { isolationLevel: "RepeatableRead" });
 }

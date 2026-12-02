@@ -652,7 +652,8 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   }
   workOrderCostAt(tenantId: string, id: string, knownAt: string) { return this.workOrderCosts().readAt(tenantId, id, knownAt); }
   orderRentBasis(tenantId: string, id: string) {
-    return readOriginalOrderRentBasis(this.store, this.contacts, tenantId, id, () => this.requestOrderVisibilityWhere());
+    return readOriginalOrderRentBasis(this.store, this.contacts, tenantId, id, () => this.requestOrderVisibilityWhere(),
+      (tx, workspaceId) => this.assetVisibilityWhere(tx, tenantId, workspaceId));
   }
   workOrderCost(tenantId: string, id: string) { return this.workOrderCosts().read(tenantId, id); }
   workOrderCostRevision(tenantId: string, id: string, original: boolean, receiptRevision?: number) { return this.workOrderCosts().revision(tenantId, id, original, receiptRevision); }
