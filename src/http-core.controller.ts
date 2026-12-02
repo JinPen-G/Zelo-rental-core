@@ -104,6 +104,7 @@ import { PlatformOperationLogService } from "@rental-os/platform-server/operatio
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { rentalNativeResponse } from "./http-native-response";
 import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
+import { RentalWorkOrderCostApplication } from "./work-order-cost-application";
 import { RentalReceiptCostApplication } from "./receipt-cost-application";
 import type { ReceiptCostAction } from "./receipt-costs";
 import { RentalAssetAcquisitionApplication } from "./asset-acquisition-application";
@@ -757,6 +758,18 @@ export class RentalCoreController {
   @Get("receipt-costs/:id/operations/:operationId")
   receiptCostReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string, @Query("action") action: ReceiptCostAction) {
     return new RentalReceiptCostApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
+  }
+  @Get("work-order-costs/:id")
+  workOrderCost(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.workOrderCost(req.user.tenantId, id);
+  }
+  @Post("work-order-costs/:id/commands/:action")
+  commandWorkOrderCost(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("action") action: ReceiptCostAction, @Body() body: unknown) {
+    return new RentalWorkOrderCostApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, action, body);
+  }
+  @Get("work-order-costs/:id/operations/:operationId")
+  workOrderCostReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string, @Query("action") action: ReceiptCostAction) {
+    return new RentalWorkOrderCostApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
   }
   @Get("asset-acquisitions/:id/cost-basis")
   acquisitionCostBasis(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Query("revision") revision?: string) {

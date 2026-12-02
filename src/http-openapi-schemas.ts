@@ -19,6 +19,7 @@ import { RENTAL_ASSET_SCHEDULE_SCHEMAS } from "./http-openapi-asset-schedule";
 import { RENTAL_ACQUISITION_SCHEMAS } from "./http-openapi-asset-acquisitions";
 import { RENTAL_LOT_SCHEMAS } from "./http-openapi-operating-lots";
 import { RENTAL_RECEIPT_COST_SCHEMAS } from "./http-openapi-receipt-costs";
+import { RENTAL_WORK_ORDER_COST_SCHEMAS } from "./http-openapi-work-order-costs";
 import { RENTAL_COMPOSITION_SCHEMAS } from "./http-openapi-fixed-compositions";
 import { RENTAL_ASSET_PROFILE_SCHEMAS } from "./http-openapi-asset-operating-profile";
 import { RENTAL_RECEIVING_SOURCE_SCHEMAS } from "./http-openapi-asset-receiving-sources";
@@ -41,6 +42,7 @@ export const RENTAL_HTTP_COMPONENT_SCHEMAS: Record<string, SchemaObject> = {
   ...RENTAL_ACQUISITION_SCHEMAS,
   ...RENTAL_LOT_SCHEMAS,
   ...RENTAL_RECEIPT_COST_SCHEMAS,
+  ...RENTAL_WORK_ORDER_COST_SCHEMAS,
   ...RENTAL_COMPOSITION_SCHEMAS,
   ...RENTAL_ASSET_PROFILE_SCHEMAS,
   ...RENTAL_RECEIVING_SOURCE_SCHEMAS,
