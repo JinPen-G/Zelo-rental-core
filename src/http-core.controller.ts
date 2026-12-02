@@ -747,6 +747,10 @@ export class RentalCoreController {
   operatingLotCosts(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Query("revision") revision?: string) {
     return this.service.operatingLotCosts(req.user.tenantId, id, Number(revision));
   }
+  @Get("receipt-costs/:id/confirmed-at")
+  receiptCostAt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Query("knownAt") knownAt: string) {
+    return this.service.receiptCostAt(req.user.tenantId, id, knownAt);
+  }
   @Get("receipt-costs/:id")
   receiptCost(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.service.receiptCost(req.user.tenantId, id);
@@ -758,6 +762,10 @@ export class RentalCoreController {
   @Get("receipt-costs/:id/operations/:operationId")
   receiptCostReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string, @Query("action") action: ReceiptCostAction) {
     return new RentalReceiptCostApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
+  }
+  @Get("work-order-costs/:id/confirmed-at")
+  workOrderCostAt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Query("knownAt") knownAt: string) {
+    return this.service.workOrderCostAt(req.user.tenantId, id, knownAt);
   }
   @Get("work-order-costs/:id")
   workOrderCost(@Req() req: AuthenticatedRequest, @Param("id") id: string) {

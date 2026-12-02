@@ -22,6 +22,8 @@ type ReadOptions = Pick<AdminRequestOptions, "signal">;
 
 export function createRentalWorkOrderApi(request: AdminRuntime["request"]) {
   return {
+    workOrderCostAt: (id: string, knownAt: string, options?: ReadOptions) =>
+      request<{ knownAt: string; record: WorkCostView["record"] }>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}/confirmed-at`, { ...options, params: { knownAt } }),
     workOrderCost: (id: string, options?: ReadOptions) => request<WorkCostView & { timeZone: string }>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}`, options),
     workOrderCostCommand: (id: string, action: ReceiptCostAction, data: WorkCostCommand) =>
       request<ReceiptCostReceipt>(`/rental/v1/work-order-costs/${encodeURIComponent(id)}/commands/${action}`, { method: "post", data, retryAuthentication: false }),

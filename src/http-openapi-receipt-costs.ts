@@ -28,6 +28,7 @@ const command = { operationId, expectedRevision, source: obj(sourceRef), reason:
 const receipt = { id: uuid, operationId, action };
 export const RENTAL_RECEIPT_COST_SCHEMAS: Record<string, SchemaObject> = {
   ReceiptCostCommand: { oneOf: [obj(command), obj({ ...command, fields })], description: "save、correct须提供完整分类、服务期间及证据，其余动作复用已保存修订。" },
+  ReceiptCostAt: obj({ knownAt: instant, record: nullableRecord }),
   ReceiptCostView: obj({ record: nullableRecord, historyTruncated: { type: "boolean" }, history: { type: "array", maxItems: 50,
     items: obj({ before: nullableRecord, after: obj(record), action, operationId, reason: text(500) }) } }),
   ReceiptCostReceipt: { oneOf: [obj({ status: { type: "string", enum: ["unknown"] } }),
@@ -36,6 +37,9 @@ export const RENTAL_RECEIPT_COST_SCHEMAS: Record<string, SchemaObject> = {
 };
 const base = "/api/rental/v1/receipt-costs/{id}";
 export const RENTAL_RECEIPT_COST_OPERATIONS: ContractOperation[] = [
+  { method: "get", path: base + "/confirmed-at", operationId: "receiptCostAt", summary: "按实际登记时点读取原已确认成本",
+    permissions: [ACQUISITION_COST_VIEW], tag: "RentalCore", responseSchema: "ReceiptCostAt",
+    parameters: [{ name: "knownAt", in: "query", required: true, schema: instant }] },
   { method: "get", path: base, operationId: "readReceiptCost", summary: "按原实收关联读取成本与近50次修订", tag: "RentalCore", permissions: [ACQUISITION_COST_VIEW], responseSchema: "ReceiptCostView" },
   { method: "post", path: base + "/commands/{action}", operationId: "commandReceiptCost", summary: "核查看权、对应办理权、权益和原实收修订后登记或审批成本",
     tag: "RentalCore", permissions: [COST_MANAGE, COST_CONFIRM], requestSchema: "ReceiptCostCommand", responseSchema: "ReceiptCostReceipt", parameters: [{ name: "action", in: "path", required: true, schema: action }] },

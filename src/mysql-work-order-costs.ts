@@ -7,6 +7,7 @@ import type { RequestIdentity } from "@rental-os/platform-server/request-identit
 import { assetProfileId } from "./asset-operating-profile";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./industry-entitlements";
+import { confirmedCostAt } from "./mysql-cost-as-of";
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { assertReceiptCostAuthority } from "./mysql-receipt-costs";
 import { RECEIPT_COST_ACTIONS, nextReceiptCostStatus, type ReceiptCostAction } from "./receipt-costs";
@@ -113,6 +114,19 @@ export class RentalWorkOrderCostRepository<Tx extends RentalCoreFactTransaction>
       return { record: ctx.record, history, historyTruncated: rows.length > 50 };
     }, { isolationLevel: "RepeatableRead" });
   }
+  async readAt(tenantId: string, id: string, knownAt: string) {
+    return this.store.$transaction(async tx => {
+      const ctx = await this.context(tx, tenantId, id, false);
+      const result = await confirmedCostAt(tx, "workOrder", tenantId, ctx.workspaceId, id, knownAt, ctx.record, value => WorkCostRecord.parse(value));
+      const record = result.record;
+      if (record) {
+        if (!isDeepStrictEqual(record.source, ctx.record?.source)) throw forbidden();
+        await this.verifyTargets(tx, tenantId, ctx.workspaceId, record.fields.distribution?.targets ?? []);
+      }
+      await ctx.current();
+      return result;
+    }, { isolationLevel: "RepeatableRead" });
+  }
   async revision(tenantId: string, id: string, original: boolean, receiptRevision?: number) {
     return this.store.$transaction(async tx => {
       const ctx = await this.context(tx, tenantId, id, original);
@@ -168,6 +182,7 @@ export class RentalWorkOrderCostRepository<Tx extends RentalCoreFactTransaction>
       await this.verifyTargets(tx, tenantId, workspaceId, fields.distribution.targets, true);
     }
     const now = new Date().toISOString();
+    if (before && now < before.recordedAt) throw new ConflictException("登记时钟早于原修订，请稍后重试");
     if (Date.parse(fields.classification.serviceTo) > Date.parse(now)) throw new BadRequestException("成本服务期间须已发生");
     if (before?.status === "confirmed" && before.fields.currency !== fields.currency) throw new ConflictException("已确认成本须保留原币种");
     const after = WorkCostRecord.parse({ id, tenantId, workspaceId, revision: input.expectedRevision + 1, status, source, fields,

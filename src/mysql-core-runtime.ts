@@ -2001,6 +2001,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.operatingLotCosts) throw new ServiceUnavailableException("批次取得成本暂不可读");
     return this.factStore.operatingLotCosts(tenantId, id, revision);
   }
+  receiptCostAt(tenantId: string, id: string, knownAt: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.receiptCostAt) throw new ServiceUnavailableException("历史成本暂不可读");
+    return this.factStore.receiptCostAt(tenantId, id, knownAt);
+  }
   receiptCost(tenantId: string, id: string) {
     this.workspaceOf(tenantId);
     if (!this.factStore.receiptCost) throw new ServiceUnavailableException("实收成本暂不可读");
@@ -2015,6 +2020,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     this.workspaceOf(tenantId);
     if (!tx || !this.factStore.commandReceiptCost) throw new ServiceUnavailableException("实收成本事务未装配");
     return this.factStore.commandReceiptCost(tenantId, id, action, input, tx);
+  }
+  workOrderCostAt(tenantId: string, id: string, knownAt: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.workOrderCostAt) throw new ServiceUnavailableException("历史成本暂不可读");
+    return this.factStore.workOrderCostAt(tenantId, id, knownAt);
   }
   async workOrderCost(tenantId: string, id: string) {
     this.workspaceOf(tenantId);
