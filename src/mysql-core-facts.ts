@@ -49,6 +49,8 @@ import {
 } from "./contracts";
 import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
+import { RentalOrderRentConfirmationRepository } from "./mysql-order-rent-confirmation";
+import type { ConfirmRentInput } from "./order-rent-confirmation";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
 import { RentalWorkOrderCostRepository } from "./mysql-work-order-costs";
@@ -353,6 +355,9 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   workOrderCost?: RentalCoreFactRepository<TTransaction>["workOrderCost"];
   workOrderCostAt?: RentalCoreFactRepository<TTransaction>["workOrderCostAt"];
   orderRentBasis?: RentalCoreFactRepository<TTransaction>["orderRentBasis"];
+  confirmedOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRent"];
+  confirmOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmOriginalRent"];
+  verifyRentConfirmationReceipt?: RentalCoreFactRepository<TTransaction>["verifyRentConfirmationReceipt"];
   workOrderCostRevision?: RentalCoreFactRepository<TTransaction>["workOrderCostRevision"];
   commandWorkOrderCost?: RentalCoreFactRepository<TTransaction>["commandWorkOrderCost"];
   acquisitionCostBasis?: RentalCoreFactRepository<TTransaction>["acquisitionCostBasis"];
@@ -654,6 +659,18 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   orderRentBasis(tenantId: string, id: string) {
     return readOriginalOrderRentBasis(this.store, this.contacts, tenantId, id, () => this.requestOrderVisibilityWhere(),
       (tx, workspaceId) => this.assetVisibilityWhere(tx, tenantId, workspaceId));
+  }
+  private rentConfirmation(tenantId: string) {
+    return new RentalOrderRentConfirmationRepository(this.store, this.contacts, () => this.requestOrderVisibilityWhere(),
+      (tx, workspaceId) => this.assetVisibilityWhere(tx, tenantId, workspaceId),
+      (tenantId, id, tx) => this.lockOrder(tenantId, id, tx));
+  }
+  confirmedOriginalRent(tenantId: string, id: string) { return this.rentConfirmation(tenantId).confirmed(tenantId, id); }
+  confirmOriginalRent(tenantId: string, id: string, input: ConfirmRentInput, tx: TTransaction) {
+    return this.rentConfirmation(tenantId).confirm(tenantId, id, input, tx);
+  }
+  verifyRentConfirmationReceipt(tenantId: string, id: string, key?: { quoteLine: number; previewToken: string }) {
+    return this.rentConfirmation(tenantId).verifyReceipt(tenantId, id, key);
   }
   workOrderCost(tenantId: string, id: string) { return this.workOrderCosts().read(tenantId, id); }
   workOrderCostRevision(tenantId: string, id: string, original: boolean, receiptRevision?: number) { return this.workOrderCosts().revision(tenantId, id, original, receiptRevision); }

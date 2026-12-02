@@ -105,6 +105,7 @@ import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { rentalNativeResponse } from "./http-native-response";
 import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
 import { RentalWorkOrderCostApplication } from "./work-order-cost-application";
+import { RentalOrderRentConfirmationApplication } from "./order-rent-confirmation-application";
 import { RentalReceiptCostApplication } from "./receipt-cost-application";
 import type { ReceiptCostAction } from "./receipt-costs";
 import { RentalAssetAcquisitionApplication } from "./asset-acquisition-application";
@@ -1340,6 +1341,18 @@ export class RentalCoreController {
   @Get("orders/:id/original-rent-basis")
   orderRentBasis(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.service.orderRentBasis(req.user.tenantId, id);
+  }
+  @Get("orders/:id/original-rent-attribution")
+  confirmedOriginalRent(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.confirmedOriginalRent(req.user.tenantId, id);
+  }
+  @Post("orders/:id/original-rent-attribution/confirm")
+  confirmOriginalRent(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Body() body: unknown) {
+    return new RentalOrderRentConfirmationApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, body);
+  }
+  @Get("orders/:id/original-rent-attribution/operations/:operationId")
+  rentConfirmationReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string) {
+    return new RentalOrderRentConfirmationApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, operationId);
   }
   @Get("orders/:id") async order(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     const order = await this.service.getOrder(req.user.tenantId, id);

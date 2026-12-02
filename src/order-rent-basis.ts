@@ -37,6 +37,7 @@ export interface OrderRentBasis {
   status: "available" | "source_missing" | "source_conflict"; gross: number | null; net: number | null; groups: RentBasisGroup[];
   lineLinkStatus: "available" | "source_missing" | "source_conflict";
   assetAttributions: AssetRentPreview[];
+  previewTokens: Record<number, string>;
 }
 
 const orderChargeLink = z.object({ type: text, code: text, amount: z.number().finite(), originalOrderLineId: assetProfileId.optional() });
@@ -62,7 +63,7 @@ function readOrderChargeLinks(quotedRent: readonly OriginalRentalCharge[], input
 export function originalRentBasis(workspaceId: string, header: Pick<OrderRentBasis,"orderId" | "quoteId" | "quoteNo" | "currency" | "orderUpdatedAt">,
   input: unknown, orderCharges?: unknown, orderLineIds: readonly string[] = []): OrderRentBasis {
   const unavailable = (status: "source_missing" | "source_conflict"): OrderRentBasis =>
-    ({ ...header, status, lineLinkStatus: status, gross: null, net: null, groups: [], assetAttributions: [] });
+    ({ ...header, status, lineLinkStatus: status, gross: null, net: null, groups: [], assetAttributions: [], previewTokens: {} });
   if (input == null) return unavailable("source_missing");
   const parsed = original.safeParse(input);
   if (!parsed.success || !RENTAL_CURRENCY_CODES.some(code => code === header.currency)) return unavailable("source_conflict");
@@ -135,5 +136,5 @@ export function originalRentBasis(workspaceId: string, header: Pick<OrderRentBas
     }
   }
   return { ...header, status: "available", lineLinkStatus: links.status, gross: source.rentalAmount,
-    net: sumMoney([...groups.values()].map(group => group.net)), groups: [...groups.values()], assetAttributions: [] };
+    net: sumMoney([...groups.values()].map(group => group.net)), groups: [...groups.values()], assetAttributions: [], previewTokens: {} };
 }

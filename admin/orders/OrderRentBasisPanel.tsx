@@ -7,6 +7,7 @@ import { ListSection, RecordFacts, Table } from "@rental-os/platform-admin/ui";
 import { useRentalOrderContext } from "./page-context";
 import { OrderMoney } from "./OrderDetailSummary";
 import styles from "./OrderDetail.module.css";
+import { OrderRentConfirmationPanel } from "./OrderRentConfirmationPanel";
 
 const pendingAttribution: Record<string, string> = {
   line_unlinked: "原订单行关联待核",
@@ -89,5 +90,7 @@ export function OrderRentBasisPanel({ order, scopeKey, refreshOrder }: {
       </> : basis && <p role="status">{t(basis.status === "source_missing"
         ? "原报价或减免记录缺失，净租金依据待核。" : "原报价费用与减免依据无法核对。")}</p>}
     </QueryState>
+    <OrderRentConfirmationPanel key={scopeKey + order.id} orderId={order.id} scopeKey={scopeKey} basis={basis}
+      refreshBasis={() => query.refetch()} />
   </ListSection>;
 }
