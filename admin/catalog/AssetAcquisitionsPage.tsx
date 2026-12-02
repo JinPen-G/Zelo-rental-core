@@ -15,6 +15,7 @@ import { useOrderEditor } from "../orders/useOrderEditor";
 import { RENTAL_CATALOG_PAGES } from "./pages";
 import type { RentalCatalogPageContext } from "./page-context";
 import { AcquisitionFields, acquisitionSources, newAcquisitionLine } from "./AcquisitionFields";
+import { AcquisitionCostBasisPanel } from "./AcquisitionCostBasisPanel";
 import { AcquisitionEvidencePanel } from "./AcquisitionEvidencePanel";
 import { createAcquisitionRecovery } from "./asset-acquisition-operation";
 const statusNames = { draft: "草稿", pending_review: "待核对", confirmed: "已确认", cancelled: "已取消" };
@@ -66,6 +67,7 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
     queryFn: async ({ signal }) => { assertRead(); const value = await api.acquisitionEvidence(acquisitionId, { signal }); assertRead();
       if (signal.aborted) throw new DOMException("Aborted", "AbortError"); return value; } });
   const snapshot = useRef(record); snapshot.current = detail.isFetching ? undefined : record;
+  const canReadCost = () => canRead() && live.current.host.canAccess("rental", [{ resource: "asset.cost", action: "view" }]);
   const listSnapshot = useRef(rows); listSnapshot.current = list.isFetching ? undefined : rows;
   const timeZone = data?.timeZone ?? rows?.timeZone ?? options?.timeZone;
   const lineId = Form.useWatch("lineId", form), line = record?.fields.lines.find(row => row.id === lineId);
@@ -193,6 +195,14 @@ function AcquisitionsBody(context: RentalCatalogPageContext & { acquisitionId: s
               { title: t("操作"), render: (_value, row) => row.status === "active" && canWrite("void_link") && <Button disabled={blocked || detail.isFetching} onClick={() => {
                 assertRead(); if (snapshot.current?.links.includes(row)) open("void_link", row.id); }}>{t("撤销接收关联")}</Button> }
             ]} /> },
+            ...(record.status === "confirmed" && canReadCost() ? [{
+              key: "costBasis", label: t("取得成本依据"), children: tab === "costBasis" && !detail.isFetching &&
+                <AcquisitionCostBasisPanel key={record.revision} record={record} api={api} scopeKey={scopeKey} formatTime={format}
+                  assertCurrent={() => {
+                    assertRead();
+                    if (!canReadCost() || snapshot.current !== record) throw new DOMException(t("取得成本依据与当前修订不一致"), "AbortError");
+                  }} />
+            }] : []),
             { key: "history", label: t("修订履历"), children: <><Table<AcquisitionEvent> rowKey={row => row.after.revision} dataSource={data.history} pagination={{ pageSize: 10 }} columns={[
               { title: t("修订"), render: (_value, row) => row.after.revision }, { title: t("动作"), render: (_value, row) => t(actionNames[row.action]) },
               { title: t("实际登记时间"), render: (_value, row) => format(row.after.updatedAt) }, { title: t("办理原因"), dataIndex: "reason" },

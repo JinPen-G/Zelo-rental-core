@@ -182,3 +182,11 @@ HTTP公开读口为 `asset-control-types`、`asset-control-options`、`asset-con
 [HTTP合同](../../src/http-openapi-fixed-compositions.ts)提供组合列表/详情、`/fixed-composition-members/:kind/:id`成员准备GET、`:id/commands/:action`POST（register/revise/close）及`:id/operations/:operationId?action=...`原收据GET。[原应用](../../src/fixed-composition-application.ts)沿现有幂等事务与收据；[恢复驱动](fixed-composition-operation.ts)在发送前保存本人、空间、原键、目标、动作与修订。unknown仅核原结果，撤权或错误收据不清键；Pro关闭后仍可在当前原对象及成员权限下读取本人原收据，不放行普通读写，也不扩大Core停用的原恢复集合。
 
 需要完整开发数据0.1.9；新增结构见[迁移说明](../../prisma/README.md#固定组合开发数据)。离线源验证不代替真实登录页面、业务MySQL并发或存量升级验收。
+
+## 取得成本依据
+
+在已确认的取得凭证中打开「取得成本依据」，查看每行的实收与待收份额，展开实收部分可追溯至原接收及关联标识。接口为 `GET /api/rental/v1/asset-acquisitions/:id/cost-basis?revision=...`，要求当前凭证修订、凭证读取权、独立 `asset.cost:view`、资产生命周期 Pro 权益和原业务范围。当凭证发生更正或接收关联有变时，刷新凭证再核对。
+
+份额使用该修订中有效接收关联的追加顺序，按行总金额和累计接收数量计算到分，相邻累计值之差归本次接收。10 件合计 1,000 元，已收 4 件时对应 400 元，待收 600 元。1 元分三次等量收齐时分别为 0.33、0.34、0.33 元。缺少原单位或金额时保留待核。此页面提供成本办理前的凭证金额依据，正式入账及实际支付分别沿各自的业务记录核定。
+
+[金额计算](../../src/acquisition-cost-basis.ts) · [接收份额页面](AcquisitionCostBasisPanel.tsx) · [HTTP 合同](../../src/http-openapi-asset-acquisitions.ts)

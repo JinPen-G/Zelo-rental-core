@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import type { Prisma } from "@prisma/client";
 import type { RequestIdentity } from "@rental-os/platform-server/request-identity";
 import { sqltag as sql, join } from "@prisma/client/runtime/library";
+import { ACQUISITION_COST_VIEW, acquisitionCostBasis } from "./acquisition-cost-basis";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -127,6 +128,34 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
   }
   read(tenantId: string, id: string, allowMissing = false) {
     return this.readScoped(tenantId, id, allowMissing, true);
+  }
+  async costBasis(tenantId: string, id: string, revision: number) {
+    if (!Number.isSafeInteger(revision) || revision < 1) throw new BadRequestException("取得凭证修订无效");
+    return this.store.$transaction(async tx => {
+      const scope = this.scope(tx, tenantId);
+      const identity = this.contacts.getRequestIdentity() as Partial<RequestIdentity>;
+      if (!identity.permissions?.some(code => code === ACQUISITION_COST_VIEW || code === "*"))
+        throw new ForbiddenException("当前身份缺少资产成本查看权限");
+      await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx,
+        { tenantId, workspaceId: scope.workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+      await scope.current();
+      const record = await this.load(tx, tenantId, scope.workspaceId, id);
+      if (!record) throw new NotFoundException("取得凭证不在当前范围");
+      await this.visible(tx, scope, record);
+      if (record.revision !== revision || record.status !== "confirmed") throw new ConflictException("取得凭证确认版本已变化");
+      await this.claims(tx, record);
+      for (const claim of record.links.filter(link => link.status === "active")) {
+        const original = await this.source(tx, tenantId, scope.workspaceId, claim.source.type, claim.source.id, false);
+        // 单件的型号/地点是关联时快照。当前地点由原资产访问规则核定。
+        if (original.id !== claim.source.id || original.assetId !== claim.source.assetId
+          || original.operationId !== claim.source.operationId || original.recordedAt !== claim.source.recordedAt
+          || original.quantity !== claim.source.quantity || (original.type === "stock_receive" &&
+            (original.itemGroupId !== claim.source.itemGroupId || original.locationId !== claim.source.locationId)))
+          throw new ConflictException("原接收依据已变化");
+      }
+      await scope.current();
+      return acquisitionCostBasis(record);
+    }, { isolationLevel: "RepeatableRead" });
   }
   /** 批次登记仅消费原确认版本及有效接收份额；调用方已持Tenant/空间锁，禁止独立事务。 */
   async operatingLotSource(tx: Tx, tenantId: string, id: string, revision: number, claimId: string): Promise<OperatingLotSource> {

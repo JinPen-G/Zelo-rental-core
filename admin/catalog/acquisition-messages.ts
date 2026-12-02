@@ -1,5 +1,11 @@
 /** 取得凭证文案并入公共LocaleProvider；不建立独立语言状态。 */
 export const rentalAcquisitionMessages = {
+  "取得成本依据": "Acquisition cost basis", "实收份额金额": "Amount for received quantity",
+  "待收份额金额": "Amount for outstanding quantity", "待收数量": "Outstanding quantity", "接收关联标识": "Receipt claim ID",
+  "取得成本依据与当前修订不一致": "The cost basis does not match the current document revision",
+  "当前身份缺少资产成本查看权限": "Asset cost read permission is required",
+  "取得成本依据暂不可读": "The acquisition cost basis is unavailable",
+  "取得凭证修订无效": "The acquisition revision is invalid", "原接收依据已变化": "The original receipt basis has changed",
   "取得凭证": "Asset acquisitions", "取得凭证详情": "Acquisition details", "新建取得凭证": "New acquisition",
   "来源方名称": "Source party", "来源凭证编号": "Source document number", "取得发生时间": "Acquisition occurred at",
   "核对依据": "Verification reference", "凭证行": "Document lines", "接收地点": "Receiving location", "凭证数量": "Document quantity",
