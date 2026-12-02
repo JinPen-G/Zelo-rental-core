@@ -6126,6 +6126,17 @@ export interface RentalWorkbenchTodos {
   items: RentalWorkbenchTodo[];
 }
 
+/** 原履约事务保存的实际领取依据；历史缺失不以配货时间补齐。 */
+export type RentalAllocationPickupReceipt = {
+  batchId: string;
+  basis: "direct_handover" | "inspection" | "carrier_signature" | "exchange";
+  pickedUpAt: string;
+  recordedAt: string;
+  sourceAllocationId: string;
+  orderLineId: string;
+  quantity: number;
+};
+
 export interface RentalAllocation {
   id: string;
   orderId: string;
@@ -6148,6 +6159,7 @@ export interface RentalAllocation {
     /** 取货后换货产生的分配；归还时仍需按客户持有物回收。 */
     exchangeId?: string;
     exchangeDisposition?: "return_to_warehouse" | "off_shelf";
+    pickupReceipt?: RentalAllocationPickupReceipt;
     /** Server-stamped physical partial return; absent legacy facts remain unknown. */
     returnReceipt?: { batchId: string; returnedAt: string; sourceAllocationId: string; orderLineId: string; quantity: number };
   };
