@@ -4920,6 +4920,8 @@ export interface RentalQuoteChargeLine {
   sourceId?: string;
   sourceVersion?: string;
   detail?: string;
+  /** 下单时在订单的原租金行上保存；报价本身没有订单行标识。 */
+  originalOrderLineId?: string;
 }
 
 /** 服务端报价来源，不是客户端输入或永久授权；存量缺失不得推断创建者。 */

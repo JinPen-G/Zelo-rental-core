@@ -18,7 +18,9 @@ const original = z.object({
   coupon: z.object({ couponId: text, templateVersion: text, appliesTo: target, discountAmount: money, rentalAllocations: amounts.optional() }).nullish(),
   members: z.array(z.object({ appliesTo: text, type: text, appliedAmount: money, planId: text, planVersionId: text, allocations: amounts.optional() })).max(200).nullish()
 });
-export interface RentBasisLine { quoteLine: number; itemGroupId: string; quantity: number; gross: number; net: number | null }
+export interface RentBasisLine {
+  quoteLine: number; itemGroupId: string; quantity: number; gross: number; net: number | null; originalOrderLineId: string | null;
+}
 export interface RentBasisGroup {
   targetId: string;
   label: string | null;
@@ -32,17 +34,40 @@ export interface RentBasisGroup {
 export interface OrderRentBasis {
   orderId: string; quoteId: string; quoteNo: string; currency: string; orderUpdatedAt: string;
   status: "available" | "source_missing" | "source_conflict"; gross: number | null; net: number | null; groups: RentBasisGroup[];
+  lineLinkStatus: "available" | "source_missing" | "source_conflict";
+}
+
+const orderChargeLink = z.object({ type: text, code: text, amount: z.number().finite(), originalOrderLineId: assetProfileId.optional() });
+type OriginalRentalCharge = Pick<z.infer<typeof orderChargeLink>, "code" | "amount">;
+
+function readOrderChargeLinks(quotedRent: readonly OriginalRentalCharge[], input: unknown,
+  knownLineIds: readonly string[]): { status: OrderRentBasis["lineLinkStatus"]; ids: string[] } {
+  if (input === undefined) return { status: "source_missing", ids: [] };
+  const invalid = () => ({ status: "source_conflict" as const, ids: [] });
+  const parsed = z.array(orderChargeLink).max(1000).safeParse(input);
+  if (!parsed.success) return invalid();
+  if (parsed.data.some(charge => charge.type !== "rental" && charge.originalOrderLineId !== undefined)) return invalid();
+  const rent = parsed.data.filter(charge => charge.type === "rental");
+  if (!rent.some(charge => charge.originalOrderLineId !== undefined)) return { status: "source_missing", ids: [] };
+  if (rent.length !== quotedRent.length || rent.some((charge, index) =>
+    charge.code !== quotedRent[index].code || charge.amount !== quotedRent[index].amount)) return invalid();
+  const ids = rent.map(charge => charge.originalOrderLineId);
+  const known = new Set(knownLineIds);
+  if (!ids.every((id): id is string => id !== undefined && known.has(id)) || new Set(ids).size !== ids.length) return invalid();
+  return { status: "available", ids };
 }
 
 export function originalRentBasis(workspaceId: string, header: Pick<OrderRentBasis,"orderId" | "quoteId" | "quoteNo" | "currency" | "orderUpdatedAt">,
-  input: unknown): OrderRentBasis {
-  const unavailable = (status: "source_missing" | "source_conflict"): OrderRentBasis => ({ ...header, status, gross: null, net: null, groups: [] });
+  input: unknown, orderCharges?: unknown, orderLineIds: readonly string[] = []): OrderRentBasis {
+  const unavailable = (status: "source_missing" | "source_conflict"): OrderRentBasis =>
+    ({ ...header, status, lineLinkStatus: status, gross: null, net: null, groups: [] });
   if (input == null) return unavailable("source_missing");
   const parsed = original.safeParse(input);
   if (!parsed.success || !RENTAL_CURRENCY_CODES.some(code => code === header.currency)) return unavailable("source_conflict");
   const source = parsed.data, rental = source.charges.filter(row => row.type === "rental");
   if (rental.length !== source.lines.length || rental.some(row => !row.code.startsWith("rental:") || !money.safeParse(row.amount).success)
     || sumMoney(rental.map(row => row.amount)) !== source.rentalAmount) return unavailable("source_conflict");
+  const links = readOrderChargeLinks(rental, orderCharges, orderLineIds);
   // The original producer writes one rental charge per requested line in the same order.
   const groups = new Map<string, RentBasisGroup>();
   for (const [index, line] of source.lines.entries()) {
@@ -54,7 +79,8 @@ export function originalRentBasis(workspaceId: string, header: Pick<OrderRentBas
     const gross = charge.amount;
     if (charge.name && group.label !== charge.name) group.label = null;
     group.gross = sumMoney([group.gross, gross]);
-    group.lines.push({ quoteLine: index + 1, itemGroupId: line.itemGroupId, quantity: line.quantity, gross, net: null });
+    group.lines.push({ quoteLine: index + 1, itemGroupId: line.itemGroupId, quantity: line.quantity, gross, net: null,
+      originalOrderLineId: links.ids[index] ?? null });
     groups.set(targetId, group);
   }
   const targetAmounts = source.targetAmounts;
@@ -106,5 +132,6 @@ export function originalRentBasis(workspaceId: string, header: Pick<OrderRentBas
       else if (row.gross === 0 || group.net === 0) row.net = 0;
     }
   }
-  return { ...header, status: "available", gross: source.rentalAmount, net: sumMoney([...groups.values()].map(group => group.net)), groups: [...groups.values()] };
+  return { ...header, status: "available", lineLinkStatus: links.status, gross: source.rentalAmount,
+    net: sumMoney([...groups.values()].map(group => group.net)), groups: [...groups.values()] };
 }

@@ -1656,6 +1656,8 @@ const ENGLISH = {
   "原报价费用与减免依据无法核对。": "The original quoted charges and discounts could not be reconciled.",
   "订单已变化，请刷新订单后核对原始净租金。": "The order has changed. Refresh the order before reviewing the original net rent.",
   "报价行": "Quote line",
+  "原关联订单行": "Linked original order line",
+  "原订单行关联不一致，暂无法确认行归属。": "The original order-line links are inconsistent. Line attribution is pending.",
   "营销减免": "Marketing discount",
   "券减免": "Coupon discount",
   "会员减免": "Membership discount",

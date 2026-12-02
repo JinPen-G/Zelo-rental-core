@@ -11,11 +11,13 @@ export const ORDER_RENT_BASIS_SCHEMA = object({
   orderId: id, quoteId: id, quoteNo: id, currency: id,
   orderUpdatedAt: { type: "string", format: "date-time" },
   status: { type: "string", enum: ["available", "source_missing", "source_conflict"] },
+  lineLinkStatus: { type: "string", enum: ["available", "source_missing", "source_conflict"] },
   gross: nullableAmount, net: nullableAmount,
   groups: { type: "array", maxItems: 200, items: object({
     targetId: id, label: { ...id, nullable: true }, gross: amount, marketing: amount, coupon: amount, membership: amount, net: amount,
     lines: { type: "array", maxItems: 200, items: object({
-      quoteLine: count, itemGroupId: id, quantity: count, gross: amount, net: nullableAmount
+      quoteLine: count, itemGroupId: id, quantity: count, gross: amount, net: nullableAmount,
+      originalOrderLineId: { ...id, nullable: true }
     }) }
   }) }
 });
