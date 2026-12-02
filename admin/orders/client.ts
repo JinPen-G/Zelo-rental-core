@@ -11,6 +11,7 @@ import type {
   CreateRentalInspectionRequest,
   InitiateRentalFundingRequest,
   ManageRentalAllocationRequest,
+  OrderRentBasis,
   PartialReturnRentalOrderRequest,
   PreviewRentalOrderChangeRequest,
   RecordRentalInspectionExceptionCustomerResponseRequest,
@@ -104,6 +105,8 @@ orderPage: (params: RentalOrderListQuery = {}, options?: ReadOptions) => request
     params: { ...params, page: params.page ?? 1 }
 }),
     order: (id: string, options?: ReadOptions) => request<RentalOrder>(`/rental/v1/orders/${id}`, readOptions(options)),
+    orderRentBasis: (id: string, options?: ReadOptions) => request<OrderRentBasis>(
+      `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-basis`, readOptions(options)),
     carrierShipmentEvents: (id: string, options?: ReadOptions) => request<RentalCarrierShipmentEvent[]>(`/rental/v1/orders/${id}/carrier-shipment/events`, readOptions(options)),
     createCarrierShipmentEvent: (id: string, data: CreateRentalCarrierShipmentEventRequest, idempotencyKey: string) => request<RentalCarrierShipmentEvent>(
     `/rental/v1/orders/${id}/carrier-shipment/events`, { method: "post", data, headers: { "Idempotency-Key": idempotencyKey } }
