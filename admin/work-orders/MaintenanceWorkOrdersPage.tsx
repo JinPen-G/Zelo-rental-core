@@ -489,7 +489,7 @@ export function MaintenanceWorkOrdersPage({
 
   return <>
     {canReadCost && <WorkOrderCostPanel key={boardScope} context={{ api: rentalCoreApi, scopeKey: boardScope, operationScopeKey }}
-      target={visibleCostTarget} onClose={() => setCostTarget(undefined)} assertRead={assertCostRead}
+      candidates={workOrders.isFetching || workOrders.isError ? undefined : workOrders.data} target={visibleCostTarget} onClose={() => setCostTarget(undefined)} assertRead={assertCostRead}
       assertTarget={order => { assertCostRead(); if (order !== currentCostOrder) throw new DOMException("Aborted", "AbortError"); }}
       canWrite={action => host.canAccess("rental", [{ resource: "asset.cost", action: action === "save" || action === "submit" ? "manage" : "confirm" }])} />}
     {!workOrderId && <>

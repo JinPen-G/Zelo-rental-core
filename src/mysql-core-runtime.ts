@@ -2021,10 +2021,10 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.workOrderCost) throw new ServiceUnavailableException("工单成本暂不可读");
     return (await this.acquisitionRead(tenantId, () => this.factStore.workOrderCost!(tenantId, id)))!;
   }
-  workOrderCostRevision(tenantId: string, id: string, original: boolean) {
+  workOrderCostRevision(tenantId: string, id: string, original: boolean, receiptRevision?: number) {
     this.workspaceOf(tenantId);
     if (!this.factStore.workOrderCostRevision) throw new ServiceUnavailableException("工单成本修订暂不可读");
-    return this.factStore.workOrderCostRevision(tenantId, id, original);
+    return this.factStore.workOrderCostRevision(tenantId, id, original, receiptRevision);
   }
   commandWorkOrderCost(tenantId: string, id: string, action: import("./receipt-costs").ReceiptCostAction, input: unknown, tx: TTransaction) {
     this.workspaceOf(tenantId);
