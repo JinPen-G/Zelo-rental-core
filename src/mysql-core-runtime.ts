@@ -2027,6 +2027,21 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.orderRentBasis) throw new ServiceUnavailableException("原始租金依据暂不可读");
     return this.factStore.orderRentBasis(tenantId, id);
   }
+  confirmedOriginalRent(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.confirmedOriginalRent) throw new ServiceUnavailableException("原确认租金分摊暂不可读");
+    return this.factStore.confirmedOriginalRent(tenantId, id);
+  }
+  confirmOriginalRent(tenantId: string, id: string, input: import("./order-rent-confirmation").ConfirmRentInput, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    if (!tx || !this.factStore.confirmOriginalRent) throw new ServiceUnavailableException("原租金分摊确认事务未装配");
+    return this.factStore.confirmOriginalRent(tenantId, id, input, tx);
+  }
+  verifyRentConfirmationReceipt(tenantId: string, id: string, key?: { quoteLine: number; previewToken: string }) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.verifyRentConfirmationReceipt) throw new ServiceUnavailableException("原归集操作暂不可读");
+    return this.factStore.verifyRentConfirmationReceipt(tenantId, id, key);
+  }
   workOrderCostAt(tenantId: string, id: string, knownAt: string) {
     this.workspaceOf(tenantId);
     if (!this.factStore.workOrderCostAt) throw new ServiceUnavailableException("历史成本暂不可读");

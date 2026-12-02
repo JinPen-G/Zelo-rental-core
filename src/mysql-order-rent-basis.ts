@@ -8,12 +8,9 @@ import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTrans
 import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./industry-entitlements";
 import { originalRentBasis, RENTAL_REVENUE_VIEW, type OrderRentBasis } from "./order-rent-basis";
 import { readOrderAssetRent } from "./mysql-order-asset-rent";
+import { requestFingerprint } from "./mysql-idempotency";
 
-export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransaction>(
-  store: RentalCoreFactStorage<Tx>, contacts: RentalCoreFactContacts<Tx>, tenantId: string, orderId: string,
-  orderWhere: () => Prisma.RentalOrderWhereInput,
-  assetWhere?: (tx: Tx, workspaceId: string) => Promise<Prisma.RentalAssetWhereInput>
-): Promise<OrderRentBasis> {
+export function orderRentScope<Tx extends RentalCoreFactTransaction>(contacts: RentalCoreFactContacts<Tx>, tenantId: string, orderId: string) {
   if (!assetProfileId.safeParse(orderId).success) throw new BadRequestException("订单标识无效");
   const identity = structuredClone(contacts.getRequestIdentity()) as Partial<RequestIdentity> | undefined;
   const workspaceId = contacts.getRequestWorkspaceId();
@@ -25,7 +22,21 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
 
   const locations = structuredClone(contacts.getRequestLocationIds());
   const scope = contacts.getRequestDataScope();
-  return store.$transaction(async tx => {
+  const assertCurrent = () => {
+    if (!isDeepStrictEqual(identity, contacts.getRequestIdentity()) || !isDeepStrictEqual(locations, contacts.getRequestLocationIds())
+      || scope !== contacts.getRequestDataScope() || workspaceId !== contacts.getRequestWorkspaceId()
+      || identity.userId !== contacts.getRequestUserId()) throw forbidden();
+  };
+  return { actorId: identity.userId, workspaceId, has, assertCurrent, forbidden };
+}
+
+export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransaction>(
+  store: RentalCoreFactStorage<Tx>, contacts: RentalCoreFactContacts<Tx>, tenantId: string, orderId: string,
+  orderWhere: () => Prisma.RentalOrderWhereInput,
+  assetWhere?: (tx: Tx, workspaceId: string) => Promise<Prisma.RentalAssetWhereInput>, existingTx?: Tx
+): Promise<OrderRentBasis> {
+  const { workspaceId, has, assertCurrent, forbidden } = orderRentScope(contacts, tenantId, orderId);
+  const read = async (tx: Tx) => {
     await requireRentalIndustryEntitlement(contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
     if (await contacts.resolveWorkspaceId(tx, tenantId) !== workspaceId) throw forbidden();
     const parent = await tx.rentalOrder.findFirst({
@@ -65,9 +76,6 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
       WHERE o.id = ${orderId} AND o.tenantId = ${tenantId} AND o.workspaceId = ${workspaceId}
         AND o.updatedAt = ${parent.updatedAt}
       LIMIT 1`);
-    const assertCurrent = () => { if (!isDeepStrictEqual(identity, contacts.getRequestIdentity()) || !isDeepStrictEqual(locations, contacts.getRequestLocationIds()) ||
-      scope !== contacts.getRequestDataScope() || workspaceId !== contacts.getRequestWorkspaceId() ||
-      identity.userId !== contacts.getRequestUserId()) throw forbidden(); };
     assertCurrent();
 
     if (!rows.length) return originalRentBasis(workspaceId, header, null);
@@ -90,11 +98,17 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
       rentalAmount: Number(row.rentalAmount), discountAmount: Number(row.discountAmount), couponAmount: Number(row.couponAmount)
     }, orderCharges, parent.lines.length <= 200 ? parent.lines.map(line => line.id) : []);
     if (result.status === "available") {
+      const lines = result.groups.flatMap(group => group.lines);
       result.assetAttributions = await readOrderAssetRent(tx, tenantId, workspaceId, parent,
-        result.groups.flatMap(group => group.lines), { term: row.originalTerm, inventory: row.originalInventory },
+        lines, { term: row.originalTerm, inventory: row.originalInventory },
         has("rental-core:asset:view") || has("rental-core:asset:manage") ? assetWhere : undefined);
+      for (const preview of result.assetAttributions) if (preview.status === "preview") {
+        const sourceLine = lines.find(line => line.quoteLine === preview.quoteLine);
+        result.previewTokens[preview.quoteLine] = requestFingerprint({ tenantId, workspaceId, header, sourceLine, preview });
+      }
       assertCurrent();
     }
     return result;
-  }, { isolationLevel: "RepeatableRead" });
+  };
+  return existingTx ? read(existingTx) : store.$transaction(read, { isolationLevel: "RepeatableRead" });
 }

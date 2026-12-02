@@ -1,6 +1,7 @@
 import { objectOf, type ContractOperation, type SchemaObject } from "./http-openapi-contract";
 import { RENTAL_REVENUE_VIEW } from "./order-rent-basis";
 import { ASSET_RENT_METHOD, ASSET_RENT_PENDING } from "./order-asset-rent";
+import { RENTAL_REVENUE_CONFIRM } from "./order-rent-confirmation";
 
 const id: SchemaObject = { type: "string" };
 const amount: SchemaObject = { type: "number", minimum: 0, multipleOf: 0.01 };
@@ -8,6 +9,9 @@ const nullableAmount = { ...amount, nullable: true };
 const count: SchemaObject = { type: "integer", minimum: 1 };
 const object = (fields: Record<string, SchemaObject>) => objectOf(fields, Object.keys(fields), false);
 const instant: SchemaObject = { type: "string", format: "date-time" };
+const token: SchemaObject = { type: "string", pattern: "^[0-9a-f]{64}$" };
+const operation: SchemaObject = { type: "string", pattern: "^[A-Za-z0-9_-]{1,128}$" };
+const reason: SchemaObject = { type: "string", minLength: 1, maxLength: 500 };
 const assetShare = object({
   assetId: id, assetNo: { ...id, nullable: true }, weightMillis: count, amount,
   roundingCent: { type: "integer", enum: [0, 1] },
@@ -23,6 +27,7 @@ export const ORDER_RENT_BASIS_SCHEMA = object({
   status: { type: "string", enum: ["available", "source_missing", "source_conflict"] },
   lineLinkStatus: { type: "string", enum: ["available", "source_missing", "source_conflict"] },
   gross: nullableAmount, net: nullableAmount,
+  previewTokens: { type: "object", additionalProperties: token },
   assetAttributions: { type: "array", maxItems: 200, items: { oneOf: [
     object({ quoteLine: count, status: { type: "string", enum: ["pending"] }, reason: { type: "string", enum: [...ASSET_RENT_PENDING] } }),
     object({ quoteLine: count, status: { type: "string", enum: ["preview"] }, method: { type: "string", enum: [ASSET_RENT_METHOD] },
@@ -42,3 +47,27 @@ export const ORDER_RENT_BASIS_OPERATION: ContractOperation = {
   operationId: "readOriginalOrderRentBasis", summary: "按原订单查看权及资产生命周期 Pro 核对原报价租金与减免",
   permissions: [RENTAL_REVENUE_VIEW], responseSchema: "OrderRentBasis"
 };
+
+export const ORDER_RENT_CONFIRMATION_SCHEMAS: Record<string, SchemaObject> = {
+  ConfirmRentInput: object({ quoteLine: count, previewToken: token, operationId: operation, reason, confirmed: { type: "boolean", enum: [true] } }),
+  ConfirmedRent: { type: "array", maxItems: 200, items: object({
+    orderId: id, orderLineId: id, quoteId: id, quoteLine: count, currency: id, orderUpdatedAt: instant, previewToken: token,
+    method: { type: "string", enum: [ASSET_RENT_METHOD] }, amount, feeStartAt: instant, feeEndAt: instant,
+    assets: { type: "array", maxItems: 400, items: assetShare }, actorId: id, reason, recordedAt: instant
+  }) },
+  RentConfirmationReceipt: { oneOf: [
+    object({ status: { type: "string", enum: ["unknown"] } }),
+    object({ status: { type: "string", enum: ["committed"] }, orderId: id, quoteLine: count, operationId: operation, previewToken: token }),
+    object({ status: { type: "string", enum: ["rejected"] }, orderId: id, quoteLine: count, operationId: operation, message: reason })
+  ] }
+};
+const confirmation = "/api/rental/v1/orders/{id}/original-rent-attribution";
+export const ORDER_RENT_CONFIRMATION_OPERATIONS: ContractOperation[] = [
+  { method: "get", path: confirmation, tag: "RentalCore", operationId: "confirmedOriginalRent",
+    summary: "按当前授权读取已确认的原租金分摊", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ConfirmedRent" },
+  { method: "post", path: confirmation + "/confirm", tag: "RentalCore", operationId: "confirmOriginalRent",
+    summary: "在原订单事务核对预览版本并确认逐件归集", permissions: [RENTAL_REVENUE_CONFIRM],
+    requestSchema: "ConfirmRentInput", responseSchema: "RentConfirmationReceipt" },
+  { method: "get", path: confirmation + "/operations/{operationId}", tag: "RentalCore", operationId: "rentConfirmationReceipt",
+    summary: "按当前授权核本人原租金确认收据", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "RentConfirmationReceipt" }
+];
