@@ -50,6 +50,8 @@ import {
 import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
+import { RentalReceiptCostRepository } from "./mysql-receipt-costs";
+import type { ReceiptCostAction } from "./receipt-costs";
 import { RentalFixedCompositionRepository } from "./mysql-fixed-compositions";
 import { lockActiveCategoryBinding, replaceCategoryUniqueClaims, validateActiveCategoryWrite, type CategoryWriteBinding } from "./mysql-category-write";
 import { readRentalFulfillmentAdmission } from "./mysql-fulfillment-admission";
@@ -340,6 +342,9 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   assetAcquisition?: RentalCoreFactRepository<TTransaction>["assetAcquisition"];
   assetAcquisitionReceiptRevision?: RentalCoreFactRepository<TTransaction>["assetAcquisitionReceiptRevision"];
   assetAcquisitions?: RentalCoreFactRepository<TTransaction>["assetAcquisitions"];
+  receiptCost?: RentalCoreFactRepository<TTransaction>["receiptCost"];
+  receiptCostRevision?: RentalCoreFactRepository<TTransaction>["receiptCostRevision"];
+  commandReceiptCost?: RentalCoreFactRepository<TTransaction>["commandReceiptCost"];
   acquisitionCostBasis?: RentalCoreFactRepository<TTransaction>["acquisitionCostBasis"];
   assetAcquisitionOptions?: RentalCoreFactRepository<TTransaction>["assetAcquisitionOptions"];
   commandAssetAcquisition?: RentalCoreFactRepository<TTransaction>["commandAssetAcquisition"];
@@ -616,6 +621,12 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
     return this.acquisitionRepository().fileReference(tenantId, id, tx, purpose, revision);
   }
   assetAcquisitions(tenantId: string, offset: number, sourceType?: string, sourceId?: string) { return this.acquisitionRepository().list(tenantId, offset, sourceType, sourceId); }
+  private receiptCosts() { return new RentalReceiptCostRepository(this.store, this.contacts, this.acquisitionRepository()); }
+  receiptCost(tenantId: string, id: string) { return this.receiptCosts().read(tenantId, id); }
+  receiptCostRevision(tenantId: string, id: string, original: boolean) { return this.receiptCosts().revision(tenantId, id, original); }
+  commandReceiptCost(tenantId: string, id: string, action: ReceiptCostAction, input: unknown, tx: TTransaction) {
+    return this.receiptCosts().command(tenantId, id, action, input, tx);
+  }
   acquisitionCostBasis(tenantId: string, id: string, revision: number) {
     return this.acquisitionRepository().costBasis(tenantId, id, revision);
   }

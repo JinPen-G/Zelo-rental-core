@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import type { Prisma } from "@prisma/client";
 import type { RequestIdentity } from "@rental-os/platform-server/request-identity";
 import { sqltag as sql, join } from "@prisma/client/runtime/library";
+import { assertConfirmedReceiptCostsRetained } from "./mysql-receipt-costs";
 import { ACQUISITION_COST_VIEW, acquisitionCostBasis } from "./acquisition-cost-basis";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -84,14 +85,14 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     if (!isDeepStrictEqual(claims, expected)) throw new ServiceUnavailableException("取得凭证与原来源关联账不一致");
   }
   /** 文件原修订也须在当前范围，后继正文改地点不能开放旧范围的证据。 */
-  private async visibleFileRevision(tx: Tx, scope: ReturnType<RentalAssetAcquisitionRepository<Tx>["scope"]>, record: AssetAcquisition, revision: number) {
-    if (!Number.isSafeInteger(revision) || revision < 1 || revision > record.revision) throw new ConflictException("附件原凭证修订无效");
+  private async visibleDocumentRevision(tx: Tx, scope: ReturnType<RentalAssetAcquisitionRepository<Tx>["scope"]>, record: AssetAcquisition, revision: number) {
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision > record.revision) throw new ConflictException("原凭证修订无效");
     const rows = await tx.$queryRaw<Array<{ body: unknown }>>(sql`SELECT body FROM rental_asset_acquisition_events
       WHERE tenantId=${record.tenantId} AND workspaceId=${record.workspaceId} AND acquisitionId=${record.id} AND revision=${revision}`);
     const event = rows.length === 1 ? decode(rows[0].body) as AcquisitionEvent : undefined;
     const parsed = AssetAcquisitionSchema.safeParse(event?.after);
     if (!parsed.success || parsed.data.id !== record.id || parsed.data.tenantId !== record.tenantId || parsed.data.workspaceId !== record.workspaceId
-      || parsed.data.revision !== revision) throw new ServiceUnavailableException("附件缺少原凭证修订");
+      || parsed.data.revision !== revision) throw new ServiceUnavailableException("缺少原凭证修订");
     await this.visible(tx, scope, parsed.data);
   }
   /** 只供文件参加者复用调用方事务；original_result仅放行原操作观察/冻结归档，不能返回凭证正文。 */
@@ -105,7 +106,7 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     const record = await this.load(tx, tenantId, scope.workspaceId, id, true);
     if (!record) throw new NotFoundException("取得凭证不在当前范围");
     await this.visible(tx, scope, record); await this.claims(tx, record);
-    if (revision !== undefined) await this.visibleFileRevision(tx, scope, record, revision);
+    if (revision !== undefined) await this.visibleDocumentRevision(tx, scope, record, revision);
     await scope.current(); return { id: record.id, revision: record.revision, status: record.status };
   }
   private async assertEvidence(tx: Tx, scope: ReturnType<RentalAssetAcquisitionRepository<Tx>["scope"]>, record: AssetAcquisition) {
@@ -123,11 +124,42 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
         || row.businessType !== ACQUISITION_EVIDENCE_BINDING.businessType || row.uploadScene !== ACQUISITION_EVIDENCE_BINDING.uploadScene
         || row.businessId !== record.id || row.status !== "active" || meta?.workspaceId !== record.workspaceId
         || !frozenFileContentHash(row) || meta.acquisitionContentHash !== frozenFileContentHash(row)) throw new ConflictException("凭证附件绑定或冻结内容无效");
-      await this.visibleFileRevision(tx, scope, record, Number(meta.acquisitionRevision));
+      await this.visibleDocumentRevision(tx, scope, record, Number(meta.acquisitionRevision));
     }
   }
   read(tenantId: string, id: string, allowMissing = false) {
     return this.readScoped(tenantId, id, allowMissing, true);
+  }
+  /** Cost participant uses the caller's original business transaction and object ACL. */
+  async receiptCostDocument(tx: Tx, tenantId: string, claimId: string, lock: boolean) {
+    const scope = this.scope(tx, tenantId);
+    if (!idSchema.safeParse(claimId).success) throw new BadRequestException("接收关联标识无效");
+    const refs = await tx.$queryRaw<Array<{ acquisitionId: string }>>(sql`SELECT acquisitionId FROM rental_asset_acquisition_claims
+      WHERE tenantId=${tenantId} AND workspaceId=${scope.workspaceId} AND id=${claimId}`);
+    if (refs.length !== 1) throw new NotFoundException("原实收关联不在当前范围");
+    const record = await this.load(tx, tenantId, scope.workspaceId, refs[0].acquisitionId, lock);
+    if (!record) throw new NotFoundException("取得凭证不在当前范围");
+    await this.visible(tx, scope, record);
+    await this.claims(tx, record);
+    const claim = record.links.find(link => link.id === claimId);
+    if (!claim) throw new ServiceUnavailableException("取得凭证与原来源关联账不一致");
+    await scope.current();
+    const checked = new Set([record.revision]);
+    const assertRevisionVisible = async (revision: number) => {
+      if (!checked.has(revision)) {
+        await this.visibleDocumentRevision(tx, scope, record, revision);
+        checked.add(revision);
+      }
+    };
+    return { record, claim, assertCurrent: scope.current, assertRevisionVisible };
+  }
+  async verifyCostReceipt(tx: Tx, record: AssetAcquisition, claim: AssetAcquisition["links"][number], lock: boolean) {
+    const original = await this.source(tx, record.tenantId, record.workspaceId, claim.source.type, claim.source.id, lock);
+    if (original.id !== claim.source.id || original.assetId !== claim.source.assetId
+      || original.operationId !== claim.source.operationId || original.recordedAt !== claim.source.recordedAt
+      || original.quantity !== claim.source.quantity || (original.type === "stock_receive" &&
+        (original.itemGroupId !== claim.source.itemGroupId || original.locationId !== claim.source.locationId)))
+      throw new ConflictException("原接收依据已变化");
   }
   async costBasis(tenantId: string, id: string, revision: number) {
     if (!Number.isSafeInteger(revision) || revision < 1) throw new BadRequestException("取得凭证修订无效");
@@ -145,13 +177,7 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
       if (record.revision !== revision || record.status !== "confirmed") throw new ConflictException("取得凭证确认版本已变化");
       await this.claims(tx, record);
       for (const claim of record.links.filter(link => link.status === "active")) {
-        const original = await this.source(tx, tenantId, scope.workspaceId, claim.source.type, claim.source.id, false);
-        // 单件的型号/地点是关联时快照。当前地点由原资产访问规则核定。
-        if (original.id !== claim.source.id || original.assetId !== claim.source.assetId
-          || original.operationId !== claim.source.operationId || original.recordedAt !== claim.source.recordedAt
-          || original.quantity !== claim.source.quantity || (original.type === "stock_receive" &&
-            (original.itemGroupId !== claim.source.itemGroupId || original.locationId !== claim.source.locationId)))
-          throw new ConflictException("原接收依据已变化");
+        await this.verifyCostReceipt(tx, record, claim, false);
       }
       await scope.current();
       return acquisitionCostBasis(record);
@@ -400,7 +426,10 @@ export class RentalAssetAcquisitionRepository<Tx extends RentalCoreFactTransacti
     for (const line of after.fields.lines) if (after.links.filter(link => link.lineId === line.id && link.status === "active").reduce((sum, link) => sum + link.quantity, 0) > line.quantity)
       throw new ConflictException("已关联接收数量超过取得凭证行数量");
     if (!AssetAcquisitionSchema.safeParse(after).success) throw new ServiceUnavailableException("取得凭证结果不完整");
-    if (before && (action === "correct" || action === "void_link")) await this.assertLotSourcesRetained(tx, before, after);
+    if (before && (action === "correct" || action === "void_link")) {
+      await this.assertLotSourcesRetained(tx, before, after);
+      await assertConfirmedReceiptCostsRetained(tx, before, after);
+    }
     await this.visible(tx, scope, after); await scope.current();
     if (before) {
       const count = await tx.$executeRaw(sql`UPDATE rental_asset_acquisitions SET revision=${after.revision},status=${after.status},body=${JSON.stringify(after)},updatedAt=${new Date(now)}

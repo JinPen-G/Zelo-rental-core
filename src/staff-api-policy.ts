@@ -87,6 +87,9 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
   }
   if (path === "/rental/v1/stock-operations") return verb === "POST";
   if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/cost-basis$/u.test(path)) return verb === "GET";
+  if (/^\/rental\/v1\/receipt-costs\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path)) return verb === "GET";
+  if (/^\/rental\/v1\/receipt-costs\/[^/]+\/commands\/(?:save|submit)$/u.test(path)) return verb === "POST";
+  if (path.startsWith("/rental/v1/receipt-costs/")) return false;
   if (path === "/rental/v1/asset-acquisitions" || path === "/rental/v1/asset-acquisition-options"
     || /^\/rental\/v1\/asset-acquisitions\/[^/]+(?:\/operations\/[^/]+)?$/u.test(path)) return verb === "GET";
   if (/^\/rental\/v1\/asset-acquisitions\/[^/]+\/evidence(?:\/operations\/[^/]+|\/[^/]+\/download-url)?$/u.test(path)) return verb === "GET";

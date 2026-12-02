@@ -104,6 +104,8 @@ import { PlatformOperationLogService } from "@rental-os/platform-server/operatio
 import { lockRentalBusinessTenant } from "./mysql-business-fence";
 import { rentalNativeResponse } from "./http-native-response";
 import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
+import { RentalReceiptCostApplication } from "./receipt-cost-application";
+import type { ReceiptCostAction } from "./receipt-costs";
 import { RentalAssetAcquisitionApplication } from "./asset-acquisition-application";
 import { RentalOperatingLotApplication } from "./operating-lot-application";
 import { RentalFixedCompositionApplication } from "./fixed-composition-application";
@@ -739,6 +741,18 @@ export class RentalCoreController {
   @Get("asset-acquisitions") assetAcquisitions(@Req() req: AuthenticatedRequest, @Query("offset") offset?: string, @Query("sourceType") sourceType?: string, @Query("sourceId") sourceId?: string) {
     if (offset !== undefined && !/^\d{1,6}$/u.test(offset)) throw new BadRequestException("取得凭证分页无效");
     return this.service.assetAcquisitions(req.user.tenantId, offset === undefined ? 0 : Number(offset), sourceType, sourceId);
+  }
+  @Get("receipt-costs/:id")
+  receiptCost(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.receiptCost(req.user.tenantId, id);
+  }
+  @Post("receipt-costs/:id/commands/:action")
+  commandReceiptCost(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("action") action: ReceiptCostAction, @Body() body: unknown) {
+    return new RentalReceiptCostApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, action, body);
+  }
+  @Get("receipt-costs/:id/operations/:operationId")
+  receiptCostReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string, @Query("action") action: ReceiptCostAction) {
+    return new RentalReceiptCostApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, action, operationId);
   }
   @Get("asset-acquisitions/:id/cost-basis")
   acquisitionCostBasis(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Query("revision") revision?: string) {
