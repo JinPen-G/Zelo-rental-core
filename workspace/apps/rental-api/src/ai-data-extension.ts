@@ -50,7 +50,17 @@ export function rentalAiExtensionPrerequisites(release: CorePlatformDataCapabili
     : release.version === "0.2.2" ? { ...RENTAL_AI_EXTENSION_PREREQUISITES,
       publicAi: { minInclusive: "0.2.2", maxExclusive: "0.2.3" } } as const
     : release.version === "0.2.4" ? { ...RENTAL_AI_EXTENSION_PREREQUISITES,
-      publicAi: { minInclusive: "0.2.4", maxExclusive: "0.2.5" } } as const : undefined;
+      publicAi: { minInclusive: "0.2.4", maxExclusive: "0.2.5" } } as const
+    : release.version === "0.2.6" ? { ...RENTAL_AI_EXTENSION_PREREQUISITES,
+      publicAi: { minInclusive: "0.2.6", maxExclusive: "0.2.7" } } as const
+    : release.version === "0.2.8" ? { ...RENTAL_AI_EXTENSION_PREREQUISITES,
+      publicAi: { minInclusive: "0.2.8", maxExclusive: "0.2.9" } } as const
+    : release.version === "0.2.10" ? { ...RENTAL_AI_EXTENSION_PREREQUISITES,
+      publicAi: { minInclusive: "0.2.10", maxExclusive: "0.2.11" } } as const
+    : release.version === "0.2.12" ? { ...RENTAL_AI_EXTENSION_PREREQUISITES,
+      publicAi: { minInclusive: "0.2.12", maxExclusive: "0.2.13" } } as const
+    : release.version === "0.2.14" ? { ...RENTAL_AI_EXTENSION_PREREQUISITES,
+      publicAi: { minInclusive: "0.2.14", maxExclusive: "0.2.15" } } as const : undefined;
   if (!prerequisites) throw new Error("Rental AI 扩展不支持该公共数据发行");
   if (isCoreVersionSupported(rentalDataVersion, RENTAL_AI_EXTENSION_PREREQUISITES.rental)) return prerequisites;
   if (rentalDataVersion === "0.1.4") return { ...prerequisites,

@@ -8,6 +8,32 @@
       { "source": "workspace/scripts", "target": "scripts" }
     ]
   },
+  "freshAiCompatibility": {
+    "format": "rental-fresh-ai-compatibility-1",
+    "platformVersion": "0.3.0",
+    "publicAiDataSdkVersion": "0.2.15",
+    "legacyCommit": "ce0abd68583889c07a5aa52bee287396b81a349a",
+    "files": [
+      {
+        "source": "compatibility/fresh-ai/payment.runtime.service.ts",
+        "target": "packages/ai-native-server/src/runtime/rental-adapters/payment.runtime.service.ts",
+        "originalSha256": "fffaedc8b184b74071c2dd56642c281240ef11331ecdfedf73823294cc8046d2",
+        "sha256": "3a283f9c0be2ea4b41cf3df8f1453240e718ee349f0826fd832a57f1bc9b5e28"
+      },
+      {
+        "source": "compatibility/fresh-ai/rental-core-fact.repository.ts",
+        "target": "packages/ai-native-server/src/runtime/rental-adapters/rental-core-fact.repository.ts",
+        "originalSha256": "9cdb3865d6d6cf7bcee964c721b2ffa7b89ff696d14639d3ce6bc8e0d5343eb5",
+        "sha256": "862b61c5ae7d89ee713edce800d9022a1622d80f4cc20eb37386cf0abb904f84"
+      },
+      {
+        "source": "compatibility/fresh-ai/work-center.application.ts",
+        "target": "packages/ai-native-server/src/work-center/application.ts",
+        "originalSha256": "25338eff46cda1e79bb16f51808fe0a3a263a4318bad1cb5fe4498e3c7faa3de",
+        "sha256": "ed860ce4297efc4877b0cfdba3b8ebb9475e8240beb243696e95d4fec3a22506"
+      }
+    ]
+  },
   "paths": [
     {
       "source": ".",

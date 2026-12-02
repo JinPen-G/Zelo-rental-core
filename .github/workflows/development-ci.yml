@@ -15,7 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ZELO_COMMIT: 5a6bbbf7593414a122a060018cb1abd87f1c20bf
+  ZELO_COMMIT: bddce25589977c3dc2d2f2d1f16eb76331065b27
+  CRM_COMMIT: a8f92bac065f40810d94ee0a5d898910b4438794
 
 jobs:
   development-build:
@@ -216,12 +217,12 @@ jobs:
           assert.equal(lock.postCapability.length, 1);
           const names = fs.readdirSync(path.join(deployment, 'migrations'), { withFileTypes: true })
             .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
-          assert.equal(names.length, 23);
+          assert.equal(names.length, 28);
           assert.equal(names.at(-1), 'post-capability.rental.rental.20261127000000-ai-extension');
           assert.ok(fs.statSync(path.join(root, 'apps/rental-api/dist-ai/ai-fresh-main.js')).size > 0);
           assert.ok(fs.statSync(path.join(root, 'apps/rental-api/dist-ai/ai-fresh-initialize.js')).size > 0);
           assert.ok(!fs.existsSync(path.join(root, 'packages/rental-mcp-host')));
-          console.log('固定双仓 v2 开发包：23 份原迁移、完整 v2 锁及实际启动入口回读通过；不可发布。');
+          console.log('固定双仓 v2 开发包：28 份原迁移（公共 19、Rental 7、公共 AI 1、后置扩展 1）、完整 v2 锁及实际启动入口回读通过；不可发布。');
           NODE
           # Assemble Web as in release-prepare-pair, keeping the tested source projection intact.
           mkdir "$task/fresh/web"
@@ -416,7 +417,7 @@ jobs:
           node "$prisma" migrate status --schema apps/rental-api/prisma-deployment/schema.prisma
           curl -fsS --max-time 5 http://127.0.0.1:3093/api/health > /dev/null
           curl -fsS --max-time 5 http://127.0.0.1:5193/api/health > /dev/null
-          echo 'v2 固定宿主使用原 23 条迁移账重启成功。'
+          echo 'v2 固定宿主使用 28 条原迁移账重启成功。'
       - name: 保留 Web 构建与 HTTP 验证证明
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -426,6 +427,538 @@ jobs:
             output/.tmp/rental-ci/web-http.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: 检出固定最小 CRM 协作样例
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: JinPen-G/Zelo-crm-core
+          ref: ${{ env.CRM_COMMIT }}
+          path: output/.tmp/rental-ci/crm-source
+          persist-credentials: false
+      - name: 准备同源 Rental 与 CRM 标准包及普通协作宿主
+        shell: bash
+        run: |
+          set -euo pipefail
+          task="$GITHUB_WORKSPACE/output/.tmp/rental-ci"
+          export COLLAB_TASK="$task/collaboration"
+          mkdir "$COLLAB_TASK"
+          test "$(git -C "$task/crm-source" rev-parse HEAD)" = "$CRM_COMMIT"
+          export DATABASE_URL=mysql://offline:offline@127.0.0.1:1/rental_os_offline
+          export AI_OFFLINE_WRITE_ROOT="$task" AI_OFFLINE_AUDIT="$COLLAB_TASK/audit.log"
+          export TEMP="$task/temporary" TMP="$task/temporary" TMPDIR="$task/temporary" XDG_CACHE_HOME="$task/temporary"
+          export npm_config_cache="$task/npm-cache"
+          guard="$task/zelo/tests/fixtures/ai-native/prisma-offline-preload.cjs"
+          node --no-compilation-cache --require "$guard" "$task/crm-source/scripts/prepare-workspace.cjs" \
+            --platform-repo "$task/zelo" --platform-commit "$ZELO_COMMIT" --commit "$CRM_COMMIT" \
+            --rental-repo "$GITHUB_WORKSPACE" --rental-commit "$GITHUB_SHA" \
+            --deps "$task/zelo/node_modules" --out "$COLLAB_TASK/source.tgz"
+          mkdir "$COLLAB_TASK/host"
+          tar -xzf "$COLLAB_TASK/source.tgz" -C "$COLLAB_TASK/host"
+          cd "$COLLAB_TASK/host"
+          # 标准Core包只含编译JS；allowJs使OXC在本宿主配置结束查找，不继续读取外层源码仓的tsconfig。
+          if [ ! -f tsconfig.json ]; then
+            printf '{"extends":"./tsconfig.base.json","compilerOptions":{"allowJs":true}}\n' > tsconfig.json
+          fi
+          npm ci --include=dev --ignore-scripts --no-audit --no-fund --cache "$task/npm-cache"
+          node node_modules/@prisma/engines/scripts/postinstall.js
+          prisma_target="$(node -e "require('@prisma/get-platform').getBinaryTargetForCurrentPlatform().then(console.log)")"
+          prisma_library="$(node -e "console.log(require('@prisma/get-platform').getNodeAPIName(process.argv[1], 'fs'))" "$prisma_target")"
+          export PRISMA_SCHEMA_ENGINE_BINARY="$PWD/node_modules/@prisma/engines/schema-engine-$prisma_target"
+          export PRISMA_QUERY_ENGINE_LIBRARY="$PWD/node_modules/@prisma/engines/$prisma_library"
+          export PRISMA_GENERATE_SKIP_AUTOINSTALL=1 CHECKPOINT_DISABLE=1 NODE_DISABLE_COMPILE_CACHE=1
+          export NODE_OPTIONS="--max-old-space-size=6144 --require $guard"
+          node scripts/prepare-selected-prisma-schema.cjs --mode rental --output "$PWD/apps/rental-api/prisma-selected"
+          node node_modules/prisma/build/index.js generate --schema apps/platform-api/prisma/schema.prisma
+          node node_modules/prisma/build/index.js generate --schema apps/rental-api/prisma-selected/schema.prisma
+          export RENTAL_PRISMA_CLIENT="$PWD/apps/rental-api/generated/client/index.d.ts"
+          npm run build:api
+          node - <<'NODE'
+          const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+          const { createHash } = require('node:crypto');
+          const { readPlatformSourceFromGit } = require('@rental-os/core-contracts/platform-source');
+          const { createCoreArchive } = require('@rental-os/core-contracts/archive');
+          const { CorePlatformReleaseSchema, CORE_CONTRACT_VERSION } = require('@rental-os/core-contracts');
+          const { createPublicPlatformDataPlan } = require('@rental-os/platform-api/data-plan');
+          (async () => {
+            const task = process.env.COLLAB_TASK, source = { repository: 'https://github.com/JinPen-G/Zelo', commit: process.env.ZELO_COMMIT };
+            const platform = await readPlatformSourceFromGit(path.resolve(task, '../zelo'), source);
+            const archive = createCoreArchive(platform.files), plan = createPublicPlatformDataPlan();
+            assert.equal(plan.data.version, '0.1.14'); assert.equal(plan.migrationNames.length, 19);
+            const release = CorePlatformReleaseSchema.parse({ source, sha256: archive.sha256,
+              versions: { platform: platform.version, contract: CORE_CONTRACT_VERSION, node: process.versions.node, capabilities: {} }, data: plan.data });
+            fs.writeFileSync(path.join(task, 'platform.source.json'), JSON.stringify(source), { flag: 'wx' });
+            fs.writeFileSync(path.join(task, 'platform.release.json'), JSON.stringify(release), { flag: 'wx' });
+            const receipt = JSON.parse(fs.readFileSync('crm.workspace.json'));
+            assert.equal(receipt.platform.commit, process.env.ZELO_COMMIT); assert.equal(receipt.crm.commit, process.env.CRM_COMMIT);
+            assert.equal(receipt.rental.commit, process.env.GITHUB_SHA); assert.deepEqual(receipt.coreIds, ['rental', 'crm']);
+            assert.equal(createHash('sha256').update(fs.readFileSync('package-lock.json')).digest('hex'), receipt.npmLocks.projected);
+            const root = path.resolve('packages/rental-core'), files = new Map();
+            function visit(directory) { for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+              const file = path.join(directory, entry.name), relative = path.relative(root, file).split(path.sep).join('/');
+              assert(!entry.isSymbolicLink());
+              if (entry.isDirectory()) { if (['src', 'admin', 'clients', 'prisma', 'dist', 'dist-clients'].some(part => relative === part || relative.startsWith(part + '/'))) visit(file); }
+              else if (/^(src|admin|clients|prisma|dist|dist-clients)\//.test(relative) || ['package.json', 'README.md', 'LICENSE'].includes(relative)) files.set(relative, fs.readFileSync(file));
+            } }
+            visit(root);
+            const rental = require('@rental-os/rental-api/package').createRentalHostPackage({ files,
+              source: receipt.rental, sourceDirectory: 'packages/rental-core', platformSource: source,
+              platformGuide: fs.readFileSync('packages/core-contracts/README.md', 'utf8'), host: release.versions }, 'portable');
+            fs.writeFileSync(path.join(task, 'rental.tgz'), rental.bytes, { flag: 'wx' });
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
+          node packages/crm-core/dist/metadata.js package https://github.com/JinPen-G/Zelo-crm-core "$CRM_COMMIT" \
+            "$COLLAB_TASK/platform.source.json" "$COLLAB_TASK/crm.tgz" \
+            --source-repo "$task/crm-source" --platform-repo "$task/zelo"
+          node - <<'NODE'
+          const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+          const { createHash } = require('node:crypto');
+          const { prepareCoreInstall } = require('@rental-os/core-contracts/install');
+          const task = process.env.COLLAB_TASK, release = JSON.parse(fs.readFileSync(path.join(task, 'platform.release.json')));
+          const installed = path.join(task, 'installed'); fs.mkdirSync(installed);
+          fs.mkdirSync(path.join(task, 'compilation-source'));
+          for (const id of ['rental', 'crm']) {
+            const bytes = fs.readFileSync(path.join(task, id + '.tgz'));
+            const result = prepareCoreInstall(bytes, createHash('sha256').update(bytes).digest('hex'), installed, release.versions);
+            assert.equal(result.status, 'prepared');
+            // Runtime consumes only the original complete standard package; compilation source is not a fallback.
+            fs.renameSync(path.resolve('packages', id + '-core'), path.join(task, 'compilation-source', id));
+            fs.renameSync(result.directory, path.resolve('packages', id + '-core'));
+          }
+          NODE
+          node apps/rental-api/dist/prepare-deployment.js "$COLLAB_TASK/platform.release.json" \
+            "$PWD/packages/rental-core" "$PWD/apps/rental-api/prisma-deployment" --additional-core "$PWD/packages/crm-core"
+          node - <<'NODE'
+          const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+          const { createHash } = require('node:crypto');
+          const task = process.env.COLLAB_TASK, root = 'apps/rental-api/prisma-deployment';
+          const lockBytes = fs.readFileSync(root + '/core.deployment.lock.json'), lock = JSON.parse(lockBytes);
+          assert.deepEqual(lock.cores.map(pin => pin.manifest.id), ['rental', 'crm']);
+          assert.equal(lock.platform.data.migrations.length, 19);
+          assert.deepEqual(lock.cores.map(pin => pin.manifest.data.migrations.length), [7, 4]);
+          assert.equal(fs.readdirSync(root + '/migrations', { withFileTypes: true }).filter(entry => entry.isDirectory()).length, 30);
+          assert(!lock.dataCapabilities?.length); assert.equal(lock.platform.source.commit, process.env.ZELO_COMMIT);
+          assert.equal(lock.cores[0].manifest.source.commit, process.env.GITHUB_SHA);
+          assert.equal(lock.cores[1].manifest.source.commit, process.env.CRM_COMMIT);
+          assert.equal(fs.readFileSync(root + '/schema.prisma', 'utf8'), fs.readFileSync('apps/rental-api/prisma-selected/schema.prisma', 'utf8'));
+          const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+          fs.writeFileSync(path.join(task, 'source-report.json'), JSON.stringify({ platform: process.env.ZELO_COMMIT,
+            rental: process.env.GITHUB_SHA, crm: process.env.CRM_COMMIT, migrations: { platform: 19, rental: 7, crm: 4, total: 30 },
+            packages: Object.fromEntries(lock.cores.map(pin => [pin.manifest.id, pin.sha256])),
+            deploymentLockSha256: hash(lockBytes), npmLockSha256: hash(fs.readFileSync('package-lock.json')),
+            ai: false, worker: false, published: false }, null, 2), { flag: 'wx' });
+          require('./apps/crm-api/dist-collaboration/rental-collaboration-main.js');
+          NODE
+          export CORE_DEPLOYMENT_LOCK="$PWD/apps/rental-api/prisma-deployment/core.deployment.lock.json"
+          export API_PROXY_TARGET=http://127.0.0.1:3095 VITE_API_BASE_URL=/api
+          npm run build:admin
+          test ! -e "$AI_OFFLINE_AUDIT"
+      - name: 验证原结算协作与同次后台恢复页面
+        working-directory: output/.tmp/rental-ci/collaboration/host
+        shell: bash
+        env:
+          DATABASE_URL: mysql://rental_ci:rental_ci_database_only@127.0.0.1:3306/rental_crm_ci?connection_limit=5
+          API_PORT: '3094'
+          RENTAL_AI_MODE: disabled
+          RENTAL_TRANSACTION_TIMEOUT_MS: '30000'
+          PLATFORM_DATA_SOURCE: mysql
+          RENTAL_OS_DATA_SOURCE: mysql
+          INFRA_DATA_SOURCE: mysql
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          task="$GITHUB_WORKSPACE/output/.tmp/rental-ci/collaboration"
+          export COLLAB_TASK="$task"
+          export AUTH_TOKEN_SECRET="$(openssl rand -hex 32)" SEED_PLATFORM_PASSWORD="Collab9-$(openssl rand -hex 12)"
+          export RENTAL_DEPLOYMENT_LOCK="$PWD/apps/rental-api/prisma-deployment/core.deployment.lock.json"
+          export CORE_DEPLOYMENT_LOCK="$RENTAL_DEPLOYMENT_LOCK"
+          export API_PROXY_TARGET=http://127.0.0.1:3095 VITE_API_BASE_URL=/api PORT=5196
+          export CHECKPOINT_DISABLE=1
+          # Same job's exclusive MySQL; this database is separate from the original fresh-AI fixture.
+          docker exec -e MYSQL_PWD=rental_ci_root_only "$MYSQL_CONTAINER" mysql -uroot -e \
+            "CREATE DATABASE rental_crm_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON rental_crm_ci.* TO 'rental_ci'@'%';"
+          cleanup() {
+            for name in api web browser; do
+              if [ -f "$task/$name.pid" ]; then kill -- "-$(cat "$task/$name.pid")" 2>/dev/null || true; fi
+            done
+          }
+          trap cleanup EXIT INT TERM
+          node node_modules/prisma/build/index.js migrate deploy --schema apps/rental-api/prisma-deployment/schema.prisma
+          node apps/platform-api/dist/initialize.js
+          # 普通新装也须显式执行原品类初始化；复用正式双Core模块及其唯一Client，关闭后才启动HTTP。
+          node - <<'NODE'
+          const assert = require('node:assert/strict'), fs = require('node:fs');
+          const { NestFactory } = require('@nestjs/core');
+          const { CoreDeploymentLockSchema } = require('@rental-os/core-contracts');
+          const { initializeRentalCategories, readRentalCategoryInitialization } = require('@rental-os/rental-core/initialize-categories');
+          const { RENTAL_HOST_ASSEMBLY } = require('@rental-os/rental-api/app-module');
+          const { RentalDatabaseClient } = require('./apps/rental-api/dist/database.js');
+          const { rentalCrmCollaborationModule } = require('./apps/crm-api/dist-collaboration/rental-collaboration.js');
+          (async () => {
+            const lock = CoreDeploymentLockSchema.parse(JSON.parse(fs.readFileSync(process.env.RENTAL_DEPLOYMENT_LOCK)));
+            const app = await NestFactory.createApplicationContext(rentalCrmCollaborationModule(lock), { logger: false });
+            try {
+              const database = app.get(RentalDatabaseClient), host = app.get(RENTAL_HOST_ASSEMBLY);
+              await database.$transaction(async transaction => {
+                const admin = await transaction.user.findUnique({ where: { id: 'user_saas_admin' }, include: { tenant: true } });
+                assert(admin?.isSaasAdmin && admin.isActive && admin.tenant.code === 'platform' && admin.tenant.status === 'ACTIVE');
+                const catalogue = host.coreReadSources;
+                // composeRentalCrmCollaboration返回同一Rental宿主，不以迁移数量冒充真实物理观察。
+                for (const id of ['rental', 'crm']) await catalogue.catalogueForTransaction(transaction).availability.requireAvailable(id, admin.tenantId);
+                const result = await initializeRentalCategories(transaction, { actorId: admin.id, now: new Date() });
+                const added = result.categories.filter(item => !item.existed).map(item => item.code);
+                if (added.length) await transaction.operationLog.create({ data: { userId: admin.id, tenantId: admin.tenantId,
+                  action: 'rental.categories.initialized', detail: { operator: 'deployment', categories: added } } });
+                assert.equal((await readRentalCategoryInitialization(transaction)).state, 'initialized');
+              }, { isolationLevel: 'Serializable' });
+            } finally { await app.close(); }
+            console.log('普通双Core新装：原品类初始化及当前原账/物理观察通过。');
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
+          setsid node apps/crm-api/dist-collaboration/rental-collaboration-main.js > "$task/api.log" 2>&1 &
+          echo "$!" > "$task/api.pid"
+          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused --max-time 3 http://127.0.0.1:3094/api/health > /dev/null
+          # Existing formal admin mode and original ChromeDriver helper; no alternative host or Auth.
+          setsid npm run dev:collaboration -w @rental-os/crm-admin > "$task/web.log" 2>&1 &
+          echo "$!" > "$task/web.pid"
+          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused --max-time 3 http://127.0.0.1:5196/ > /dev/null
+          "$CHROMEWEBDRIVER/chromedriver" --version
+          setsid "$CHROMEWEBDRIVER/chromedriver" --port=9515 --allowed-ips=127.0.0.1 > "$task/browser.log" 2>&1 &
+          echo "$!" > "$task/browser.pid"
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused --max-time 3 http://127.0.0.1:9515/status > /dev/null
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createServer, request as httpRequest } from 'node:http';
+          import { randomUUID } from 'node:crypto';
+          import { existsSync, writeFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+          const task = process.env.COLLAB_TASK, base = 'http://127.0.0.1:3094', web = 'http://127.0.0.1:5196';
+          const history = [], mappingPosts = [], mappingQueries = [], historyQueries = [], evidence = {}, heldMappings = new Set();
+          let dropMapping = false, mapping201Held = false, dropAdvance = false, advancePosts = 0, browser, completed = false;
+          const saveEvidence = () => writeFileSync(resolve(task, 'acceptance-report.json'), JSON.stringify({ platform: process.env.ZELO_COMMIT,
+            rental: process.env.GITHUB_SHA, crm: process.env.CRM_COMMIT, evidence, requests: history, realHttp: true,
+            browserExecuted: Boolean(browser), completed, syntheticOnly: true }, null, 2));
+          async function api(path, token, body, status = body === undefined ? 200 : 201, method = body === undefined ? 'GET' : 'POST', key = randomUUID()) {
+            const start = Date.now(), response = await fetch(base + path, { method,
+              headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}),
+                ...(method === 'GET' ? {} : { 'Idempotency-Key': key }) },
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(65000) });
+            history.push({ path, method, status: response.status, elapsedMs: Date.now() - start });
+            assert.equal(response.status, status, method + ' ' + path); const value = await response.json();
+            return response.ok ? value.data : value;
+          }
+          const proxy = createServer((req, res) => {
+            if (!req.url?.startsWith('/api/')) { res.writeHead(404).end(); return; }
+            const chunks = []; req.on('data', chunk => chunks.push(chunk)); req.on('end', () => {
+              const bytes = Buffer.concat(chunks), mapping = req.method === 'POST' && req.url === '/api/platform/collaboration/mappings';
+              if (mapping) mappingPosts.push(JSON.parse(bytes).operationId);
+              if (req.method === 'POST' && req.url === '/api/platform/collaboration/mappings/query') mappingQueries.push(JSON.parse(bytes));
+              if (req.method === 'POST' && /^\/api\/platform\/collaboration\/mappings\/[^/]+\/history$/.test(req.url)) historyQueries.push(JSON.parse(bytes));
+              const advance = req.method === 'POST' && req.url === '/api/platform/automation/advance';
+              if (advance) advancePosts++;
+              const lose = mapping && dropMapping || advance && dropAdvance;
+              if (mapping && lose) dropMapping = false; if (advance && lose) dropAdvance = false;
+              const upstream = httpRequest(base + req.url, { method: req.method, headers: { ...req.headers, host: '127.0.0.1:3094' } }, response => {
+                if (lose && mapping && response.statusCode === 201) {
+                  // 沿原客户端已验证的注入：真实201头先到达，扣住正文交原运输超时，避免Chrome空应答自动重试。
+                  mapping201Held = true; heldMappings.add(res); res.once('close', () => heldMappings.delete(res));
+                  res.writeHead(response.statusCode, response.headers); res.flushHeaders(); response.resume(); return;
+                }
+                const result = []; response.on('data', chunk => result.push(chunk)); response.on('end', () => {
+                  if (lose && advance && response.statusCode === 201) { res.destroy(); return; }
+                  res.writeHead(response.statusCode, response.headers); res.end(Buffer.concat(result));
+                });
+              }); upstream.on('error', () => res.destroy()); upstream.end(bytes);
+            });
+          });
+          await new Promise(resolve => proxy.listen(3095, '127.0.0.1', resolve));
+          async function driver(path, body, method = body === undefined ? 'GET' : 'POST') {
+            const response = await fetch('http://127.0.0.1:9515' + path, { method, headers: { 'Content-Type': 'application/json' },
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30000) });
+            const { value } = await response.json(); assert(response.ok && !value?.error, `浏览器 ${path}: ${value?.error ?? response.status}`); return value;
+          }
+          try {
+            const initial = await api('/api/auth/login', null, { tenantCode: 'platform', account: 'admin', password: process.env.SEED_PLATFORM_PASSWORD });
+            const saas = await api('/api/auth/change-password', initial.accessToken, { currentPassword: process.env.SEED_PLATFORM_PASSWORD, newPassword: 'Saas9-' + randomUUID() });
+            const manage = (route, token, coreId, body) => api('/api/platform/core-host/' + route, token, { coreId, ...body }, 200);
+            for (const coreId of ['rental', 'crm']) await manage('deployment-admission', saas.accessToken, coreId,
+              { state: 'accepting', expectedRevision: 0, operationId: randomUUID() });
+            const tenant = await api('/api/platform/tenant-bootstrap', saas.accessToken, { tenantCode: 'collab-ci', tenantName: '协作合成验收',
+              categoryCode: 'camping', adminAccount: 'setup', adminDisplayName: '协作合成操作者' });
+            const password = 'Admin9-' + randomUUID(), first = await api('/api/auth/login', null,
+              { tenantCode: 'collab-ci', account: 'setup', password: tenant.temporaryPassword });
+            let actor = await api('/api/auth/change-password', first.accessToken, { currentPassword: tenant.temporaryPassword, newPassword: password });
+            for (const coreId of ['rental', 'crm']) {
+              await manage('tenant-grants', saas.accessToken, coreId, { tenantId: tenant.tenant.tenantId, state: 'enabled', expectedRevision: 0, operationId: randomUUID() });
+              await manage('member-assignments', actor.accessToken, coreId, { userId: tenant.adminUser.id, state: 'assigned', expectedRevision: 0, operationId: randomUUID() });
+            }
+            await manage('bindings', actor.accessToken, 'rental', { expectedRevision: 0, operationId: randomUUID() });
+            const workspace = (await api('/api/platform/workspaces', actor.accessToken)).find(row => row.isDefault); assert(workspace);
+            await manage('bindings', actor.accessToken, 'rental', { container: { type: 'rental-workspace', id: workspace.id }, expectedRevision: 0, operationId: randomUUID() });
+            await manage('bindings', actor.accessToken, 'crm', { expectedRevision: 0, operationId: randomUUID(), configuration: { timeZone: 'Asia/Shanghai', defaultCurrency: 'CNY' } });
+            assert.equal((await api('/api/platform/automation/state', actor.accessToken)).worker, 'disabled');
+            const settings = await api('/api/cores/crm/settings', actor.accessToken);
+            const customerReceipt = await api('/api/cores/crm/customers', actor.accessToken, { operationId: randomUUID(), kind: 'person', name: '明确关联的既有客户',
+              sourceId: settings.settings.defaultSourceId, lifecycle: 'customer', region: '合成验收', industry: '', tags: [] }, 200);
+            const customer = await api('/api/cores/crm/customers/' + customerReceipt.customerId, actor.accessToken);
+            const rental = (path, body, status, method, key) => api('/api/rental/v1/' + path, actor.accessToken, body, status, method, key);
+            const member = await api('/api/membership/personal', actor.accessToken, { name: '协作租赁合成客户', phone: '13800000041',
+              channel: 'admin', directApprove: true, temporaryPassword: 'Member9-' + randomUUID(), idempotencyKey: randomUUID() });
+            const operator = await rental('fulfillment-operators', { code: 'COLLAB', name: '协作验收经营主体', type: 'self_operated', settlementMode: 'self', status: 'enabled' });
+            const location = await rental('locations', { code: 'COLLAB', name: '协作验收门店', type: 'store', operatorId: operator.id,
+              capabilities: ['pickup', 'return', 'storage'], timezone: 'Asia/Shanghai', status: 'enabled' });
+            const group = await rental('item-groups', { code: 'COLLAB-CHAIR', name: '合成露营椅', inventoryMode: 'quantity', unit: '把',
+              attributes: { brand: '合成', model: 'Chair', securityRiskLevel: 'low' }, status: 'enabled' });
+            await rental('stock-balances', { itemGroupId: group.id, locationId: location.id, onHandQuantity: 5, maintenanceQuantity: 0 }, 200, 'PUT');
+            const pricing = await rental('pricing-groups', { code: 'COLLAB-PRICE', name: '合成零价服务', memberItemGroupIds: [group.id], defaultPricingUnit: 'calendar_day',
+              initialRates: [{ unit: 'calendar_day', baseAmount: 0, depositAmount: 0 }], status: 'enabled' });
+            const rule = await rental('rule-versions', { changeReason: '独占合成样本零价无押金', config: {
+              payment: { timing: 'pickup', depositMode: 'none', preauthorizationRequired: false, unpaidHoldMinutes: 30, quoteValidityMinutes: 30 },
+              fulfillment: { pickupInspectionRequired: false, returnInspectionRequired: false, evidenceRequired: false, allowDifferentReturnLocation: false },
+              overdue: { graceMinutes: 0, feeMode: 'none', feeMultiplier: 1 }, cancellation: { freeBeforeHours: 24, lateFeeType: 'none', lateFeeValue: 0, weatherExceptionEnabled: false },
+              qualification: { required: false, documentTypes: [], minimumValidityDays: 0 }, damage: { manualReviewRequired: true } } });
+            await rental('rule-versions/' + encodeURIComponent(rule.version) + '/publish', { reason: '合成验收' });
+            const input = { customerType: 'personal', customerId: member.customerId, bookingIdentity: { bookingIdentity: 'personal' },
+              fulfillmentMode: 'store_pickup_return', fulfillmentLocationId: location.id, returnLocationId: location.id,
+              startAt: new Date(Date.now() + 3600000).toISOString(), endAt: new Date(Date.now() + 7200000).toISOString(),
+              lines: [{ pricingGroupId: pricing.id, itemGroupId: group.id, quantity: 1, pricingUnit: 'calendar_day' }] };
+            const quote = await rental('quotes', input);
+            let order = await rental('orders', { ...input, quoteId: quote.id, customerName: '协作租赁合成客户', contactPhone: '13800000041',
+              lines: [{ pricingGroupId: pricing.id, itemGroupId: group.id, quantity: 1 }] });
+            const limits = { maxAttempts: 1, backoffSeconds: 1, maxBackoffSeconds: 60, concurrency: 1, backlog: 100, maxDepth: 4, perMinute: 20 };
+            const definitions = [
+              { name: '原服务登记', trigger: { kind: 'event', coreId: 'rental', type: 'order.settled', version: 1 }, conditions: [],
+                action: { kind: 'core', coreId: 'crm', id: 'activity.record-service', version: 1, input: {} }, limits },
+              { name: '原服务跟进', trigger: { kind: 'event', coreId: 'crm', type: 'service.recorded', version: 1 }, conditions: [],
+                action: { kind: 'core', coreId: 'crm', id: 'task.create-follow-up', version: 1, input: {
+                  collaborationId: { kind: 'event_field', field: 'collaborationId' }, activityId: { kind: 'event_field', field: 'activityId' },
+                  title: { kind: 'literal', value: '回访本次合成服务' }, delayDays: { kind: 'literal', value: 3 } } }, limits }
+            ];
+            for (const definition of definitions) {
+              const validated = await api('/api/platform/automation/rules/validate', actor.accessToken, { definition });
+              const draft = await api('/api/platform/automation/rules', actor.accessToken, { definition });
+              await api('/api/platform/automation/rules/' + draft.id + '/publish', actor.accessToken, { revision: draft.revision, hash: validated.hash });
+            }
+            for (const action of ['confirm', 'allocate', 'handover/pickup', 'handover/return']) order = await rental('orders/' + order.id + '/' + action, {});
+            const settleKey = randomUUID(); order = await rental('orders/' + order.id + '/settle', {}, 201, 'POST', settleKey);
+            assert.equal(order.status, 'completed');
+            await api('/api/platform/automation/advance', actor.accessToken, { limit: 1 });
+            const runs = await api('/api/platform/collaboration/runs', actor.accessToken); assert.equal(runs.rows.length, 1);
+            let run = runs.rows[0]; assert.equal(run.status, 'waiting_mapping');
+            const mappingInput = { expectedRevision: 0, definitionId: 'rental.service-followup', definitionVersion: 1, source: run.source,
+              target: { tenantId: tenant.tenant.tenantId, coreId: 'crm', objectType: 'customer', objectId: customer.id, revision: String(customer.revision) },
+              active: true, reason: '明确关联既有客户，不按名称或联系方式匹配' };
+            let mapping = await api('/api/platform/collaboration/mappings', actor.accessToken, { ...mappingInput, operationId: randomUUID() });
+            run = await api('/api/platform/collaboration/runs/' + run.id + '/mapping', actor.accessToken,
+              { revision: run.revision, mappingId: mapping.id, mappingRevision: mapping.revision });
+            await api('/api/platform/collaboration/runs/' + run.id + '/step', actor.accessToken, { stepId: 'record-service', action: 'resume' });
+            await api('/api/platform/automation/advance', actor.accessToken, { limit: 1 });
+            const partial = await api('/api/platform/collaboration/runs/' + run.id, actor.accessToken);
+            assert.equal(partial.state, 'partial'); assert(partial.steps[0].originalResult);
+            dropAdvance = true;
+            await assert.rejects(() => fetch('http://127.0.0.1:3095/api/platform/automation/advance', { method: 'POST',
+              headers: { Authorization: 'Bearer ' + actor.accessToken, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ limit: 1 }), signal: AbortSignal.timeout(65000) }));
+            // Transport is unknown after the single original advancement; only read original steps/receipts now.
+            const detail = await api('/api/platform/collaboration/runs/' + run.id, actor.accessToken); assert.equal(detail.state, 'succeeded');
+            assert.equal(detail.steps.length, 2); assert(detail.steps.every(step => step.actionKey && step.originalResult));
+            assert.equal(advancePosts, 1);
+            assert.equal(detail.steps[0].actionKey, partial.steps[0].actionKey);
+            if (partial.steps[1].actionKey) assert.equal(detail.steps[1].actionKey, partial.steps[1].actionKey);
+            for (const step of detail.steps) {
+              const receipt = await api('/api/cores/crm/timeline-operations/' + step.originalResult.id, actor.accessToken);
+              assert.equal(receipt.status, 'recorded');
+            }
+            evidence.businessTransport = { responseLostAfterRealAdvance: true, dispatches: advancePosts, recovery: 'read-original-steps-and-receipts' };
+            const timeline = () => api('/api/cores/crm/timeline/query', actor.accessToken, { customerId: customer.id, offset: 0, limit: 30 }, 200);
+            const original = await timeline(); assert.equal(original.activities.length, 1); assert.equal(original.tasks.length, 1);
+            const crossTenant = await api('/api/platform/collaboration/mappings', actor.accessToken, { ...mappingInput,
+              operationId: randomUUID(), target: { ...mappingInput.target, tenantId: 'foreign-synthetic-tenant' } }, 403);
+            assert.equal(crossTenant.code, 'collaboration_mapping_not_submitted');
+            for (const coreId of ['rental', 'crm']) {
+              const revoked = await manage('member-assignments', actor.accessToken, coreId,
+                { userId: tenant.adminUser.id, state: 'revoked', expectedRevision: 1, operationId: randomUUID() });
+              await api('/api/platform/collaboration/runs/' + run.id, actor.accessToken, undefined, 403);
+              await manage('member-assignments', actor.accessToken, coreId,
+                { userId: tenant.adminUser.id, state: 'assigned', expectedRevision: revoked.revision, operationId: randomUUID() });
+            }
+            const stopped = await manage('tenant-grants', saas.accessToken, 'crm',
+              { tenantId: tenant.tenant.tenantId, state: 'disabled', expectedRevision: 1, operationId: randomUUID() });
+            const stoppedOriginal = await api('/api/platform/collaboration/runs/' + run.id, actor.accessToken);
+            assert.deepEqual(stoppedOriginal.steps.map(step => step.actionKey), detail.steps.map(step => step.actionKey));
+            const refused = await api('/api/platform/collaboration/mappings', actor.accessToken, { ...mappingInput, operationId: randomUUID() }, 403);
+            assert.equal(refused.code, 'collaboration_mapping_not_submitted');
+            await manage('tenant-grants', saas.accessToken, 'crm',
+              { tenantId: tenant.tenant.tenantId, state: 'enabled', expectedRevision: stopped.revision, operationId: randomUUID() });
+            evidence.business = { settled: true, explicitExistingCustomer: true, activity: 1, task: 1, bothMembershipsRevokedReadDenied: true,
+              coreStoppedNewMappingDenied: true, originalKeysRetained: true };
+            saveEvidence();
+            // Exactly one additional page in each original cursor contract; all rows are made through the real API.
+            for (let i = 0; i < 10; i++) await api('/api/platform/collaboration/mappings', actor.accessToken,
+              { ...mappingInput, operationId: randomUUID(), active: false, reason: '分页合成样本 ' + i });
+            for (let i = 0; i < 5; i++) mapping = await api('/api/platform/collaboration/mappings', actor.accessToken,
+              { ...mappingInput, operationId: randomUUID(), id: mapping.id, expectedRevision: mapping.revision, reason: '历史合成版本 ' + i });
+            // Browser assertions below use this same host, data and current human session.
+            browser = await driver('/session', { capabilities: { alwaysMatch: { browserName: 'chrome', 'goog:loggingPrefs': { browser: 'ALL' },
+              'goog:chromeOptions': { args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,1000', '--lang=zh-CN',
+                '--disable-background-networking', '--disable-component-update', '--no-first-run', '--disable-sync', '--no-proxy-server',
+                '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1', `--user-data-dir=${resolve(task, 'browser-profile')}`] } } } });
+            const prefix = '/session/' + browser.sessionId, dom = (script, ...args) => driver(prefix + '/execute/sync', { script, args });
+            async function waitFor(read, label, timeout = 45000) {
+              const deadline = Date.now() + timeout;
+              do { const result = await read(); if (result) return result; await new Promise(resolve => setTimeout(resolve, 150)); } while (Date.now() < deadline);
+              throw new Error('页面等待超时：' + label);
+            }
+            const text = value => waitFor(() => dom('return document.body.innerText.includes(arguments[0])', value), value);
+            async function click(label) {
+              // Arc按钮的动画文字与读屏标签并存；按原语义标签定位，排除重复动画和独立状态提示。
+              const element = await waitFor(() => dom(`return [...document.querySelectorAll("button,[role=menuitem]")].find(e => {
+                if (!e.checkVisibility() || e.disabled || e.getAttribute("aria-disabled") === "true") return false;
+                const label = e.cloneNode(true);
+                label.querySelectorAll('[aria-hidden="true"],[role="status"]').forEach(node => node.remove());
+                return (e.getAttribute("aria-label") ?? label.textContent).trim() === arguments[0];
+              }) ?? null`, label), label);
+              await driver(`${prefix}/element/${element['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
+            }
+            const mappingIdle = () => waitFor(() => dom('return [...document.querySelectorAll("[aria-label=关联翻页] button")].some(e => !e.disabled && e.getAttribute("aria-busy") !== "true")'), '本次关联读取结束');
+            async function fill(selector, value) {
+              // Radix下拉退出动画结束前仍屏蔽外部pointer-events；等待原清理完成，不修改控件或弹层状态。
+              const element = await waitFor(() => dom(`return [...document.querySelectorAll(arguments[0])].find(e =>
+                e.matches("input,textarea") && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.disabled && !e.readOnly && !e.closest("[inert]")
+                && getComputedStyle(e).pointerEvents !== "none"
+                && !document.querySelector('[role="combobox"][aria-expanded="true"]')) ?? null`, selector), selector), id = element['element-6066-11e4-a52e-4f735466cecf'];
+              evidence.browserField = await dom(`const e = arguments[0]; return { selector: arguments[1], tag: e.tagName, type: e.type,
+                visible: e.checkVisibility(), disabled: e.disabled, readOnly: e.readOnly, inert: !!e.closest("[inert]"),
+                pointerEvents: getComputedStyle(e).pointerEvents };`, element, selector);
+              await driver(`${prefix}/element/${id}/clear`, {}); await driver(`${prefix}/element/${id}/value`, { text: value });
+              delete evidence.browserField;
+            }
+            const operationKey = 'zelo:' + JSON.stringify([tenant.tenant.tenantId, tenant.adminUser.id, 'collaboration-mapping']);
+            async function login() {
+              await fill('input[autocomplete="organization"]', 'collab-ci'); await fill('input[autocomplete="username"]', 'setup');
+              await fill('input[autocomplete="current-password"]', password); await click('进入工作台');
+              await waitFor(() => dom('return !document.querySelector("input[autocomplete=current-password]")'), '登录完成');
+            }
+            async function mappingForm() {
+              await driver(prefix + '/url', { url: web + '/settings/collaboration' }); await text('显式关联');
+              const tab = await waitFor(() => dom('return [...document.querySelectorAll("[role=tab]")].find(e => e.innerText.trim() === "显式关联") ?? null'), '关联标签');
+              await driver(`${prefix}/element/${tab['element-6066-11e4-a52e-4f735466cecf']}/click`, {}); await text('明确选择双方对象');
+              const select = await waitFor(() => dom('return document.querySelector("#definition")'), '协作选项');
+              await driver(`${prefix}/element/${select['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
+              const option = await waitFor(() => dom('return [...document.querySelectorAll("[role=option]")].find(e => e.innerText.includes("服务完成后登记")) ?? null'), '正式协作');
+              await driver(`${prefix}/element/${option['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
+              for (const [id, value] of Object.entries({ sourceId: run.source.objectId, sourceRevision: run.source.revision,
+                sourceContainer: workspace.id, targetId: customer.id, targetRevision: String(customer.revision), reason: '浏览器显式关联' })) await fill('#' + id, value);
+            }
+            await driver(prefix + '/url', { url: web + '/login' }); await login(); await mappingForm();
+            await click('读取此来源关联'); await mappingIdle(); await click('关联下一页'); await mappingIdle(); await click('关联上一页'); await mappingIdle();
+            await waitFor(() => mappingQueries.some(query => query.cursor), '真实映射后页请求');
+            evidence.mappingPages = true;
+            // Select the row whose history was actually advanced, including when its ID sorts to page two.
+            let row = await dom('return [...document.querySelectorAll("tr[data-row-id]")].find(e => e.dataset.rowId === arguments[0]) ?? null', mapping.id);
+            if (!row) { await click('关联下一页'); await mappingIdle(); row = await waitFor(() => dom('return [...document.querySelectorAll("tr[data-row-id]")].find(e => e.dataset.rowId === arguments[0]) ?? null', mapping.id), '原映射'); }
+            const historyButton = await dom('return [...document.querySelectorAll("tr[data-row-id]")].find(e => e.dataset.rowId === arguments[0])?.querySelectorAll("button")[1] ?? null', mapping.id);
+            await driver(`${prefix}/element/${historyButton['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
+            await click('历史下一页'); await mappingIdle(); await click('历史上一页'); await mappingIdle();
+            await waitFor(() => historyQueries.some(query => query.beforeRevision), '真实历史后页请求'); evidence.historyPages = true;
+            await fill('#targetRevision', '999999'); await click('保存显式关联'); await text('本次关联确定未提交');
+            assert.equal(await dom('return localStorage.getItem(arguments[0])', operationKey), null);
+            await fill('#targetRevision', String(customer.revision)); await click('保存显式关联'); await text('关联已保存');
+            evidence.rejectedThenCorrected = true;
+            writeFileSync(resolve(task, 'collaboration-pages.png'), Buffer.from(await driver(prefix + '/screenshot'), 'base64'));
+            const firstWindow = await driver(prefix + '/window');
+            const secondWindow = (await driver(prefix + '/window/new', { type: 'tab' })).handle;
+            await driver(prefix + '/window', { handle: secondWindow }); await mappingForm();
+            await driver(prefix + '/window', { handle: firstWindow }); await click('建立另一条关联'); await mappingForm();
+            const beforeUnknown = mappingPosts.length; dropMapping = true; await click('保存显式关联'); await text('关联请求结果待核');
+            const originalOperation = await dom('return localStorage.getItem(arguments[0])', operationKey); assert(originalOperation);
+            await waitFor(() => mapping201Held, '已扣住原201正文');
+            await driver(prefix + '/window', { handle: secondWindow }); await text('关联请求结果待核'); await click('核对原结果'); await text('已核对原关联结果');
+            await driver(prefix + '/window', { handle: firstWindow });
+            await waitFor(() => dom('return !document.body.innerText.includes("关联请求结果待核")'), '另一页释放原键');
+            assert.equal(await dom('return localStorage.getItem(arguments[0])', operationKey), null);
+            assert.deepEqual(mappingPosts.slice(beforeUnknown), [originalOperation]);
+            const afterUnknown = await timeline(); assert.equal(afterUnknown.activities.length, 1); assert.equal(afterUnknown.tasks.length, 1);
+            const afterKeys = await api('/api/platform/collaboration/runs/' + run.id, actor.accessToken);
+            assert.deepEqual(afterKeys.steps.map(step => step.actionKey), detail.steps.map(step => step.actionKey));
+            evidence.unknown = { oneMappingPost: true, readOnlyOriginalReceipt: true, originalBusinessKeys: true, crossTabRelease: true };
+            await driver(prefix + '/window', { handle: secondWindow });
+            await dom('window.holdingMappingLock = false; navigator.locks.request(arguments[0], () => new Promise(resolve => { window.releaseMappingLock = resolve; window.holdingMappingLock = true; }));', operationKey);
+            await waitFor(() => dom('return window.holdingMappingLock'), '原锁已取得');
+            await driver(prefix + '/window', { handle: firstWindow }); await mappingForm(); const beforeQueued = mappingPosts.length;
+            await click('保存显式关联');
+            await waitFor(async () => {
+              const state = await driver(prefix + '/execute/async', { script: 'const done = arguments[arguments.length - 1]; navigator.locks.query().then(done);', args: [] });
+              return state.pending.some(lock => lock.name === operationKey);
+            }, '旧保存已排队');
+            // Real logout/login changes the original session epoch; release happens only afterwards.
+            const accountMenu = await waitFor(() => dom('return document.querySelector("button[aria-label^=账号菜单]")'), '原账号菜单');
+            await driver(`${prefix}/element/${accountMenu['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
+            await click('退出登录'); await login();
+            await driver(prefix + '/window', { handle: secondWindow }); await dom('window.releaseMappingLock();');
+            await waitFor(async () => {
+              const state = await driver(prefix + '/execute/async', { script: 'const done = arguments[arguments.length - 1]; navigator.locks.query().then(done);', args: [] });
+              return ![...state.held, ...state.pending].some(lock => lock.name === operationKey);
+            }, '旧保存已在原页面完成锁回调');
+            await driver(prefix + '/window', { handle: firstWindow });
+            assert.equal(mappingPosts.length, beforeQueued); assert.equal(await dom('return localStorage.getItem(arguments[0])', operationKey), null);
+            await mappingForm();
+            evidence.queuedSessionChange = { oldIntentNotSent: true, noNewOperationKey: true };
+            writeFileSync(resolve(task, 'collaboration-session.png'), Buffer.from(await driver(prefix + '/screenshot'), 'base64'));
+            completed = true;
+          } finally {
+            try {
+              // 失败也保留已完成的原HTTP事实；仅提取模块错误类型/出口名，不记录页面正文、登录输入或完整日志。
+              if (browser && !completed) {
+                const prefix = '/session/' + browser.sessionId;
+                try {
+                  const logs = await driver(prefix + '/log', { type: 'browser' });
+                  evidence.browserModuleErrors = logs.flatMap(entry => {
+                    const missing = entry.message.match(/does not provide an export named ['"]([A-Za-z0-9_$]+)['"]/);
+                    if (missing) return [{ kind: 'missing_export', name: missing[1] }];
+                    const commonjs = entry.message.match(/\b(exports|require|module) is not defined\b/);
+                    return commonjs ? [{ kind: 'unconverted_commonjs', name: commonjs[1] }] : [];
+                  }).slice(0, 8);
+                  evidence.browserMount = await driver(prefix + '/execute/sync', { script:
+                    'return { rootChildren: document.querySelector("#root")?.childElementCount ?? 0, tenantInputs: document.querySelectorAll("input[autocomplete=organization]").length, viteError: !!document.querySelector("vite-error-overlay") };', args: [] });
+                  if (!existsSync(resolve(task, 'collaboration-pages.png')))
+                    writeFileSync(resolve(task, 'collaboration-pages.png'), Buffer.from(await driver(prefix + '/screenshot'), 'base64'));
+                } catch { evidence.browserObservationUnavailable = true; }
+              }
+              saveEvidence();
+            }
+            finally {
+              try { if (browser) await driver('/session/' + browser.sessionId, undefined, 'DELETE'); }
+              finally {
+                for (const response of heldMappings) response.destroy(); heldMappings.clear();
+                proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
+              }
+            }
+          }
+          NODE
+      - name: 保留三仓协作及页面的最少证据
+        if: always() && hashFiles('output/.tmp/rental-ci/collaboration/source-report.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rental-crm-collaboration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            output/.tmp/rental-ci/collaboration/source-report.json
+            output/.tmp/rental-ci/collaboration/acceptance-report.json
+            output/.tmp/rental-ci/collaboration/collaboration-pages.png
+            output/.tmp/rental-ci/collaboration/collaboration-session.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: 始终退出协作进程并清理独占库
+        if: always()
+        shell: bash
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          task="$GITHUB_WORKSPACE/output/.tmp/rental-ci/collaboration"
+          for name in api web browser; do
+            if [ -f "$task/$name.pid" ]; then kill -- "-$(cat "$task/$name.pid")" 2>/dev/null || true; fi
+          done
+          docker exec -e MYSQL_PWD=rental_ci_root_only "$MYSQL_CONTAINER" mysql -uroot -e \
+            "DROP DATABASE IF EXISTS rental_crm_ci;"
 
   multi-core-development-build:
     if: github.repository == 'JinPen-G/Zelo-rental-core'

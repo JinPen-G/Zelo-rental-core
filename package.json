@@ -419,6 +419,10 @@
       "types": "./dist/merchant-delegation.d.ts",
       "default": "./dist/merchant-delegation.js"
     },
+    "./server-fact-context": {
+      "types": "./dist/server-fact-context.d.ts",
+      "default": "./dist/server-fact-context.js"
+    },
     "./server-quote-access": {
       "types": "./dist/server-quote-access.d.ts",
       "default": "./dist/server-quote-access.js"
@@ -2469,7 +2473,11 @@
       "types": "./admin/browser-page-icons.tsx",
       "default": "./admin/browser-page-icons.tsx"
     },
-    "./clients/contribution": "./clients/contribution/index.ts"
+    "./clients/contribution": "./clients/contribution/index.ts",
+    "./collaboration": {
+      "types": "./dist/collaboration.d.ts",
+      "default": "./dist/collaboration.js"
+    }
   },
   "typesVersions": {
     "*": {
@@ -2772,6 +2780,9 @@
       ],
       "merchant-delegation": [
         "dist/merchant-delegation.d.ts"
+      ],
+      "server-fact-context": [
+        "dist/server-fact-context.d.ts"
       ],
       "server-quote-access": [
         "dist/server-quote-access.d.ts"
@@ -4668,6 +4679,9 @@
       ],
       "clients/contribution": [
         "./clients/contribution/index.ts"
+      ],
+      "collaboration": [
+        "dist/collaboration.d.ts"
       ]
     }
   },

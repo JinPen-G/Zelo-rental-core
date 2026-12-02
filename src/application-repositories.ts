@@ -1,9 +1,10 @@
 /** Rental 标准应用的仓储组合：同一数据库、Auth/ALS、品类锁与事务事件。
  * 只构造原仓储，不初始化空间、连接数据库或恢复快照；宿主继续负责请求授权和生命周期。 */
 import {
-  getRequestDataScope, getRequestIdentity, getRequestLocationIds, getRequestStaffLocationIds,
+  getRequestDataScope, getRequestLocationIds, getRequestStaffLocationIds,
   getRequestTenantId, getRequestUserId, getRequestWorkspaceId, staffLocationWhere
 } from "@rental-os/platform-server/request-identity";
+import { getRentalHumanRequestIdentity as getRequestIdentity } from "./server-fact-context";
 import { enabledOrganizationSubtreeIds } from "@rental-os/platform-server/organization-location-scope";
 import { RentalCoreConfigRepository, type RentalCoreConfigurationStorage,
   type RentalCoreConfigurationTransaction, type RentalCoreConfigurationContacts } from "./mysql-core-configuration";
@@ -15,7 +16,7 @@ import { RentalBusinessFactRepository, createRentalQuoteConfigurationReader } fr
 import type { RentalBusinessFactStorage, RentalBusinessFactTransaction, RentalBusinessFactContacts } from "./business-fact-storage";
 import { RentalStateRepository, type RentalSnapshotStore, type RentalSnapshotConfig,
   type RentalSnapshotTransaction } from "./mysql-state";
-import { RentalIdempotencyRepository, type RentalIdempotencyTransaction } from "./mysql-idempotency";
+import { RentalIdempotencyRepository, type RentalIdempotencyTransaction, type RentalReceiptCommitted } from "./mysql-idempotency";
 import { RentalIdempotentActionService, type RentalActionTransactionStore } from "./mysql-idempotent-actions";
 import { assertScopedWrite, resolveScopeWorkspaceId } from "./mysql-workspace-scope";
 import { lockActiveCategoryBinding } from "./mysql-category-write";
@@ -38,6 +39,7 @@ export function createRentalApplicationRepositories<Tx extends RentalRepositoryT
   database: RentalRepositoryDatabase<Tx>;
   configuration: RentalSnapshotConfig;
   events?: RentalRepositoryEvents<Tx>;
+  receiptCommitted?: RentalReceiptCommitted<Tx>;
 }) {
   if (!input.database || !input.configuration || typeof input.configuration.get !== "function") {
     throw new Error("Rental 仓储装配需要同一真实数据库与配置读取器");
@@ -79,7 +81,7 @@ export function createRentalApplicationRepositories<Tx extends RentalRepositoryT
   });
   const receipts = new RentalIdempotencyRepository<Tx>(database, {
     workspaceId: (tenantId, transaction) => resolveScopeWorkspaceId(transaction ?? database, tenantId)
-  });
+  }, input.receiptCommitted);
   const idempotent = new RentalIdempotentActionService<Tx>(database, receipts);
   return Object.freeze({ coreConfiguration, businessConfiguration, coreFacts, businessFacts, state, receipts, idempotent });
 }

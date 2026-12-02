@@ -2,6 +2,10 @@
 
 普通入口使用同一所选 Prisma Client 连接 Zelo 公共能力与 Rental 业务。授权、订单、库存、原收据和后台所用接口仍走原处理器。新装 AI 是显式选择；普通入口不会加载 AI 或 MCP。
 
+可选跨Core宿主通过 `composeRentalApplication` 的静态 `receiptCommitted` 将原成功收据交给同一事务参加者，并通过 `extendCoreHttp` / `extendRemoval` 组合公共协作路由与删除前依赖观察。额外租户Core的 `bind(context)` 使用 `context.resolveTransaction` 解析该宿主唯一绑定实例发出的活跃句柄；不能另造绑定运行时或断言请求对象为事务。普通入口不提供这些扩展时保持原服务图，CRM只在独立宿主选择，不进入Rental领域依赖。
+
+`createRentalHostModule` 只创建一份 `PlatformServerModule`，通过 `additionalHttp(assembly, platform)` 交给选装模块复用；原单参数回调仍兼容。受信源码可通过 `assemblyDependencies` 注入同一Recorder，通过 `platform.imports / commerce / guardProvider` 装配原公共选项；`applicationsProvider` 仍固定读取原 `host.platform`，不允许替换成第二Auth/Client/保险箱。可选 `externalHttp.registered(method,path)` 与同一 `routesToPlatform` 供原请求middleware和Guard共同使用，只登记实际服务操作及签名接收的精确方法/路径，不接受宽前缀放行。原请求排空、staff路由隔离与 `rawBody:true` 保持；签名由原Webhook控制器核原字节。`createRentalHostOpenApi` 的末项 `{ commerce:true }` 只由实际选装经营模块的宿主传入。默认普通/AI宿主不传这些选项时行为不变。
+
 先按照[双仓准备步骤](https://github.com/JinPen-G/Zelo-rental-core#源码开发工作区)从固定版本准备 `host` 或 `full`，在解包后的组合根目录安装锁定依赖并执行 `npm run check:types`。构建前按[宿主开发说明](https://github.com/JinPen-G/Zelo/blob/6c41063f8be4d3ac02d4857c87ec2712a5aa6755/apps/rental-api/README.md)分别准备公共与所选 Rental Client，明确设置 `RENTAL_PRISMA_CLIENT` 后执行 `npm run build`；不要使用默认 Prisma Client。构建无需启动服务。部署和运行 `npm run start -w @rental-os/rental-api` 还须准备固定 Core 包、部署锁、数据库和原迁移账。
 
 ## 固定双仓普通开发运行包
@@ -22,13 +26,23 @@ node scripts/package-rental-host.cjs --development --repo <Zelo目录> --reposit
 
 ## 新装 Rental 与公共 AI
 
-在包含 v2 构建工具的固定 Zelo 检出，执行上面的命令，在 `--development` 后追加 `--fresh-ai`。用同一组 Git SHA 和 `--fresh-ai --profile host` 准备后台源码。API 运行包保存两个来源、编译证明、公共 AI 数据包和四阶段原 SQL。当前开发数据 `0.1.6` 的完整链为公共 14、Rental 7、公共 AI 1、Rental 扩展 1，共 23 条；旧发行仍保留自己的 18 条固定链。
+在包含 v2 构建工具的固定 Zelo 检出，执行上面的命令，在 `--development` 后追加 `--fresh-ai`。用同一组 Git SHA 和 `--fresh-ai --profile host` 准备后台源码。API 运行包保存两个来源、编译证明、公共 AI 数据包和四阶段原 SQL。迁移组成由同次正式准备材料和完整部署锁确定；公共数据 `0.1.14` 与 Rental 数据 `0.1.6` 的声明为公共 19、Rental 7、公共 AI 1、Rental 扩展 1。旧发行按各自原锁核对。
+
+### 历史 AI 快照的固定兼容覆盖
+
+[源码清单](https://github.com/JinPen-G/Zelo-rental-core/blob/7d4629235f8b27387400376966e140ec448e8c5b/rental.source.json) 的 `freshAiCompatibility` 登记三份 [Rental 覆盖源码](https://github.com/JinPen-G/Zelo-rental-core/tree/7d4629235f8b27387400376966e140ec448e8c5b/compatibility/fresh-ai/)。准备器先完整校验 `ce0abd68583889c07a5aa52bee287396b81a349a` 的 821 份旧 AI 服务源码及原摘要，再核每个目标的原文件摘要与固定 Rental 提交中的覆盖摘要。仅底座 `0.3.0`、公共 AI 数据 SDK `0.2.15` 的显式 `--fresh-ai` 组合选用这些覆盖。普通与历史组合仍取原快照。开发来源回执 `development.workspace.json` 同时记录补片的 Rental 仓库、完整提交、路径、摘要及被覆盖的原来源，后续运行包沿同一准备和打包入口生成。
+
+支付与核心事实适配通过 `@rental-os/rental-core/server-fact-context` 复用原 ALS 的 `getRentalHumanRequestIdentity`，服务主体在进入人类业务上下文前明确拒绝。历史工作中心的 `diagnostics` 沿当前 Task 原读取权限复核；该宿主尚无诊断参加者，返回 `AI_RESOURCE_UNAVAILABLE`，实际诊断结果需由正式宿主登记提供。
 
 使用专用空库，按包内说明生成两份 Client、应用完整锁声明的迁移并初始化 SaaS。设置 `RENTAL_AI_MODE=enabled`，`RENTAL_DEPLOYMENT_LOCK` 指向完整 v2 锁，`RENTAL_PUBLIC_AI_DATA_PACKAGE_DIR` 指向同包的 `public-ai-data`。先执行 [品类初始化](src/ai-fresh-initialize.ts)，再运行 [新装入口](src/ai-fresh-main.ts)。后台使用同一部署锁、数据包及已核标准 Rental 包，执行 `build:fresh`。旧库继续使用原 SQL、原锁与原账，不能直接重跑新装材料。
 
 AI 后置扩展按锁内 Rental 数据版本选择前置：旧 `0.1.0/0.1.1` 保持原范围，`0.1.4` 保留独立的 `>=0.1.4 <0.1.5` 声明，追加调拨的 `0.1.5` 使用 `>=0.1.5 <0.1.6`，追加经营档案的 `0.1.6` 使用 `>=0.1.6 <0.1.7`；其他版本拒绝。准备、运行选择及数据观察使用同一版本，仍核完整迁移摘要与实际物理计划，不改旧 SQL、来源或已发行锁。
 
 当前新装扩展为 [20261127000000](prisma/ai-extension/20261127000000-initial.sql)。它只修正 MySQL 对中间 `CHECK` 布尔类型的要求，末态约束与原方案相同；前版 [原 SQL](prisma/ai-extension/20261126000000-initial.sql) 及其 [来源](prisma/ai-extension/provenance.json)保留，不作为可执行的新装文件。
+
+扩展的公共 AI 发行前置只接受已核 `0.2.0 / 0.2.2 / 0.2.4 / 0.2.6 / 0.2.8`，各自使用精确补丁区间；后两版分别来自固定 Zelo `7f77c3218fced0cf2624a3e5a8cb4f3c9c1f84c8` 和 `784ded68c08a06ff5e5bc63f7dc7955abe0dc947`。这些发行仍使用原公共 AI 数据版本 `0.2.0`、同一 schema、SQL 与来源摘要；Rental 后置扩展及其原账也保持原字节。SDK `0.2.7 / 0.2.9` 与数据发行是不同版本，不能互换。 后继明确接受已冻结商业基线对应的 `[0.2.10, 0.2.11)` 与协作基线对应的 `[0.2.12, 0.2.13)`，分别消费同源 SDK `0.2.11 / 0.2.13`；后置扩展数据和SQL仍不变。未登记的后续发行仍拒绝；此范围声明不替代所选底座、锁、后置迁移账及实际物理结构检查。
+
+外部接入固定 Zelo `59c911cc9ec7adcfd8c06cb673cb3361b116c672` 的公共 AI 数据发行精确接受 `[0.2.14, 0.2.15)`，对应同源 SDK `0.2.15`、公共数据 `0.1.14`；原 AI 数据版本仍为 `0.2.0`。本项不接受未知 `0.2.x`，也不改变任何原 schema、SQL、来源摘要或已应用账。
 
 ### v2 安装观察接点
 

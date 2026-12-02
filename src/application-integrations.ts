@@ -8,8 +8,9 @@ import { TenantEmailRuntimeService } from "@rental-os/platform-server/integratio
 import { TenantIntegrationConnectivityService } from "@rental-os/platform-server/integration-connectivity";
 import { WechatMiniProgramAdapter } from "@rental-os/platform-server/integration-wechat";
 import { integrationTestWhere, type TenantIntegrationDataStore, type IntegrationRuntimeProviders } from "@rental-os/platform-server/integration-store";
-import { getRequestIdentity, getRequestWorkspaceId, getRequestDataScope, getRequestLocationIds,
+import { getRequestWorkspaceId, getRequestDataScope, getRequestLocationIds,
   getRequestUserId } from "@rental-os/platform-server/request-identity";
+import { getRentalHumanRequestIdentity as getRequestIdentity } from "./server-fact-context";
 import { RentalIntegrationBusinessParticipant } from "./integration-business-participant";
 import { RentalIntegrationApplication, type RentalIntegrationConfiguration } from "./integration-runtime";
 import { MysqlRentalIntegrationRepository } from "./mysql-integrations";

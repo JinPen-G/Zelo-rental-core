@@ -13,8 +13,6 @@
 
 const { OpsTargetError } = require("./dedicated-env.cjs");
 
-const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /**
  * 把 `mysqldump --databases` 产物改写成指向 `targetDatabase`，并拒绝仍指向源库的产物。
  *
@@ -24,6 +22,7 @@ const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\
  * 残留检查只看**可执行**语句：mysqldump 的头部与分节注释里也有库名
  * （`-- Current Database: ...`），那些不会被执行，不该因此拒绝一份好备份。
  * 但以 `!` 开头的 MySQL 版本注释是会被执行的，必须保留并一起扫描。
+ * 按mysqldump的词法边界扫描；字符串、转义和普通注释原字节保持，不能全局替换库名。
  */
 function rewriteBackupForTarget(sqlText, sourceDatabase, targetDatabase) {
   if (!sourceDatabase || !targetDatabase) {
@@ -32,26 +31,103 @@ function rewriteBackupForTarget(sqlText, sourceDatabase, targetDatabase) {
   if (sourceDatabase === targetDatabase) {
     throw new OpsTargetError("目标库与源库同名，拒绝改写——那是覆盖源库，不是恢复到克隆库");
   }
-  const quoted = `\`${sourceDatabase}\``;
-  const script = String(sqlText)
-    .replace(new RegExp(`CREATE DATABASE[^;]*${escapeRegExp(quoted)}[^;]*;`, "gu"), "")
-    .replace(new RegExp(`USE ${escapeRegExp(quoted)};`, "gu"), `USE \`${targetDatabase}\`;`)
-    .split(`${quoted}.`).join(`\`${targetDatabase}\`.`);
-
-  const executable = script
-    .split(/\r?\n/)
-    .filter((line) => !/^\s*--/u.test(line))
-    .join("\n")
-    .replace(/\/\*(?![!])[\s\S]*?\*\//gu, "");
-  const sourceIdentifier = `(?:\`${escapeRegExp(sourceDatabase)}\`|${escapeRegExp(sourceDatabase)})`;
-  const dangerous = new RegExp(
-    `(?:USE\\s+${sourceIdentifier}(?=\\s|;)|CREATE\\s+DATABASE[^;]*${sourceIdentifier}(?=\\s|;)|${sourceIdentifier}\\s*\\.)`,
-    "imu"
-  );
-  if (dangerous.test(executable)) {
-    throw new OpsTargetError("备份脚本中仍有指向源库的可执行语句，拒绝导入以免写回源库");
+  if (![sourceDatabase, targetDatabase].every(value => /^[A-Za-z0-9_]{1,64}$/u.test(value)))
+    throw new OpsTargetError("改写备份只接受安全数据库标识符");
+  const sql = String(sqlText), replacements = new Map();
+  let statement = [], noBackslash = false, ansiQuotes = false, restoredMode = false;
+  const fail = () => { throw new OpsTargetError("备份脚本含无法安全改写的可执行语句，拒绝导入以免写回源库"); };
+  const word = (token, value) => token?.kind === "word" && token.value.toUpperCase() === value;
+  const source = token => token && ["word", "identifier"].includes(token.kind)
+    && token.value.toLowerCase() === sourceDatabase.toLowerCase();
+  const replace = token => {
+    if (token.kind !== "identifier" || token.value !== sourceDatabase) fail();
+    replacements.set(token.start, { end: token.end, text: `\`${targetDatabase}\`` });
+  };
+  const finish = () => {
+    if (!statement.length) return;
+    const tokens = statement; statement = [];
+    // mysqldump结尾恢复会话原模式；此后仅允许继续恢复SET，不在未知词法模式下处理业务SQL。
+    if (restoredMode && !word(tokens[0], "SET")) fail();
+    if (word(tokens[0], "DELIMITER") || ["PREPARE", "EXECUTE"].some(key => word(tokens[0], key))) fail();
+    if (["CREATE", "ALTER", "DROP"].some(key => word(tokens[0], key))
+      && (word(tokens[1], "DATABASE") || word(tokens[1], "SCHEMA"))) {
+      let index = 2;
+      if (word(tokens[index], "IF") && word(tokens[index + 1], "NOT") && word(tokens[index + 2], "EXISTS")) index += 3;
+      else if (word(tokens[index], "IF") && word(tokens[index + 1], "EXISTS")) index += 2;
+      if (source(tokens[index])) {
+        if (!word(tokens[0], "CREATE") || tokens[index].kind !== "identifier" || tokens[index].value !== sourceDatabase) fail();
+        // 只删除可执行token；夹在声明中的普通注释、版本注释边界和空白保持原字节。
+        for (const token of tokens) replacements.set(token.start, { end: token.end, text: "" });
+        return;
+      }
+    }
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i], next = tokens[i + 1];
+      if (source(token) && (word(tokens[i - 1], "USE") || next?.value === ".")) {
+        // 原入口只支持紧邻的反引号限定名；空白/其它形态仍拒绝，不能放宽旧残余引用门禁。
+        if (next?.value === "." && token.end !== next.start) fail();
+        replace(token);
+      } else if (source(token) && (word(tokens[i - 1], "DATABASE") || word(tokens[i - 1], "SCHEMA"))) fail();
+      if (!word(token, "SQL_MODE") || next?.value !== "=" || tokens[i - 1]?.value === "@") continue;
+      const value = tokens[i + 2];
+      if (!word(tokens[0], "SET")) fail();
+      if (value?.kind === "string" && /^[A-Za-z0-9_,]*$/u.test(value.value)) {
+        const modes = new Set(value.value.toUpperCase().split(","));
+        noBackslash = modes.has("NO_BACKSLASH_ESCAPES"); ansiQuotes = modes.has("ANSI_QUOTES") || modes.has("ANSI");
+      } else if (value?.value === "@" && word(tokens[i + 3], "OLD_SQL_MODE")) restoredMode = true;
+      else fail();
+    }
+    // 复核未改写的源引用，包括版本注释里的可执行片段；字符串和普通注释没有进入引用判断。
+    for (let i = 0; i < tokens.length; i++) if (source(tokens[i]) && !replacements.has(tokens[i].start)
+      && (tokens[i + 1]?.value === "." || ["USE", "DATABASE", "SCHEMA"].some(key => word(tokens[i - 1], key)))) fail();
+  };
+  const scan = (start, end, versionBody = false) => {
+    for (let i = start; i < end;) {
+      const char = sql[i];
+      if (/\s/u.test(char)) { i++; continue; }
+      if (char === "#" || sql.startsWith("--", i) && (i + 2 === end || /[\s\x00-\x1f]/u.test(sql[i + 2]))) {
+        const newline = sql.indexOf("\n", i); i = newline < 0 ? end : Math.min(end, newline + 1); continue;
+      }
+      if (sql.startsWith("/*", i)) {
+        const close = sql.indexOf("*/", i + 2);
+        if (close < 0 || close >= end || versionBody) fail();
+        if (sql[i + 2] === "!") {
+          let body = i + 3;
+          while (body < close && /[0-9]/u.test(sql[body])) body++;
+          scan(body, close, true);
+        }
+        i = close + 2; continue;
+      }
+      const begin = i;
+      if (char === "'" || char === '"' || char === "`") {
+        const identifier = char === "`" || char === '"' && ansiQuotes;
+        let value = "", closed = false; i++;
+        while (i < end) {
+          if (sql[i] === char) {
+            if (sql[i + 1] === char) { value += char; i += 2; continue; }
+            i++; closed = true; break;
+          }
+          if (!identifier && !noBackslash && sql[i] === "\\") {
+            if (i + 1 >= end) fail();
+            value += sql.slice(i, i + 2); i += 2;
+          } else value += sql[i++];
+        }
+        if (!closed) fail();
+        statement.push({ start: begin, end: i, kind: identifier ? "identifier" : "string", value }); continue;
+      }
+      if (char === ";") { finish(); i++; continue; }
+      if (/[A-Za-z0-9_$\u0080-\uffff]/u.test(char)) {
+        while (i < end && /[A-Za-z0-9_$\u0080-\uffff]/u.test(sql[i])) i++;
+        statement.push({ start: begin, end: i, kind: "word", value: sql.slice(begin, i) });
+      } else { statement.push({ start: i, end: ++i, kind: "symbol", value: char }); }
+    }
+  };
+  scan(0, sql.length); finish();
+  let output = "", offset = 0;
+  for (const [start, change] of [...replacements].sort(([a], [b]) => a - b)) {
+    output += sql.slice(offset, start) + change.text; offset = change.end;
   }
-  return script;
+  return output + sql.slice(offset);
 }
 
 /**

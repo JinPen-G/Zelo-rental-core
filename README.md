@@ -23,6 +23,10 @@
 
 ## 核心业务能力
 
+可选跨Core完成事实从 `@rental-os/rental-core/collaboration` 的 `createRentalServiceCompletion` 消费。它仅从原 `order.settle` 成功收据生成最小事件，普通业务不依赖CRM或AI；接点、同事务交接与范围约束见[完成事实适配](src/collaboration.ts)。装配时将 `committed` 传给原 `createRentalApplication({ receiptCommitted })`，`handoff()`指向同一正式自动化实例，接收请求前完成闭包；未装配不登记事件。事件只含订单编号、完成时间与原经营空间引用，当前对象投影继续沿原空间成员、地点和数据范围。CRM业务和映射由独立消费者负责，不会依据同名或联系方式同步客户。源码接线不代表实际双Core验收已完成。
+
+该实例的 `services` 提供 `CoreServiceIdentityAuthority`、有限 `ServiceHttpOperation[]` 与出站 `WebhookConnector`，消费固定 Zelo `59c911cc9ec7adcfd8c06cb673cb3361b116c672` 后的正式合同。仅登记 `rental / order.settled / v1`，范围必须显式选订单，字段仅 `orderId/completedAt`；管理者与负责人均须当前受权，实际读取重核原经营空间、地点、数据范围、Core及原成功收据。`POST /api/integrations/services/rental/order.settled/v1` 的同源输入见 `RentalServiceCompletionReadSchema`（eventId、objectId、fields、purpose）。服务主体不转换为人类或自动化委托，原报价/资金入口明确拒绝它。`rental.completion@1` 只提供出站事实，不接收入站租赁写操作；凭据、期限、占用、签名、派发与原运输结果仍归宿主唯一服务身份/Webhook运行器。默认宿主未选装这些模块，不因返回参加者就开放路由或外发。
+
 Rental Core 按租户与经营空间（`rental-workspace`）双层边界隔离业务数据，通过正式品类能力体系天然支持 **摄影器材、露营装备、车辆载具、工程设备** 等多品类租赁场景，并支持**无 AI 常规模式**与**选装受控 AI Native / MCP 模式**两种装配形态：
 
 | 业务域 | 核心功能覆盖 | 入口导读 |

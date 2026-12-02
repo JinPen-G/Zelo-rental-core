@@ -257,7 +257,7 @@ void (() => {
     "健康检查前必须用应用账号直连克隆库，不能把进程存活当数据库健康");
   assert.match(drill, /verifiedAfterDeploy = verifyClone/u, "migrate deploy 后必须再次核对关键表和抽样数据");
   // 回滚必须是「从同一份备份恢复到另一个新库」，不得写 down migration。
-  assert.match(drill, /buildCloneDatabaseName\(target\.database, "rollback"\)/u, "回滚必须落在独立的新库上");
+  assert.match(drill, /buildCloneDatabaseName\(target\.database, "rollback", cloneStamp\)/u, "回滚必须落在独立的新库上");
   assert.match(drill, /不写 down migration/u, "回滚策略必须显式声明不写 down migration");
   for (const token of ["migrate resolve", "migrate dev"]) {
     assert.equal(drill.includes(token), false, `回滚不得改写迁移记录或走开发迁移：命中 ${token}`);
@@ -275,7 +275,7 @@ void (() => {
   assert.match(drill, /REVOKE ALL PRIVILEGES ON/u, "删库前必须回收授权——DROP DATABASE 不会清 mysql.db 的库级授权");
   assert.match(drill, /if \(keep\)[\s\S]*REVOKE ALL PRIVILEGES ON/u, "--keep 的人工清理指引也必须先给 REVOKE");
   assert.match(drill, /按设计\*\*保留\*\*供排查/u, "失败时必须保留克隆库并给出精确清理指引");
-  assert.match(drill, /本次未创建任何克隆库，无残留/u, "未创建资源时必须明确说明无残留");
+  assert.match(drill, /const remaining = created\.filter\(db => !dropped\.includes\(db\)\);\s*if \(remaining\.length\) \{[\s\S]*?\r?\n    \} else \{\s*console\.error\("  本次没有未清理的克隆库。"\);/u, "未创建资源时必须明确说明无残留");
   ok("资源边界：端口占用即失败、不停外部进程、只删本次创建且形态正确的库并先回收授权");
 
   // ============ 7. 报告必须写明演练对象与未覆盖边界 ============

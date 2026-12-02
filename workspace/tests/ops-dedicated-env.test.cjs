@@ -239,7 +239,7 @@ void (() => {
   assert.match(drillSource, /verifyClone\(\(statement\) => sql\(admin, statement\), target\.database, drill\)/u, "校验必须由内核执行");
   const coreSource = fs.readFileSync(path.join(opsDir, "restore-core.cjs"), "utf8");
   assert.match(coreSource, /可执行语句/u, "改写不彻底时必须拒绝导入，以免写回源库");
-  assert.match(coreSource, /\(\?!\[!\]\)/u, "MySQL 可执行版本注释不能被当普通注释忽略");
+  assert.match(coreSource, /if \(sql\[i \+ 2\] === "!"\) \{[\s\S]*?scan\(body, close, true\)/u, "MySQL 可执行版本注释不能被当普通注释忽略");
   // 抽样一张都没比上时必须失败：空抽样下的「行数一致」是空话。
   assert.match(coreSource, /if \(!rows\.length\)/u, "抽样表全部缺失时必须失败，不得给出空洞的通过结论");
   assert.match(coreSource, /"Tenant"/u, "抽样清单必须使用真实表名（未 @@map 的模型是 PascalCase）");

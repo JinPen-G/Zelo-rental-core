@@ -20,7 +20,7 @@ import { RentalRuleConfigInputDto } from "./config-request.dto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { EnterpriseExtensionPrice } from "./approved-extension-ports";
 import { requestFingerprint } from "@rental-os/platform-contracts/request-fingerprint";
-import { currentQuoteSource as readCurrentQuoteSource } from "./quote-access";
+import { currentQuoteSource } from "./server-quote-access";
 import type { RentalQuoteOriginalOperation, RentalRewardGrantFacts } from "./mysql-business-facts";
 import { isDeepStrictEqual } from "node:util";
 import { snapshotInspectionTemplate } from "./inspection-template-snapshot";
@@ -209,10 +209,6 @@ import {
  * 把调价计划置为 failed 并记原因，因此 catch 里必须能把它和「并发撞序号」区分开。
  */
 class StalePriceBaseError extends Error {}
-
-/** 沿原报价来源适配，身份与地点始终来自同一可信ALS。 */
-const quoteContext = { getRequestIdentity, getRequestLocationIds };
-const currentQuoteSource = (tenantId: string) => readCurrentQuoteSource(tenantId, quoteContext);
 
 interface PricedRentalLine {
   billedHours?: number;

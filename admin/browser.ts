@@ -41,6 +41,7 @@ export function createRentalBrowserAdminSession(options: RentalBrowserAdminSessi
   return {
     ...queries,
     ...transport,
+    federation: undefined,
     api,
     apiBaseURL: options.baseURL,
     loginDisplay: { apiAssetOrigin: transport.apiAssetOrigin, loadTenantBrand: publicChannel.getPublicBootstrap,
