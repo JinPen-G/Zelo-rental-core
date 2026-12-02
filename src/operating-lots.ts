@@ -35,9 +35,9 @@ export const OperatingLotSourceSchema = z.object({ acquisitionId: uuid, acquisit
   .refine(row => row.claimQuantity <= row.receivedQuantity, "原关联份额不能超过实收数量");
 export type OperatingLotSource = z.infer<typeof OperatingLotSourceSchema>;
 export const OperatingLotRootSchema = z.object({ id: uuid, tenantId: assetProfileId, workspaceId: assetProfileId,
-  quantity, source: OperatingLotSourceSchema, recordedAt: instant, recordedBy: assetProfileId }).strict()
-  .refine(row => row.quantity <= row.source.claimQuantity && Date.parse(row.recordedAt) >= Date.parse(row.source.receiptRecordedAt), "根登记数量或来源时间无效");
-export type OperatingLotRoot = z.infer<typeof OperatingLotRootSchema>;
+  quantity, claimOffset: z.number().int().min(0).max(9_999_999).optional(), source: OperatingLotSourceSchema, recordedAt: instant, recordedBy: assetProfileId }).strict()
+  .refine(row => (row.claimOffset ?? 0) + row.quantity <= row.source.claimQuantity && Date.parse(row.recordedAt) >= Date.parse(row.source.receiptRecordedAt), "根登记数量或来源时间无效");
+export type OperatingLotRoot = Omit<z.infer<typeof OperatingLotRootSchema>, "claimOffset">;
 export const OperatingLotSchema = z.object({ id: uuid, tenantId: assetProfileId, workspaceId: assetProfileId,
   revision: z.number().int().min(1).max(2), label: text(200), owner: LotOwnerSchema, itemGroupId: assetProfileId, locationId: assetProfileId,
   unit: text(191), currency: text(8), quantity, portions: z.array(LotPortionSchema).min(1).max(30),
