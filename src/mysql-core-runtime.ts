@@ -3139,6 +3139,7 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     const timestamp = now();
     const orderId = id("order");
     const unmatchedQuoteLines = new Set(quote.request.lines.map((_, index) => index));
+    const originalOrderLineIds = new Map<number, string>();
     const orderLines = input.lines.map((line) => {
       const group = this.group(inventoryState, line.itemGroupId);
       const pricingGroup = line.pricingGroupId
@@ -3156,9 +3157,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
         throw new BadRequestException("订单行的产品型号不属于报价定价分组");
       }
       const amount = rentalCharge.amount;
+      const orderLineId = id("line");
+      originalOrderLineIds.set(quoteIndex, orderLineId);
       const reservationPrecision: "group" | "exact_model" = quotedLine.reservationPrecision === "exact_model" || !pricingGroup ? "exact_model" : "group";
       return {
-        id: id("line"),
+        id: orderLineId,
         pricingGroupId: pricingGroup?.id,
         pricingGroupCode: quotedLine.pricingGroupCode ?? pricingGroup?.code,
         pricingGroupName: quotedLine.pricingGroupName ?? pricingGroup?.name,
@@ -3177,6 +3180,14 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
         note: line.note
       };
     });
+    let rentalChargeIndex = 0;
+    const originalCharges = structuredClone(quote.chargeLines);
+    for (const charge of originalCharges) {
+      if (charge.type !== "rental") continue;
+      const orderLineId = originalOrderLineIds.get(rentalChargeIndex++);
+      if (!orderLineId) throw new ConflictException("原报价租金行缺少对应订单行");
+      charge.originalOrderLineId = orderLineId;
+    }
     const reservations: RentalReservation[] = [];
     for (const line of orderLines) {
       const group = this.group(inventoryState, line.itemGroupId);
@@ -3209,7 +3220,7 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
       // PRICE-03：价格版本引用随订单固化，与 ruleSnapshot/calendarSnapshot 同理。
       priceVersionId: quote.priceVersionId, priceVersion: quote.priceVersion,
       inspectionTemplateSnapshots: structuredClone(quote.inspectionTemplateSnapshots),
-      ruleVersion: quote.ruleVersion, ruleSnapshot: structuredClone(quote.ruleSnapshot), calendarVersion: quote.calendarVersion, calendarSnapshot: structuredClone(quote.calendarSnapshot), chargeLines: structuredClone(quote.chargeLines),
+      ruleVersion: quote.ruleVersion, ruleSnapshot: structuredClone(quote.ruleSnapshot), calendarVersion: quote.calendarVersion, calendarSnapshot: structuredClone(quote.calendarSnapshot), chargeLines: originalCharges,
       // CORE-EXT-02D：能力版本快照随订单固化。在途环节的 Hook 判定都用它，
       // 因此升级或暂停能力都不改写这张已存在订单的履约规则。
       capabilitySnapshot: quote.capabilitySnapshot ? structuredClone(quote.capabilitySnapshot) : undefined,

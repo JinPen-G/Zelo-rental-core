@@ -43,10 +43,12 @@ export function OrderRentBasisPanel({ order, scopeKey, refreshOrder }: {
           { key: "net", label: t("原始净租金"), value: money(basis.net) }
         ]} />
         <p className={styles.note}>{t("依据原报价，后续变更和实际收退款见本页其他明细。")}</p>
+        {basis.lineLinkStatus === "source_conflict" && <p role="status">{t("原订单行关联不一致，暂无法确认行归属。")}</p>}
         <Table<RentBasisGroup> rowKey="targetId" dataSource={basis.groups} scroll={{ x: 680 }}
           expandable={{ expandedRowRender: group => <Table<RentBasisLine> rowKey="quoteLine" dataSource={group.lines}
             pagination={false} columns={[
               { title: t("报价行"), dataIndex: "quoteLine" },
+              { title: t("原关联订单行"), render: (_, line) => line.originalOrderLineId ?? t("待核实") },
               { title: t("数量"), dataIndex: "quantity" },
               { title: t("订单原始租金"), render: (_, line) => money(line.gross) },
               { title: t("原始净租金"), render: (_, line) => money(line.net) }

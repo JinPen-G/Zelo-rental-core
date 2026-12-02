@@ -28,7 +28,8 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
     if (await contacts.resolveWorkspaceId(tx, tenantId) !== workspaceId) throw forbidden();
     const parent = await tx.rentalOrder.findFirst({
       where: { id: orderId, tenantId, workspaceId, AND: [orderWhere()] },
-      select: { id: true, tenantId: true, workspaceId: true, quoteId: true, quoteNo: true, currency: true, updatedAt: true }
+      select: { id: true, tenantId: true, workspaceId: true, quoteId: true, quoteNo: true, currency: true, updatedAt: true,
+        lines: { select: { id: true }, take: 201, orderBy: { id: "asc" } } }
     });
     if (!parent) throw new NotFoundException("订单不存在或不可读取原始租金依据");
     if (parent.id !== orderId || parent.tenantId !== tenantId || parent.workspaceId !== workspaceId) throw forbidden();
@@ -37,7 +38,7 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
       orderUpdatedAt: parent.updatedAt.toISOString() };
     // Bound historical JSON at the storage boundary and project only the pricing fields.
     const rows = await tx.$queryRaw<{ quoteId: string; quoteNo: string; currency: string; linked: number | bigint;
-      rentalAmount: Prisma.Decimal; discountAmount: Prisma.Decimal; couponAmount: Prisma.Decimal; basis: unknown }[]>(sql`
+      rentalAmount: Prisma.Decimal; discountAmount: Prisma.Decimal; couponAmount: Prisma.Decimal; basis: unknown; orderCharges: unknown }[]>(sql`
       SELECT q.id AS quoteId, q.quoteNo, q.currency, q.rentalAmount, q.discountAmount, q.couponAmount,
         (q.categoryCode = o.categoryCode AND q.categoryVersionId <=> o.categoryVersionId
           AND q.createdAt <= o.createdAt) AS linked,
@@ -50,7 +51,8 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
         THEN JSON_OBJECT('lines', JSON_EXTRACT(q.request, '$.lines'), 'charges', q.chargeLines,
           'targetAmounts', q.rentalLineAmounts, 'plans', q.discountEvaluations,
           'coupon', q.couponEvaluation, 'members', q.membershipBenefitEvaluations)
-        ELSE JSON_OBJECT() END AS basis
+        ELSE JSON_OBJECT() END AS basis,
+        CASE WHEN OCTET_LENGTH(CAST(o.chargeLines AS CHAR)) <= 1048576 THEN o.chargeLines ELSE NULL END AS orderCharges
       FROM rental_orders AS o
       JOIN rental_quotes AS q ON q.id = o.quoteId AND q.tenantId = o.tenantId AND q.workspaceId = o.workspaceId
       WHERE o.id = ${orderId} AND o.tenantId = ${tenantId} AND o.workspaceId = ${workspaceId}
@@ -70,9 +72,14 @@ export async function readOriginalOrderRentBasis<Tx extends RentalCoreFactTransa
       try { basis = JSON.parse(basis) as unknown; }
       catch { return originalRentBasis(workspaceId, header, {}); }
     }
+    let orderCharges = row.orderCharges;
+    if (typeof orderCharges === "string") {
+      try { orderCharges = JSON.parse(orderCharges) as unknown; }
+      catch { orderCharges = null; }
+    }
     return originalRentBasis(workspaceId, header, {
       ...(basis && typeof basis === "object" ? basis : {}),
       rentalAmount: Number(row.rentalAmount), discountAmount: Number(row.discountAmount), couponAmount: Number(row.couponAmount)
-    });
+    }, orderCharges, parent.lines.length <= 200 ? parent.lines.map(line => line.id) : []);
   }, { isolationLevel: "RepeatableRead" });
 }
