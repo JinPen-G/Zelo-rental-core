@@ -14,6 +14,7 @@ const actions: Record<string, string> = { preassign: "预分配", lock: "锁定�
   exception: "分配异常", exception_resolved: "分配异常解除", order_change_partial_cancel: "订单部分取消" };
 const pickupBases: Record<string, string> = { direct_handover: "原直接交付", inspection: "原领取检查交付",
   carrier_signature: "原承运签收", exchange: "原换货交付" };
+const possessionLabels = { missing: "待核实", conflict: "原持有记录冲突", open: "实际持有尚未结束", closed: "已核对实际持有区间" } as const;
 export function AssetRentalLineagePanel(context: RentalCatalogPageContext & { assetId: string; timeZone: string }) {
   const { api, assetId, scopeKey, currentScopeKey, timeZone } = context, host = useCorePageHost(), { t, locale } = useLocale();
   const active = useRef(false), live = useRef({ host, assetId, scopeKey }); live.current = { host, assetId, scopeKey };
@@ -74,7 +75,13 @@ export function AssetRentalLineagePanel(context: RentalCatalogPageContext & { as
           { key: "pickup-batch", label: t("原领取批次号"), value: row.pickupReceipt?.batchId ?? t("待核实") },
           { key: "exchange", label: t("原换货引用"), value: row.exchangeId ?? "—" },
           { key: "returned", label: t("原归还实收时间"), value: format(row.returnReceipt?.returnedAt ?? null) },
-          { key: "batch", label: t("原归还批次号"), value: row.returnReceipt?.batchId ?? t("待核实") }
+          { key: "batch", label: t("原归还批次号"), value: row.returnReceipt?.batchId ?? t("待核实") },
+          { key: "possession", label: t("客户实际持有"), value: row.possession?.status === "closed"
+            ? <>{format(row.possession.startAt)} — {format(row.possession.endAt)}</>
+            : t(possessionLabels[row.possession?.status ?? "missing"]) },
+          ...(row.possession?.endSource?.kind === "carrier_handoff" ? [
+            { key: "possession-end", label: t("持有终点依据"), value: t("已核验的客户交寄") }
+          ] : [])
         ]} />)}</ListSection>
         <ListSection title={t("原分配变更")}><Table rowKey="id" dataSource={detail.changes} pagination={{ pageSize: 10 }} scroll={{ x: 480 }} columns={[
           { title: t("原事件号"), dataIndex: "id" },
