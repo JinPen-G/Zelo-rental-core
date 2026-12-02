@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ZELO_COMMIT: 52cd6fb73a9df9d18d390f1ac6560ebdb2d3c051
+  ZELO_COMMIT: bddce25589977c3dc2d2f2d1f16eb76331065b27
   CRM_COMMIT: a8f92bac065f40810d94ee0a5d898910b4438794
 
 jobs:
