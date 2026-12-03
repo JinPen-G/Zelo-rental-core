@@ -15,6 +15,8 @@ import type {
   ManageRentalAllocationRequest,
   OrderRentBasis,
   OrderExchangeRentAdjustments,
+  ConfirmedExchangeRentAttribution,
+  ExchangeRentAttributionPreview,
   PartialReturnRentalOrderRequest,
   PreviewRentalOrderChangeRequest,
   RecordRentalInspectionExceptionCustomerResponseRequest,
@@ -114,6 +116,10 @@ orderPage: (params: RentalOrderListQuery = {}, options?: ReadOptions) => request
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution`, readOptions(options)),
     originalExchangeRentAdjustments: (id: string, options?: ReadOptions) => request<OrderExchangeRentAdjustments>(
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/exchange-adjustments`, readOptions(options)),
+    confirmedExchangeRentAttributions: (id: string, options?: ReadOptions) => request<ConfirmedExchangeRentAttribution[]>(
+      `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/exchange-attributions`, readOptions(options)),
+    previewExchangeRentAttribution: (id: string, exchangeId: string, options?: ReadOptions) => request<ExchangeRentAttributionPreview>(
+      `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/exchange-attributions/${encodeURIComponent(exchangeId)}/preview`, readOptions(options)),
     confirmedOriginalRentCash: (id: string, options?: ReadOptions) => request<ConfirmedRentCash>(
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/cash`, readOptions(options)),
     carrierShipmentEvents: (id: string, options?: ReadOptions) => request<RentalCarrierShipmentEvent[]>(`/rental/v1/orders/${id}/carrier-shipment/events`, readOptions(options)),

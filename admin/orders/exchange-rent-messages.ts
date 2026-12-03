@@ -1,0 +1,33 @@
+import type { AdminMessages } from "@rental-os/platform-admin/locale";
+
+export const rentalExchangeRentMessages: AdminMessages = {
+  "请选择原换货": "Select the original exchange",
+  "选择原换货": "Select an exchange",
+  "原换货归属结果待核，请查询原操作": "The exchange attribution result is unknown. Check the original operation.",
+  "换货租金逐件归属已确认": "Exchange rent attribution has been confirmed.",
+  "另一个页面正在办理换货费用归属": "Another page is handling this exchange attribution.",
+  "原费用依据已变化，请重新准备": "The original fee evidence has changed. Prepare it again.",
+  "换货租金逐件追加归属": "Additional exchange rent attribution",
+  "核对原换货归属操作": "Check the original attribution operation",
+  "原费用期间": "Original fee period",
+  "实际计租小时": "Actual chargeable hours",
+  "追加归属金额": "Attributed adjustment",
+  "确认换货逐件归属": "Confirm exchange attribution",
+  "原换货归属尚不能确认": "Exchange attribution cannot be confirmed yet",
+  "确认换货租金逐件追加归属": "Confirm additional exchange rent attribution",
+  "按原已入账租金差额和实际计租时长冻结归属；服务费单列，确认不执行退款。": "Freeze the posted rent difference using actual chargeable duration. Service fees remain separate; confirmation does not issue a refund.",
+  "原换货计价依据尚未核实": "The original exchange pricing evidence is unverified.",
+  "原换货入账依据尚未核实": "The original posted exchange fee is unverified.",
+  "混合费用部分核减尚未明确租金归属": "A partial reduction of mixed fees has no confirmed rent breakdown.",
+  "原换货计租期间尚未核实": "The original exchange chargeable period is unverified.",
+  "原报价行尚未关联": "The original quote line is not linked.",
+  "原租金净额尚未核实": "The original net rent is unverified.",
+  "当前缺少逐件资源依据": "Individual asset evidence is unavailable.",
+  "实际交接尚未完成": "Actual handover and return are not complete.",
+  "原计租期间尚未核实": "The original chargeable period is unverified.",
+  "实际资产区间尚未核实": "Actual asset possession intervals are unverified.",
+  "当前不能读取完整资产范围": "The full asset scope is not currently readable.",
+  "原核减仍待审核": "The original reduction is awaiting review.",
+  "原换货费用未入账": "The original exchange fee has not been posted.",
+  "原换货没有租金差额": "The original exchange has no rent difference."
+};

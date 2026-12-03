@@ -6,6 +6,7 @@ import { useLocale } from "@rental-os/platform-admin/locale";
 import { ListSection, Table } from "@rental-os/platform-admin/ui";
 import { rentalOrderSessionIdentity, useRentalOrderContext } from "./page-context";
 import { OrderMoney } from "./OrderDetailSummary";
+import { OrderExchangeRentAttributionPanel } from "./OrderExchangeRentAttributionPanel";
 
 const reasons = {
   original_basis_unverified: "换货原计价依据待核",
@@ -34,13 +35,12 @@ export function OrderExchangeRentAdjustmentsPanel({ order, scopeKey, refreshOrde
   });
   if (!canRead) return null;
   const value = query.isFetching || query.isError ? undefined : query.data;
-  if (value?.adjustments.length === 0) return null;
   const refresh = async () => {
     const fresh = await refreshOrder();
     if (fresh?.id === order.id && fresh.updatedAt === order.updatedAt) await query.refetch({ throwOnError: true });
   };
   const money = (amount: number) => <OrderMoney value={amount} currency={value?.currency} />;
-  return <ListSection title={t("换货后的租金与服务费调整")}>
+  return <><ListSection title={t("换货后的租金与服务费调整")}>
     <QueryState loading={query.isFetching || query.isLoading} error={query.error} onRetry={refresh}>
       {value && <Table rowKey="exchangeId" dataSource={value.adjustments} pagination={{ pageSize: 10 }} scroll={{ x: 850 }} columns={[
         { title: t("原换货编号"), dataIndex: "exchangeId" },
@@ -55,5 +55,5 @@ export function OrderExchangeRentAdjustmentsPanel({ order, scopeKey, refreshOrde
         { title: t("费用确认时间"), render: (_, row) => row.status === "posted" ? row.recordedAt : "—" }
       ]} />}
     </QueryState>
-  </ListSection>;
+  </ListSection><OrderExchangeRentAttributionPanel order={order} scopeKey={scopeKey} adjustments={value} refreshOrder={refreshOrder} /></>;
 }

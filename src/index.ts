@@ -17,6 +17,7 @@ export { RENTAL_REVENUE_CONFIRM, type ConfirmedRent, type ConfirmRentInput, type
 export { RENT_CASH_FINANCE_READ, type ConfirmedRentCash } from "./confirmed-rent-cash";
 export { RENT_CASH_RECONCILE, type RentCashCommand, type RentCashReceipt, type RentCashReconciliation } from "./rent-cash-reconciliation";
 export type { OrderExchangeRentAdjustments } from "./exchange-rent-adjustment";
+export * from "./exchange-rent-attribution";
 export * from "./work-order-costs";
 export type { OperatingLotCostRow, OperatingLotCosts } from "./operating-lot-costs";
 export * from "./acquisition-evidence";
