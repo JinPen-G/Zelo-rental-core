@@ -5,6 +5,7 @@ import { RENTAL_REVENUE_CONFIRM } from "./order-rent-confirmation";
 import { RENT_CASH_FINANCE_READ, RENT_CASH_PENDING } from "./confirmed-rent-cash";
 import { RENT_CASH_ENTRY_LIMIT, RENT_CASH_RECONCILE } from "./rent-cash-reconciliation";
 import { EXCHANGE_ATTRIBUTION_PENDING, EXCHANGE_RENT_METHOD } from "./exchange-rent-attribution";
+import { EXTENSION_RENT_METHOD, EXTENSION_RENT_PENDING } from "./extension-rent-attribution";
 
 const id: SchemaObject = { type: "string" };
 const amount: SchemaObject = { type: "number", minimum: 0, multipleOf: 0.01 };
@@ -148,7 +149,56 @@ ORDER_RENT_CONFIRMATION_SCHEMAS.ExchangeRentReceipt = { oneOf: [
   object({ status: { type: "string", enum: ["rejected"] }, orderId: id, exchangeId: id, operationId: operation, message: reason })
 ] };
 const confirmation = "/api/rental/v1/orders/{id}/original-rent-attribution";
+const extensionSource = object({
+  extensionId: id, sequence: count, mode: { type: "string", enum: ["incremental", "original_total"] },
+  feeStartAt: instant, feeEndAt: instant, effectiveAt: instant, feeRecordedAt: instant,
+  rentalDelta: signedAmount, serviceDelta: signedAmount, fulfillmentDelta: signedAmount, totalDelta: signedAmount,
+  chargeCodes: { type: "array", maxItems: 1000, items: id },
+  lines: { type: "array", maxItems: 200, items: object({ quoteLine: count, orderLineId: id,
+    amount: { ...signedAmount, nullable: true }, timeBased: { type: "boolean" } }) }
+});
+const extensionHeader = { orderId: id, orderUpdatedAt: instant, extensionId: id, currency: id };
+const extensionLines: SchemaObject = { type: "array", minItems: 1, maxItems: 200, items: object({
+  quoteLine: count, orderLineId: id, amount: signedAmount,
+  assets: { type: "array", minItems: 1, maxItems: 400, items: signedShare }
+}) };
+ORDER_RENT_CONFIRMATION_SCHEMAS.OrderExtensionRentSources = object({ orderId: id, orderUpdatedAt: instant, currency: id,
+  extensions: { type: "array", maxItems: 100, items: { oneOf: [
+    object({ extensionId: id, sequence: count, status: { type: "string", enum: ["inactive"] },
+      originalStatus: { type: "string", enum: ["pending_payment", "cancelled", "expired"] } }),
+    object({ extensionId: id, sequence: count, status: { type: "string", enum: ["pending"] },
+      reason: { type: "string", enum: [...EXTENSION_RENT_PENDING] } }),
+    object({ extensionId: id, sequence: count, status: { type: "string", enum: ["awaiting_review", "not_posted"] } }),
+    object({ extensionId: id, sequence: count, status: { type: "string", enum: ["available"] }, source: extensionSource })
+  ] } }
+});
+ORDER_RENT_CONFIRMATION_SCHEMAS.ExtensionRentAttributionPreview = { oneOf: [
+  object({ ...extensionHeader, status: { type: "string", enum: ["pending"] }, reason: { type: "string", enum: [...EXTENSION_RENT_PENDING] } }),
+  object({ ...extensionHeader, status: { type: "string", enum: ["inactive", "awaiting_review", "not_posted", "not_required"] } }),
+  object({ ...extensionHeader, status: { type: "string", enum: ["preview"] }, method: { type: "string", enum: [EXTENSION_RENT_METHOD] },
+    previewToken: token, sourceDigest: token, source: extensionSource, lines: extensionLines })
+] };
+ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmedExtensionRentAttributions = { type: "array", maxItems: 100, items: object({
+  orderId: id, quoteId: id, orderUpdatedAt: instant, currency: id, method: { type: "string", enum: [EXTENSION_RENT_METHOD] },
+  previewToken: token, sourceDigest: token, source: extensionSource, lines: extensionLines, recordedAt: instant, actorId: id, operationId: operation, reason
+}) };
+ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmExtensionRentInput = ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmExchangeRentInput;
+ORDER_RENT_CONFIRMATION_SCHEMAS.ExtensionRentReceipt = { oneOf: [
+  object({ status: { type: "string", enum: ["unknown"] } }),
+  object({ status: { type: "string", enum: ["committed"] }, orderId: id, extensionId: id, operationId: operation, previewToken: token }),
+  object({ status: { type: "string", enum: ["rejected"] }, orderId: id, extensionId: id, operationId: operation, message: reason })
+] };
 export const ORDER_RENT_CONFIRMATION_OPERATIONS: ContractOperation[] = [
+  { method: "get", path: confirmation + "/extension-attributions/sources", tag: "RentalCore", operationId: "originalExtensionRentSources",
+    summary: "核对原续租生效、净租金分项及实际费用账，待审核减不提前扣减", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "OrderExtensionRentSources" },
+  { method: "get", path: confirmation + "/extension-attributions", tag: "RentalCore", operationId: "confirmedExtensionRentAttributions",
+    summary: "按当前原订单和资产范围读取已确认续租归属", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ConfirmedExtensionRentAttributions" },
+  { method: "get", path: confirmation + "/extension-attributions/{extensionId}/preview", tag: "RentalCore", operationId: "previewExtensionRentAttribution",
+    summary: "按原续租费用期间与完整实际区间准备逐件归属", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ExtensionRentAttributionPreview" },
+  { method: "post", path: confirmation + "/extension-attributions/{extensionId}/confirm", tag: "RentalCore", operationId: "confirmExtensionRentAttribution",
+    summary: "原事务复核并冻结续租净租金、实际权重及尾差，非租金单列", permissions: [RENTAL_REVENUE_CONFIRM], requestSchema: "ConfirmExtensionRentInput", responseSchema: "ExtensionRentReceipt" },
+  { method: "get", path: confirmation + "/extension-attributions/operations/{operationId}", tag: "RentalCore", operationId: "extensionRentAttributionReceipt",
+    summary: "独立于 Pro 开通核本人原续租归属收据，保留当前对象授权", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ExtensionRentReceipt" },
   { method: "get", path: confirmation + "/exchange-attributions", tag: "RentalCore", operationId: "confirmedExchangeRentAttributions",
     summary: "按当前订单和资产范围读取已确认的换货费用归属", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ConfirmedExchangeRentAttributions" },
   { method: "get", path: confirmation + "/exchange-attributions/{exchangeId}/preview", tag: "RentalCore", operationId: "previewExchangeRentAttribution",

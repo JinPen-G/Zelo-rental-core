@@ -107,6 +107,7 @@ import { RentalAssetOperatingProfileApplication } from "./asset-operating-profil
 import { RentalWorkOrderCostApplication } from "./work-order-cost-application";
 import { RentalOrderRentConfirmationApplication } from "./order-rent-confirmation-application";
 import { RentalExchangeRentAttributionApplication } from "./exchange-rent-attribution-application";
+import { RentalExtensionRentAttributionApplication } from "./extension-rent-attribution-application";
 import { RentalRentCashReconciliationApplication } from "./rent-cash-reconciliation-application";
 import { RentalReceiptCostApplication } from "./receipt-cost-application";
 import type { ReceiptCostAction } from "./receipt-costs";
@@ -1351,6 +1352,26 @@ export class RentalCoreController {
   @Get("orders/:id/original-rent-attribution/cash")
   confirmedOriginalRentCash(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.service.confirmedOriginalRentCash(req.user.tenantId, id);
+  }
+  @Get("orders/:id/original-rent-attribution/extension-attributions/sources")
+  originalExtensionRentSources(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.originalExtensionRentSources(req.user.tenantId, id);
+  }
+  @Get("orders/:id/original-rent-attribution/extension-attributions")
+  confirmedExtensionRentAttributions(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.confirmedExtensionRentAttributions(req.user.tenantId, id);
+  }
+  @Get("orders/:id/original-rent-attribution/extension-attributions/:extensionId/preview")
+  previewExtensionRentAttribution(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("extensionId") extensionId: string) {
+    return this.service.previewExtensionRentAttribution(req.user.tenantId, id, extensionId);
+  }
+  @Post("orders/:id/original-rent-attribution/extension-attributions/:extensionId/confirm")
+  confirmExtensionRentAttribution(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("extensionId") extensionId: string, @Body() body: unknown) {
+    return new RentalExtensionRentAttributionApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, extensionId, body);
+  }
+  @Get("orders/:id/original-rent-attribution/extension-attributions/operations/:operationId")
+  extensionRentAttributionReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string) {
+    return new RentalExtensionRentAttributionApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, operationId);
   }
   @Get("orders/:id/original-rent-attribution/exchange-adjustments")
   originalExchangeRentAdjustments(@Req() req: AuthenticatedRequest, @Param("id") id: string) {

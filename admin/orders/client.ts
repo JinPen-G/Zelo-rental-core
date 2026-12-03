@@ -17,6 +17,9 @@ import type {
   OrderExchangeRentAdjustments,
   ConfirmedExchangeRentAttribution,
   ExchangeRentAttributionPreview,
+  OrderExtensionRentSources,
+  ConfirmedExtensionRentAttribution,
+  ExtensionRentAttributionPreview,
   PartialReturnRentalOrderRequest,
   PreviewRentalOrderChangeRequest,
   RecordRentalInspectionExceptionCustomerResponseRequest,
@@ -120,6 +123,12 @@ orderPage: (params: RentalOrderListQuery = {}, options?: ReadOptions) => request
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/exchange-attributions`, readOptions(options)),
     previewExchangeRentAttribution: (id: string, exchangeId: string, options?: ReadOptions) => request<ExchangeRentAttributionPreview>(
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/exchange-attributions/${encodeURIComponent(exchangeId)}/preview`, readOptions(options)),
+    originalExtensionRentSources: (id: string, options?: ReadOptions) => request<OrderExtensionRentSources>(
+      `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/extension-attributions/sources`, readOptions(options)),
+    confirmedExtensionRentAttributions: (id: string, options?: ReadOptions) => request<ConfirmedExtensionRentAttribution[]>(
+      `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/extension-attributions`, readOptions(options)),
+    previewExtensionRentAttribution: (id: string, extensionId: string, options?: ReadOptions) => request<ExtensionRentAttributionPreview>(
+      `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/extension-attributions/${encodeURIComponent(extensionId)}/preview`, readOptions(options)),
     confirmedOriginalRentCash: (id: string, options?: ReadOptions) => request<ConfirmedRentCash>(
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/cash`, readOptions(options)),
     carrierShipmentEvents: (id: string, options?: ReadOptions) => request<RentalCarrierShipmentEvent[]>(`/rental/v1/orders/${id}/carrier-shipment/events`, readOptions(options)),

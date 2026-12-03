@@ -69,6 +69,8 @@ export function rentalAiExtensionPrerequisites(release: CorePlatformDataCapabili
     rental: { ...prerequisites.rental, minInclusive: "0.1.10", maxExclusive: "0.1.11" } } as const;
   if (rentalDataVersion === "0.1.11") return { ...prerequisites,
     rental: { ...prerequisites.rental, minInclusive: "0.1.11", maxExclusive: "0.1.12" } } as const;
+  if (rentalDataVersion === "0.1.16") return { ...prerequisites,
+    rental: { ...prerequisites.rental, minInclusive: "0.1.16", maxExclusive: "0.1.17" } } as const;
   if (rentalDataVersion === "0.1.15") return { ...prerequisites,
     rental: { ...prerequisites.rental, minInclusive: "0.1.15", maxExclusive: "0.1.16" } } as const;
   if (rentalDataVersion === "0.1.14") return { ...prerequisites,

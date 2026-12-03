@@ -1,0 +1,31 @@
+import type { AdminMessages } from "@rental-os/platform-admin/locale";
+
+export const rentalExtensionRentMessages: AdminMessages = {
+  "原续租计价依据尚未核实": "The original extension pricing evidence is unverified.",
+  "原续租入账依据尚未核实": "The original posted extension fee is unverified.",
+  "原续租计租期间尚未核实": "The original extension chargeable period is unverified.",
+  "原续租尚未生效": "The original extension is not effective.",
+  "原续租待补款": "The original extension is awaiting payment.",
+  "原续租已取消": "The original extension was cancelled.",
+  "原续租已过期": "The original extension expired.",
+  "原续租费用未入账": "The original extension fee has not been posted.",
+  "原续租没有租金差额": "The original extension has no rent difference.",
+  "请选择原续租": "Select the original extension.",
+  "原续租归属结果待核，请查询原操作": "The extension attribution result is unknown. Check the original operation.",
+  "续租租金逐件归属已确认": "Extension rent attribution has been confirmed.",
+  "另一个页面正在办理续租费用归属": "Another page is handling this extension attribution.",
+  "续租原费用与逐件归属": "Original extension fees and asset attribution",
+  "核对原续租归属操作": "Check the original extension attribution operation",
+  "原续租编号": "Original extension ID",
+  "原续租费用已核实": "The original extension fee is verified",
+  "计价口径": "Pricing basis",
+  "独立新增租期": "Independent additional period",
+  "原版本整单重算": "Full-period repricing using the original version",
+  "履约费用调整": "Fulfillment fee adjustment",
+  "已确认续租编号": "Confirmed extension ID",
+  "选择原续租": "Select an extension",
+  "确认续租逐件归属": "Confirm extension attribution",
+  "原续租归属尚不能确认": "Extension attribution cannot be confirmed yet",
+  "确认续租租金逐件归属": "Confirm extension rent attribution",
+  "只确认原已入账净租金的经营归属，服务与履约费用单列；不执行收费或退款。": "Confirm operating attribution of the original posted net rent only. Service and fulfillment fees stay separate; no charge or refund is executed."
+};
