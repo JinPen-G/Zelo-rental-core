@@ -2039,6 +2039,18 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     return this.factStore.confirmedOriginalRentCash(tenantId, id,
       (tenant, workspace, order, tx) => funding.readOrderExplanationFacts(tenant, workspace, order, tx));
   }
+  reconcileOriginalRentCash(tenantId: string, id: string, input: import("./rent-cash-reconciliation").RentCashCommand, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    const funding = this.funding;
+    if (!tx || !this.factStore.reconcileOriginalRentCash || !funding) throw new ServiceUnavailableException("原资金归属事务未装配");
+    return this.factStore.reconcileOriginalRentCash(tenantId, id, input, tx,
+      (tenant, workspace, order, sourceTx) => funding.readOrderExplanationFacts(tenant, workspace, order, sourceTx));
+  }
+  verifyRentCashReceipt(tenantId: string, id: string, receipt?: Extract<import("./rent-cash-reconciliation").RentCashReceipt, { status: "committed" }>) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.verifyRentCashReceipt) throw new ServiceUnavailableException("原资金归属操作暂不可读");
+    return this.factStore.verifyRentCashReceipt(tenantId, id, receipt);
+  }
   confirmOriginalRent(tenantId: string, id: string, input: import("./order-rent-confirmation").ConfirmRentInput, tx: TTransaction) {
     this.workspaceOf(tenantId);
     if (!tx || !this.factStore.confirmOriginalRent) throw new ServiceUnavailableException("原租金分摊确认事务未装配");

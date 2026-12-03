@@ -1,6 +1,8 @@
 import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { RentalOrder } from "./contracts";
+import { randomUUID } from "node:crypto";
+import { sumMoney } from "./money";
 import { join, sqltag as sql } from "@prisma/client/runtime/library";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./industry-entitlements";
@@ -8,6 +10,12 @@ import { decodePossessionJson } from "./mysql-asset-possession";
 import { orderRentScope, readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
 import { confirmedRentSchema, RENTAL_REVENUE_CONFIRM, type ConfirmedRent, type ConfirmRentInput } from "./order-rent-confirmation";
 import { confirmedRentCash, RENT_CASH_FINANCE_READ, type OrderFundingCashSource } from "./confirmed-rent-cash";
+
+import { reconcileRentCash, RENT_CASH_ENTRY_LIMIT, RENT_CASH_RECONCILE, rentCashEntrySchema,
+  type RentCashCommand, type RentCashEntry, type RentCashReceipt } from "./rent-cash-reconciliation";
+
+export type ReadOrderFunding<Tx> = (tenantId: string, workspaceId: string, orderId: string, tx: Tx) => Promise<OrderFundingCashSource>;
+type ReadOrder<Tx> = (tenantId: string, orderId: string, tx: Tx) => Promise<RentalOrder | undefined>;
 
 export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTransaction> {
   constructor(private readonly store: RentalCoreFactStorage<Tx>, private readonly contacts: RentalCoreFactContacts<Tx>,
@@ -67,30 +75,146 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     const read = async (tx: Tx) => {
       await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId: scope.workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
       await this.assertOrder(tx, tenantId, scope.workspaceId, orderId);
-      const rows = await this.load(tx, tenantId, scope.workspaceId, orderId);
-      const ids = [...new Set(rows.flatMap(row => row.assets.map(asset => asset.assetId)))];
-      const visible = await this.visibleIds(tx, tenantId, scope.workspaceId, ids);
+      const { visible } = await this.visibleRecords(tx, tenantId, scope.workspaceId, orderId);
       scope.assertCurrent();
-      return rows.filter(row => row.assets.every(asset => visible.has(asset.assetId)));
+      return visible;
     };
     return existingTx ? read(existingTx) : this.store.$transaction(read, { isolationLevel: "RepeatableRead" });
   }
 
+  private async visibleRecords(tx: Tx, tenantId: string, workspaceId: string, orderId: string) {
+    const rows = await this.load(tx, tenantId, workspaceId, orderId);
+    const ids = [...new Set(rows.flatMap(row => row.assets.map(asset => asset.assetId)))];
+    const visibleIds = await this.visibleIds(tx, tenantId, workspaceId, ids);
+    const visible = rows.filter(row => row.assets.every(asset => visibleIds.has(asset.assetId)));
+    return { visible, complete: visible.length === rows.length };
+  }
+
   async cash(tenantId: string, orderId: string,
-    readFunding: (tenantId: string, workspaceId: string, orderId: string, tx: Tx) => Promise<OrderFundingCashSource>,
-    readOrder: (tenantId: string, orderId: string, tx: Tx) => Promise<RentalOrder | undefined>) {
+    readFunding: ReadOrderFunding<Tx>, readOrder: ReadOrder<Tx>) {
     const scope = orderRentScope(this.contacts, tenantId, orderId), { workspaceId } = scope;
-    if (!RENT_CASH_FINANCE_READ.some(scope.has)) throw scope.forbidden();
+    if (!RENT_CASH_FINANCE_READ.some(scope.has) || (!scope.has("rental-core:asset:view") && !scope.has("rental-core:asset:manage")))
+      throw scope.forbidden();
     return this.store.$transaction(async tx => {
-      const frozen = await this.confirmed(tenantId, orderId, tx);
-      const order = await readOrder(tenantId, orderId, tx);
-      if (!order || order.id !== orderId || order.tenantId !== tenantId) throw new NotFoundException("订单不存在或当前不可读");
-      const funding = await readFunding(tenantId, workspaceId, orderId, tx);
-      if (funding.tenantId !== tenantId || funding.workspaceId !== workspaceId || funding.orderId !== orderId
-        || funding.currency !== order.currency || funding.sourceOrderUpdatedAt !== order.updatedAt)
-        throw new ConflictException("原资金和归集的订单修订无法核对");
+      await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+      await this.assertOrder(tx, tenantId, workspaceId, orderId);
+      const { visible, complete } = await this.visibleRecords(tx, tenantId, workspaceId, orderId);
+      const cash = await this.cashSnapshot(tx, tenantId, workspaceId, orderId, visible, readFunding, readOrder, complete);
       scope.assertCurrent();
-      return confirmedRentCash(order, frozen, funding);
+      return cash;
+    }, { isolationLevel: "RepeatableRead" });
+  }
+
+
+  private async cashEntries(tx: Tx, tenantId: string, workspaceId: string, orderId: string, entryId?: string) {
+    const rows = await tx.$queryRaw<{ sequence: number | bigint; entryId: string; quoteLine: number | bigint; body: unknown }[]>(sql`
+      SELECT sequence,entryId,quoteLine,CASE WHEN OCTET_LENGTH(CAST(body AS CHAR))<=4096 THEN body ELSE NULL END AS body
+      FROM rental_rent_cash_reconciliation WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND orderId=${orderId}
+      ${entryId === undefined ? sql`` : sql`AND entryId=${entryId}`}
+      ORDER BY sequence LIMIT ${RENT_CASH_ENTRY_LIMIT + 1}`);
+    if (rows.length > RENT_CASH_ENTRY_LIMIT) throw new ServiceUnavailableException("原现金归属履历超过核对范围");
+    return rows.map(row => {
+      const parsed = rentCashEntrySchema.safeParse(decodePossessionJson(row.body));
+      if (!parsed.success || parsed.data.id !== row.entryId || parsed.data.sequence !== Number(row.sequence)
+        || parsed.data.quoteLine !== Number(row.quoteLine)) throw new ServiceUnavailableException("原现金归属履历无法核对");
+      return parsed.data;
+    });
+  }
+
+  private async cashSnapshot(tx: Tx, tenantId: string, workspaceId: string, orderId: string, frozen: ConfirmedRent[],
+    readFunding: ReadOrderFunding<Tx>, readOrder: ReadOrder<Tx>, complete = true) {
+    const order = await readOrder(tenantId, orderId, tx);
+    if (!order || order.id !== orderId || order.tenantId !== tenantId) throw new NotFoundException("订单不存在或当前不可读");
+    const funding = await readFunding(tenantId, workspaceId, orderId, tx);
+    if (funding.tenantId !== tenantId || funding.workspaceId !== workspaceId || funding.orderId !== orderId
+      || funding.currency !== order.currency || funding.sourceOrderUpdatedAt !== order.updatedAt)
+      throw new ConflictException("原资金和归集的订单修订无法核对");
+    const cash = confirmedRentCash(order, frozen, funding);
+    const entries = await this.cashEntries(tx, tenantId, workspaceId, orderId);
+    const direct = cash.totals && sumMoney(cash.sources.filter(row => row.action !== "refund").map(row => row.amount)) === cash.totals.collected
+      && sumMoney(cash.sources.filter(row => row.action === "refund").map(row => row.amount)) === cash.totals.refunded
+      && cash.totals.refunded <= cash.totals.collected && sumMoney([cash.totals.collected, -cash.totals.refunded]) === cash.totals.net;
+    if (entries.length && entries.some(row => !frozen.some(line => line.quoteLine === row.quoteLine)))
+      throw new ForbiddenException("原现金归属包含当前不可读取的资产");
+    if (!direct || !frozen.length) {
+      if (entries.length) throw new ConflictException("原资金依据暂无法核对，请刷新后核对原履历");
+      return cash;
+    }
+    if (!entries.length && (cash.status === "attributed" || !complete)) return cash;
+    const reconciliation = reconcileRentCash(frozen, cash.sources, entries);
+    if (!reconciliation) throw new ConflictException("原现金归属金额与履历无法核对");
+    return { orderId: cash.orderId, orderUpdatedAt: cash.orderUpdatedAt, observedAt: cash.observedAt, currency: cash.currency,
+      sources: cash.sources, totals: cash.totals, status: "pending" as const,
+      reason: cash.status === "pending" ? cash.reason : "mixed_or_unlinked" as const,
+      reconciliation: { ...reconciliation, canAllocate: complete && entries.filter(row => row.kind === "allocate").length < RENT_CASH_ENTRY_LIMIT / 2,
+        canReverse: complete } };
+  }
+
+  async reconcileCash(tenantId: string, orderId: string, input: RentCashCommand, tx: Tx,
+    readFunding: ReadOrderFunding<Tx>, readOrder: ReadOrder<Tx>) {
+    const scope = orderRentScope(this.contacts, tenantId, orderId), { workspaceId } = scope;
+    if (!scope.has(RENT_CASH_RECONCILE) || (!scope.has("rental-core:asset:view") && !scope.has("rental-core:asset:manage"))) throw scope.forbidden();
+    await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
+    await this.lockOrder(tenantId, orderId, tx);
+    await this.assertOrder(tx, tenantId, workspaceId, orderId);
+    const frozen = await this.load(tx, tenantId, workspaceId, orderId);
+    const ids = [...new Set(frozen.flatMap(line => line.assets.map(asset => asset.assetId)))].sort();
+    for (let offset = 0; offset < ids.length; offset += 400) {
+      const batch = ids.slice(offset, offset + 400);
+      const locked = await tx.$queryRaw<{ id: string }[]>(sql`
+        SELECT id FROM rental_assets WHERE tenantId=${tenantId} AND workspaceId=${workspaceId}
+          AND id IN (${join(batch)}) ORDER BY id FOR SHARE`);
+      if (locked.length !== batch.length || locked.some(row => !batch.includes(row.id))) throw scope.forbidden();
+    }
+    const visible = await this.visibleIds(tx, tenantId, workspaceId, ids);
+    if (ids.some(id => !visible.has(id))) throw scope.forbidden();
+    const cash = await this.cashSnapshot(tx, tenantId, workspaceId, orderId, frozen, readFunding, readOrder);
+    const sheet = cash.reconciliation;
+    if (!sheet || cash.orderUpdatedAt !== input.orderUpdatedAt || sheet.entries.length !== input.expectedSequence)
+      throw new ConflictException("资金归属依据已变化，请刷新原订单");
+    if (sheet.entries.length >= RENT_CASH_ENTRY_LIMIT || input.kind === "allocate"
+      && sheet.entries.filter(row => row.kind === "allocate").length >= RENT_CASH_ENTRY_LIMIT / 2)
+      throw new ConflictException("原资金归属履历已到核对上限");
+    const common = { id: randomUUID(), sequence: sheet.entries.length + 1, actorId: scope.actorId,
+      operationId: input.operationId, reason: input.reason, recordedAt: new Date().toISOString() };
+    let entry: RentCashEntry;
+    if (input.kind === "allocate") {
+      const event = cash.sources.find(row => row.id === input.eventId);
+      if (!event) throw new ConflictException("当前缺少可核对的原资金流水");
+      entry = { ...common, kind: input.kind, quoteLine: input.quoteLine, eventId: event.id,
+        eventAt: event.at, eventAmount: event.amount, action: event.action, amount: input.amount, evidence: input.evidence };
+    } else {
+      const prior = sheet.entries.find(row => row.id === input.allocationId && row.kind === "allocate");
+      if (!prior) throw new ConflictException("当前缺少可撤销的原归属");
+      entry = { ...common, kind: input.kind, allocationId: prior.id, quoteLine: prior.quoteLine,
+        eventId: prior.eventId, amount: prior.amount };
+    }
+    if (!reconcileRentCash(frozen, cash.sources, [...sheet.entries, entry]))
+      throw new ConflictException("归属超出原流水、租金行或已归属实收，或原归属已经撤销");
+    await this.assertOrder(tx, tenantId, workspaceId, orderId);
+    scope.assertCurrent();
+    const written = await tx.$executeRaw(sql`
+      INSERT INTO rental_rent_cash_reconciliation (tenantId,workspaceId,orderId,sequence,entryId,quoteLine,body)
+      VALUES (${tenantId},${workspaceId},${orderId},${entry.sequence},${entry.id},${entry.quoteLine},CAST(${JSON.stringify(entry)} AS JSON))`);
+    if (Number(written) !== 1) throw new ServiceUnavailableException("原资金归属未保存");
+    return entry.id;
+  }
+
+  async verifyCashReceipt(tenantId: string, orderId: string, receipt?: Extract<RentCashReceipt, { status: "committed" }>) {
+    const scope = orderRentScope(this.contacts, tenantId, orderId), { workspaceId } = scope;
+    if (!RENT_CASH_FINANCE_READ.some(scope.has) || (!scope.has("rental-core:asset:view") && !scope.has("rental-core:asset:manage")))
+      throw scope.forbidden();
+    return this.store.$transaction(async tx => {
+      await this.assertOrder(tx, tenantId, workspaceId, orderId);
+      if (receipt) {
+        const [entry] = await this.cashEntries(tx, tenantId, workspaceId, orderId, receipt.entryId);
+        if (!entry || entry.actorId !== scope.actorId || entry.operationId !== receipt.operationId || entry.kind !== receipt.kind) return false;
+        const [frozen] = await this.load(tx, tenantId, workspaceId, orderId, entry.quoteLine);
+        if (!frozen) return false;
+        if (!await this.assetsVisible(tx, tenantId, workspaceId, frozen)) throw scope.forbidden();
+      }
+      scope.assertCurrent();
+      return true;
     }, { isolationLevel: "RepeatableRead" });
   }
 
