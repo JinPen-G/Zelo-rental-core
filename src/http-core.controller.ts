@@ -106,6 +106,7 @@ import { rentalNativeResponse } from "./http-native-response";
 import { RentalAssetOperatingProfileApplication } from "./asset-operating-profile-application";
 import { RentalWorkOrderCostApplication } from "./work-order-cost-application";
 import { RentalOrderRentConfirmationApplication } from "./order-rent-confirmation-application";
+import { RentalExchangeRentAttributionApplication } from "./exchange-rent-attribution-application";
 import { RentalRentCashReconciliationApplication } from "./rent-cash-reconciliation-application";
 import { RentalReceiptCostApplication } from "./receipt-cost-application";
 import type { ReceiptCostAction } from "./receipt-costs";
@@ -1354,6 +1355,22 @@ export class RentalCoreController {
   @Get("orders/:id/original-rent-attribution/exchange-adjustments")
   originalExchangeRentAdjustments(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.service.originalExchangeRentAdjustments(req.user.tenantId, id);
+  }
+  @Get("orders/:id/original-rent-attribution/exchange-attributions")
+  confirmedExchangeRentAttributions(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.confirmedExchangeRentAttributions(req.user.tenantId, id);
+  }
+  @Get("orders/:id/original-rent-attribution/exchange-attributions/:exchangeId/preview")
+  previewExchangeRentAttribution(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("exchangeId") exchangeId: string) {
+    return this.service.previewExchangeRentAttribution(req.user.tenantId, id, exchangeId);
+  }
+  @Post("orders/:id/original-rent-attribution/exchange-attributions/:exchangeId/confirm")
+  confirmExchangeRentAttribution(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("exchangeId") exchangeId: string, @Body() body: unknown) {
+    return new RentalExchangeRentAttributionApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, exchangeId, body);
+  }
+  @Get("orders/:id/original-rent-attribution/exchange-attributions/operations/:operationId")
+  exchangeRentAttributionReceipt(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Param("operationId") operationId: string) {
+    return new RentalExchangeRentAttributionApplication(this.service, this.idempotent).read(req.user.tenantId, req.user.id, id, operationId);
   }
   @Post("orders/:id/original-rent-attribution/cash/commands")
   reconcileOriginalRentCash(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Body() body: unknown) {

@@ -32,7 +32,8 @@ export async function readOrderAssetRent<Tx extends RentalCoreFactTransaction>(
     fulfillmentMode: string; actualRentalStartAt: Date | null; status: string;
     lines: { id: string; cancelledQuantity: number; inventoryMode: string }[] },
   lines: readonly RentBasisLine[], source: { term: unknown; inventory: unknown },
-  assetWhere?: (tx: Tx, workspaceId: string) => Promise<Prisma.RentalAssetWhereInput>
+  assetWhere?: (tx: Tx, workspaceId: string) => Promise<Prisma.RentalAssetWhereInput>,
+  feeOverride?: { startAt: string; endAt: string }
 ): Promise<AssetRentPreview[]> {
   const previews = new Map<number, AssetRentPreview>();
   const candidates = new Map<string, RentBasisLine>();
@@ -43,10 +44,17 @@ export async function readOrderAssetRent<Tx extends RentalCoreFactTransaction>(
   const termMatches = term.success && Date.parse(term.data.startAt) === order.startAt.getTime()
     && Date.parse(term.data.endAt) === order.endAt.getTime() && term.data.fulfillmentMode === order.fulfillmentMode;
   const isCarrier = order.fulfillmentMode === "carrier_shipping";
-  const feeStartAt = isCarrier ? order.actualRentalStartAt?.toISOString() : term.data?.startAt;
-  const feeEndAt = isCarrier && feeStartAt && term.success
-    ? shiftedCarrierDueAt({ fulfillmentMode: order.fulfillmentMode, startAt: term.data.startAt, endAt: term.data.endAt }, feeStartAt)
+  // A fee adjustment supplies its persisted billed period. It still uses the
+  // original quote identity/inventory and the complete, authorized real roster.
+  const originalFeeStart = isCarrier ? order.actualRentalStartAt?.toISOString() : term.data?.startAt;
+  const originalFeeEnd = isCarrier && originalFeeStart && term.success
+    ? shiftedCarrierDueAt({ fulfillmentMode: order.fulfillmentMode, startAt: term.data.startAt, endAt: term.data.endAt }, originalFeeStart)
     : term.data?.endAt;
+  const feeStartAt = feeOverride?.startAt ?? originalFeeStart;
+  const feeEndAt = feeOverride?.endAt ?? originalFeeEnd;
+  const overrideValid = !feeOverride || instant.safeParse(feeOverride.startAt).success
+    && instant.safeParse(feeOverride.endAt).success && Date.parse(feeOverride.endAt) > Date.parse(feeOverride.startAt)
+    && originalFeeStart !== undefined && Date.parse(feeOverride.startAt) >= Date.parse(originalFeeStart);
   for (const line of lines) {
     const original = order.lines.find(row => row.id === line.originalOrderLineId);
     const group = eligibleInventory ? frozen.data?.groups.find(row => row.id === line.itemGroupId && row.tenantId === tenantId) : undefined;
@@ -54,7 +62,7 @@ export async function readOrderAssetRent<Tx extends RentalCoreFactTransaction>(
       : group?.inventoryMode !== "serialized" || original?.inventoryMode.toLowerCase() !== "serialized" ? "resource_unmapped"
       : original.cancelledQuantity ? "allocation_unverified" : !assetWhere ? "asset_scope_unavailable"
       : !["SETTLING", "COMPLETED"].includes(order.status.toUpperCase()) ? "fulfillment_pending"
-      : !termMatches || !feeStartAt || !feeEndAt ? "term_unverified" : undefined;
+      : !termMatches || !feeStartAt || !feeEndAt || !overrideValid ? "term_unverified" : undefined;
     if (reason) previews.set(line.quoteLine, pendingAssetRent(line.quoteLine, reason));
     else candidates.set(line.originalOrderLineId!, line);
   }
@@ -125,9 +133,10 @@ export async function readOrderAssetRent<Tx extends RentalCoreFactTransaction>(
       const disposition = fallbacks[0];
       const observedReturn = returnReceipt ?? (disposition ? { batchId: disposition.id, returnedAt: disposition.receivedAt.toISOString(),
         sourceAllocationId: row.id, orderLineId: lineId, quantity: 1 as const } : null);
+      // Carrier signatures use the original rental start; a later fee window only clips the weighted duration.
       const possession = assetPossession({ id: row.id, orderLineId: lineId, itemGroupId: null, assetNo: row.assetNo, quantity: 1,
         status: row.status, current: true, assignedAt: null, exchangeId: exchangeId ?? null, pickupReceipt,
-        returnReceipt: observedReturn }, isCarrier ? { orderStartAt: feeStartAt, events: carrierEvents } : undefined);
+        returnReceipt: observedReturn }, isCarrier ? { orderStartAt: originalFeeStart ?? null, events: carrierEvents } : undefined);
       assets.push({ id: row.id, assetId: row.assetId, assetNo: row.assetNo, quantity: 1, pickupBatchId: pickupReceipt.batchId,
         exchangeIn: pickupReceipt.basis === "exchange" ? pickupReceipt.batchId : null,
         exchangeOut: exchangeId && returnReceipt?.batchId === `exchange:${exchangeId}` ? exchangeId : null,

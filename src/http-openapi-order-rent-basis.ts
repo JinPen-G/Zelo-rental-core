@@ -4,6 +4,7 @@ import { ASSET_RENT_METHOD, ASSET_RENT_PENDING } from "./order-asset-rent";
 import { RENTAL_REVENUE_CONFIRM } from "./order-rent-confirmation";
 import { RENT_CASH_FINANCE_READ, RENT_CASH_PENDING } from "./confirmed-rent-cash";
 import { RENT_CASH_ENTRY_LIMIT, RENT_CASH_RECONCILE } from "./rent-cash-reconciliation";
+import { EXCHANGE_ATTRIBUTION_PENDING, EXCHANGE_RENT_METHOD } from "./exchange-rent-attribution";
 
 const id: SchemaObject = { type: "string" };
 const amount: SchemaObject = { type: "number", minimum: 0, multipleOf: 0.01 };
@@ -116,8 +117,46 @@ ORDER_RENT_CONFIRMATION_SCHEMAS.OrderExchangeRentAdjustments = object({
       chargeCode: { ...id, nullable: true }, reviewId: { ...id, nullable: true }, appliedAt: instant, recordedAt: instant })
   ] } }
 });
+const exchangeSource = object({
+  exchangeId: id, orderLineId: id, status: { type: "string", enum: ["posted"] },
+  rentalDelta: signedAmount, serviceDelta: signedAmount, totalDelta: signedAmount,
+  chargeCode: { ...id, nullable: true }, reviewId: { ...id, nullable: true },
+  appliedAt: instant, recordedAt: instant, feeStartAt: instant, feeEndAt: instant, sourceDigest: token
+});
+const signedShare = { ...assetShare, properties: { ...assetShare.properties, amount: signedAmount } };
+const exchangeAttributionHeader = { orderId: id, orderUpdatedAt: instant, exchangeId: id, quoteLine: count, currency: id };
+ORDER_RENT_CONFIRMATION_SCHEMAS.ExchangeRentAttributionPreview = { oneOf: [
+  object({ ...exchangeAttributionHeader, status: { type: "string", enum: ["pending"] },
+    reason: { type: "string", enum: [...EXCHANGE_ATTRIBUTION_PENDING] } }),
+  object({ ...exchangeAttributionHeader, status: { type: "string", enum: ["awaiting_review", "not_posted", "not_required"] } }),
+  object({ ...exchangeAttributionHeader, status: { type: "string", enum: ["preview"] },
+    method: { type: "string", enum: [EXCHANGE_RENT_METHOD] }, previewToken: token, source: exchangeSource,
+    rentalDelta: signedAmount, assets: { type: "array", minItems: 1, maxItems: 400, items: signedShare } })
+] };
+ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmedExchangeRentAttributions = { type: "array", maxItems: 100, items: object({
+  ...exchangeAttributionHeader, quoteId: id, orderLineId: id, method: { type: "string", enum: [EXCHANGE_RENT_METHOD] },
+  previewToken: token, sourceDigest: token, rentalDelta: signedAmount, serviceDelta: signedAmount, totalDelta: signedAmount,
+  chargeCode: { ...id, nullable: true }, reviewId: { ...id, nullable: true },
+  feeStartAt: instant, feeEndAt: instant, appliedAt: instant, feeRecordedAt: instant,
+  assets: { type: "array", minItems: 1, maxItems: 400, items: signedShare }, recordedAt: instant, actorId: id, operationId: operation, reason
+}) };
+ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmExchangeRentInput = object({ previewToken: token, operationId: operation, reason,
+  confirmed: { type: "boolean", enum: [true] } });
+ORDER_RENT_CONFIRMATION_SCHEMAS.ExchangeRentReceipt = { oneOf: [
+  object({ status: { type: "string", enum: ["unknown"] } }),
+  object({ status: { type: "string", enum: ["committed"] }, orderId: id, exchangeId: id, operationId: operation, previewToken: token }),
+  object({ status: { type: "string", enum: ["rejected"] }, orderId: id, exchangeId: id, operationId: operation, message: reason })
+] };
 const confirmation = "/api/rental/v1/orders/{id}/original-rent-attribution";
 export const ORDER_RENT_CONFIRMATION_OPERATIONS: ContractOperation[] = [
+  { method: "get", path: confirmation + "/exchange-attributions", tag: "RentalCore", operationId: "confirmedExchangeRentAttributions",
+    summary: "按当前订单和资产范围读取已确认的换货费用归属", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ConfirmedExchangeRentAttributions" },
+  { method: "get", path: confirmation + "/exchange-attributions/{exchangeId}/preview", tag: "RentalCore", operationId: "previewExchangeRentAttribution",
+    summary: "按原已入账租金差额和实际计租区间准备逐件追加归属", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ExchangeRentAttributionPreview" },
+  { method: "post", path: confirmation + "/exchange-attributions/{exchangeId}/confirm", tag: "RentalCore", operationId: "confirmExchangeRentAttribution",
+    summary: "原事务核对预览并冻结换货费用的逐件追加归属", permissions: [RENTAL_REVENUE_CONFIRM], requestSchema: "ConfirmExchangeRentInput", responseSchema: "ExchangeRentReceipt" },
+  { method: "get", path: confirmation + "/exchange-attributions/operations/{operationId}", tag: "RentalCore", operationId: "exchangeRentAttributionReceipt",
+    summary: "独立于 Pro 开通核本人原换货归属收据，保留当前对象授权", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ExchangeRentReceipt" },
   { method: "get", path: confirmation + "/exchange-adjustments", tag: "RentalCore", operationId: "originalExchangeRentAdjustments",
     summary: "沿已确认原租金行核对原换货已生效费用、已入账核减及待核依据",
     permissions: [RENTAL_REVENUE_VIEW], responseSchema: "OrderExchangeRentAdjustments" },

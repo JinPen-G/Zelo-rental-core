@@ -127,6 +127,8 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
       if (/\/funding-events$/u.test(path)) return verb === "GET";
       return verb === "POST";
     }
+    if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions(?:\/operations\/[^/]+|\/[^/]+\/preview)?$/u.test(path)) return verb === "GET";
+    if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions\/[^/]+\/confirm$/u.test(path)) return verb === "POST";
     if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/(?:confirm|cash\/commands)$/u.test(path)) return verb === "POST";
     if (verb === "GET") return /^\/rental\/v1\/orders\/[^/]+\/(?:allocation-candidates|inspections|extensions|funding-events|internal-notes|original-rent-basis|original-rent-attribution(?:\/cash(?:\/operations\/[^/]+)?|\/operations\/[^/]+|\/exchange-adjustments)?)$/u.test(path);
     return verb === "POST" && /^\/rental\/v1\/orders\/[^/]+\/(?:confirm|cancel|expire-pending|mark-pickup-overdue|no-show-notice|confirm-no-show|resume-pickup|allocate|assignments|operation-lock|inspections|handover\/(?:pickup|return)|partial-return|extensions|extensions\/preview|extensions\/[^/]+\/refund-review|inspections\/[^/]+\/(?:usage-correction|exceptions\/[^/]+\/(?:review|customer-response|re-review)))$/u.test(path);
@@ -160,6 +162,8 @@ function staffRoutePermissions(method: string, path: string, body?: unknown) {
     return ["rental-os:order:view"];
   }
   if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-basis$/u.test(path)) return [RENTAL_REVENUE_VIEW];
+  if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions(?:\/operations\/[^/]+|\/[^/]+\/preview)?$/u.test(path)) return [RENTAL_REVENUE_VIEW];
+  if (method.toUpperCase() === "POST" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions\/[^/]+\/confirm$/u.test(path)) return [RENTAL_REVENUE_CONFIRM];
   if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution(?:\/operations\/[^/]+|\/exchange-adjustments)?$/u.test(path)) return [RENTAL_REVENUE_VIEW];
   if (method.toUpperCase() === "POST" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/confirm$/u.test(path)) return [RENTAL_REVENUE_CONFIRM];
   if (method.toUpperCase() === "POST" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/cash\/commands$/u.test(path)) return [RENT_CASH_RECONCILE];

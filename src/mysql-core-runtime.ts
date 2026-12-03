@@ -2044,6 +2044,27 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     if (!this.factStore.originalExchangeRentAdjustments) throw new ServiceUnavailableException("原换货租金调整暂不可读");
     return this.factStore.originalExchangeRentAdjustments(tenantId, id);
   }
+  confirmedExchangeRentAttributions(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.confirmedExchangeRentAttributions) throw new ServiceUnavailableException("原换货归属暂不可读");
+    return this.factStore.confirmedExchangeRentAttributions(tenantId, id);
+  }
+  previewExchangeRentAttribution(tenantId: string, id: string, exchangeId: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.previewExchangeRentAttribution) throw new ServiceUnavailableException("原换货归属暂不可准备");
+    return this.factStore.previewExchangeRentAttribution(tenantId, id, exchangeId);
+  }
+  confirmExchangeRentAttribution(tenantId: string, id: string, exchangeId: string,
+    input: import("./exchange-rent-attribution").ConfirmExchangeRentInput, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    if (!tx || !this.factStore.confirmExchangeRentAttribution) throw new ServiceUnavailableException("原换货归属事务未装配");
+    return this.factStore.confirmExchangeRentAttribution(tenantId, id, exchangeId, input, tx);
+  }
+  verifyExchangeRentReceipt(tenantId: string, id: string, receipt?: Exclude<import("./exchange-rent-attribution").ExchangeRentReceipt, { status: "unknown" }>) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.verifyExchangeRentReceipt) throw new ServiceUnavailableException("原换货归属收据暂不可读");
+    return this.factStore.verifyExchangeRentReceipt(tenantId, id, receipt);
+  }
   reconcileOriginalRentCash(tenantId: string, id: string, input: import("./rent-cash-reconciliation").RentCashCommand, tx: TTransaction) {
     this.workspaceOf(tenantId);
     const funding = this.funding;

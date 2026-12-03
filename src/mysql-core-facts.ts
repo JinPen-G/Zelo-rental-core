@@ -50,6 +50,7 @@ import {
 import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
 import { RentalOrderRentConfirmationRepository } from "./mysql-order-rent-confirmation";
+import { RentalExchangeRentAttributionRepository } from "./mysql-exchange-rent-attribution";
 import type { ConfirmRentInput } from "./order-rent-confirmation";
 import type { ReadOrderFunding } from "./mysql-order-rent-confirmation";
 import type { RentCashCommand, RentCashReceipt } from "./rent-cash-reconciliation";
@@ -360,6 +361,10 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   confirmedOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRent"];
   confirmedOriginalRentCash?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRentCash"];
   originalExchangeRentAdjustments?: RentalCoreFactRepository<TTransaction>["originalExchangeRentAdjustments"];
+  confirmedExchangeRentAttributions?: RentalCoreFactRepository<TTransaction>["confirmedExchangeRentAttributions"];
+  previewExchangeRentAttribution?: RentalCoreFactRepository<TTransaction>["previewExchangeRentAttribution"];
+  confirmExchangeRentAttribution?: RentalCoreFactRepository<TTransaction>["confirmExchangeRentAttribution"];
+  verifyExchangeRentReceipt?: RentalCoreFactRepository<TTransaction>["verifyExchangeRentReceipt"];
   reconcileOriginalRentCash?: RentalCoreFactRepository<TTransaction>["reconcileOriginalRentCash"];
   verifyRentCashReceipt?: RentalCoreFactRepository<TTransaction>["verifyRentCashReceipt"];
   confirmOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmOriginalRent"];
@@ -670,6 +675,24 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
     return new RentalOrderRentConfirmationRepository(this.store, this.contacts, () => this.requestOrderVisibilityWhere(),
       (tx, workspaceId) => this.assetVisibilityWhere(tx, tenantId, workspaceId),
       (tenantId, id, tx) => this.lockOrder(tenantId, id, tx));
+  }
+  private exchangeRentAttribution(tenantId: string) {
+    const original = this.rentConfirmation(tenantId);
+    return new RentalExchangeRentAttributionRepository(this.store, this.contacts, () => this.requestOrderVisibilityWhere(),
+      (tx, workspaceId) => this.assetVisibilityWhere(tx, tenantId, workspaceId),
+      (tenant, id, tx) => this.lockOrder(tenant, id, tx), (tenant, id, tx) => this.findOrder(tenant, id, tx),
+      (tenant, id, tx) => original.confirmed(tenant, id, tx));
+  }
+  confirmedExchangeRentAttributions(tenantId: string, id: string) { return this.exchangeRentAttribution(tenantId).list(tenantId, id); }
+  previewExchangeRentAttribution(tenantId: string, id: string, exchangeId: string) {
+    return this.exchangeRentAttribution(tenantId).preview(tenantId, id, exchangeId);
+  }
+  confirmExchangeRentAttribution(tenantId: string, id: string, exchangeId: string,
+    input: import("./exchange-rent-attribution").ConfirmExchangeRentInput, tx: TTransaction) {
+    return this.exchangeRentAttribution(tenantId).confirm(tenantId, id, exchangeId, input, tx);
+  }
+  verifyExchangeRentReceipt(tenantId: string, id: string, receipt?: Exclude<import("./exchange-rent-attribution").ExchangeRentReceipt, { status: "unknown" }>) {
+    return this.exchangeRentAttribution(tenantId).verifyReceipt(tenantId, id, receipt);
   }
   confirmedOriginalRent(tenantId: string, id: string) { return this.rentConfirmation(tenantId).confirmed(tenantId, id); }
   confirmedOriginalRentCash(tenantId: string, id: string,
