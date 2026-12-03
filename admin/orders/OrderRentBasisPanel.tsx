@@ -8,6 +8,7 @@ import { useRentalOrderContext } from "./page-context";
 import { OrderMoney } from "./OrderDetailSummary";
 import styles from "./OrderDetail.module.css";
 import { OrderRentConfirmationPanel } from "./OrderRentConfirmationPanel";
+import { OrderRentCashPanel } from "./OrderRentCashPanel";
 
 const pendingAttribution: Record<string, string> = {
   line_unlinked: "原订单行关联待核",
@@ -92,5 +93,6 @@ export function OrderRentBasisPanel({ order, scopeKey, refreshOrder }: {
     </QueryState>
     <OrderRentConfirmationPanel key={scopeKey + order.id} orderId={order.id} scopeKey={scopeKey} basis={basis}
       refreshBasis={() => query.refetch()} />
+    <OrderRentCashPanel order={order} scopeKey={scopeKey} refreshOrder={refreshOrder} />
   </ListSection>;
 }

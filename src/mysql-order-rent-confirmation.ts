@@ -1,11 +1,13 @@
 import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import type { RentalOrder } from "./contracts";
 import { join, sqltag as sql } from "@prisma/client/runtime/library";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./industry-entitlements";
 import { decodePossessionJson } from "./mysql-asset-possession";
 import { orderRentScope, readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
 import { confirmedRentSchema, RENTAL_REVENUE_CONFIRM, type ConfirmedRent, type ConfirmRentInput } from "./order-rent-confirmation";
+import { confirmedRentCash, RENT_CASH_FINANCE_READ, type OrderFundingCashSource } from "./confirmed-rent-cash";
 
 export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTransaction> {
   constructor(private readonly store: RentalCoreFactStorage<Tx>, private readonly contacts: RentalCoreFactContacts<Tx>,
@@ -59,10 +61,10 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     return visible;
   }
 
-  async confirmed(tenantId: string, orderId: string): Promise<ConfirmedRent[]> {
+  async confirmed(tenantId: string, orderId: string, existingTx?: Tx): Promise<ConfirmedRent[]> {
     const scope = orderRentScope(this.contacts, tenantId, orderId);
     if (!scope.has("rental-core:asset:view") && !scope.has("rental-core:asset:manage")) throw scope.forbidden();
-    return this.store.$transaction(async tx => {
+    const read = async (tx: Tx) => {
       await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId: scope.workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
       await this.assertOrder(tx, tenantId, scope.workspaceId, orderId);
       const rows = await this.load(tx, tenantId, scope.workspaceId, orderId);
@@ -70,6 +72,25 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
       const visible = await this.visibleIds(tx, tenantId, scope.workspaceId, ids);
       scope.assertCurrent();
       return rows.filter(row => row.assets.every(asset => visible.has(asset.assetId)));
+    };
+    return existingTx ? read(existingTx) : this.store.$transaction(read, { isolationLevel: "RepeatableRead" });
+  }
+
+  async cash(tenantId: string, orderId: string,
+    readFunding: (tenantId: string, workspaceId: string, orderId: string, tx: Tx) => Promise<OrderFundingCashSource>,
+    readOrder: (tenantId: string, orderId: string, tx: Tx) => Promise<RentalOrder | undefined>) {
+    const scope = orderRentScope(this.contacts, tenantId, orderId), { workspaceId } = scope;
+    if (!RENT_CASH_FINANCE_READ.some(scope.has)) throw scope.forbidden();
+    return this.store.$transaction(async tx => {
+      const frozen = await this.confirmed(tenantId, orderId, tx);
+      const order = await readOrder(tenantId, orderId, tx);
+      if (!order || order.id !== orderId || order.tenantId !== tenantId) throw new NotFoundException("订单不存在或当前不可读");
+      const funding = await readFunding(tenantId, workspaceId, orderId, tx);
+      if (funding.tenantId !== tenantId || funding.workspaceId !== workspaceId || funding.orderId !== orderId
+        || funding.currency !== order.currency || funding.sourceOrderUpdatedAt !== order.updatedAt)
+        throw new ConflictException("原资金和归集的订单修订无法核对");
+      scope.assertCurrent();
+      return confirmedRentCash(order, frozen, funding);
     }, { isolationLevel: "RepeatableRead" });
   }
 

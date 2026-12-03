@@ -51,6 +51,7 @@ import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
 import { RentalOrderRentConfirmationRepository } from "./mysql-order-rent-confirmation";
 import type { ConfirmRentInput } from "./order-rent-confirmation";
+import type { OrderFundingCashSource } from "./confirmed-rent-cash";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
 import { RentalWorkOrderCostRepository } from "./mysql-work-order-costs";
@@ -356,6 +357,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   workOrderCostAt?: RentalCoreFactRepository<TTransaction>["workOrderCostAt"];
   orderRentBasis?: RentalCoreFactRepository<TTransaction>["orderRentBasis"];
   confirmedOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRent"];
+  confirmedOriginalRentCash?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRentCash"];
   confirmOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmOriginalRent"];
   verifyRentConfirmationReceipt?: RentalCoreFactRepository<TTransaction>["verifyRentConfirmationReceipt"];
   workOrderCostRevision?: RentalCoreFactRepository<TTransaction>["workOrderCostRevision"];
@@ -666,6 +668,10 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
       (tenantId, id, tx) => this.lockOrder(tenantId, id, tx));
   }
   confirmedOriginalRent(tenantId: string, id: string) { return this.rentConfirmation(tenantId).confirmed(tenantId, id); }
+  confirmedOriginalRentCash(tenantId: string, id: string,
+    funding: (tenantId: string, workspaceId: string, orderId: string, tx: TTransaction) => Promise<OrderFundingCashSource>) {
+    return this.rentConfirmation(tenantId).cash(tenantId, id, funding, (tenant, order, tx) => this.findOrder(tenant, order, tx));
+  }
   confirmOriginalRent(tenantId: string, id: string, input: ConfirmRentInput, tx: TTransaction) {
     return this.rentConfirmation(tenantId).confirm(tenantId, id, input, tx);
   }

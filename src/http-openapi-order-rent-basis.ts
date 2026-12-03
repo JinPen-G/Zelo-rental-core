@@ -2,6 +2,7 @@ import { objectOf, type ContractOperation, type SchemaObject } from "./http-open
 import { RENTAL_REVENUE_VIEW } from "./order-rent-basis";
 import { ASSET_RENT_METHOD, ASSET_RENT_PENDING } from "./order-asset-rent";
 import { RENTAL_REVENUE_CONFIRM } from "./order-rent-confirmation";
+import { RENT_CASH_FINANCE_READ, RENT_CASH_PENDING } from "./confirmed-rent-cash";
 
 const id: SchemaObject = { type: "string" };
 const amount: SchemaObject = { type: "number", minimum: 0, multipleOf: 0.01 };
@@ -61,8 +62,25 @@ export const ORDER_RENT_CONFIRMATION_SCHEMAS: Record<string, SchemaObject> = {
     object({ status: { type: "string", enum: ["rejected"] }, orderId: id, quoteLine: count, operationId: operation, message: reason })
   ] }
 };
+const cashTotals = object({ collected: amount, refunded: amount, net: { type: "number", multipleOf: 0.01 } });
+const cashHeader = {
+  orderId: id, currency: id, orderUpdatedAt: instant, observedAt: instant,
+  sources: { type: "array", maxItems: 200, items: object({
+    id, action: { type: "string", enum: ["initiate", "append", "refund"] }, amount, at: instant
+  }) } as SchemaObject
+};
+ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmedRentCash = { oneOf: [
+  object({ ...cashHeader, status: { type: "string", enum: ["pending"] },
+    reason: { type: "string", enum: [...RENT_CASH_PENDING] }, totals: { ...cashTotals, nullable: true } }),
+  object({ ...cashHeader, status: { type: "string", enum: ["attributed"] }, quoteId: id, quoteLine: count, totals: cashTotals,
+    assets: { type: "array", maxItems: 400, items: object({
+      assetId: id, assetNo: { ...id, nullable: true }, collected: amount, refunded: amount, net: amount
+    }) } })
+] };
 const confirmation = "/api/rental/v1/orders/{id}/original-rent-attribution";
 export const ORDER_RENT_CONFIRMATION_OPERATIONS: ContractOperation[] = [
+  { method: "get", path: confirmation + "/cash", tag: "RentalCore", operationId: "confirmedOriginalRentCash",
+    summary: "沿原实收、实退与已确认权重核对租金现金归属", permissions: [...RENT_CASH_FINANCE_READ], responseSchema: "ConfirmedRentCash" },
   { method: "get", path: confirmation, tag: "RentalCore", operationId: "confirmedOriginalRent",
     summary: "按当前授权读取已确认的原租金分摊", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ConfirmedRent" },
   { method: "post", path: confirmation + "/confirm", tag: "RentalCore", operationId: "confirmOriginalRent",

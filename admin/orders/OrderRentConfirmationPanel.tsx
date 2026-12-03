@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RENTAL_REVENUE_CONFIRM, RENTAL_REVENUE_VIEW, type ConfirmedRent, type OrderRentBasis,
   type RentConfirmationReceipt } from "@rental-os/rental-core";
 import { QueryState } from "@rental-os/platform-admin/core";
@@ -14,6 +14,7 @@ export function OrderRentConfirmationPanel({ orderId, scopeKey, basis, refreshBa
   orderId: string; scopeKey: string; basis?: OrderRentBasis; refreshBasis(): Promise<unknown>;
 }) {
   const context = useRentalOrderContext(), { session, api, runtime, references } = context, { t } = useLocale();
+  const queryClient = useQueryClient();
   const canSeeAssets = session.hasPermission("rental-core:asset:view") || session.hasPermission("rental-core:asset:manage");
   const canRead = canSeeAssets && session.hasPermission(RENTAL_REVENUE_VIEW) && session.hasPermission("rental-os:order:view");
   const canConfirm = canRead && session.hasPermission(RENTAL_REVENUE_CONFIRM);
@@ -89,7 +90,8 @@ export function OrderRentConfirmationPanel({ orderId, scopeKey, basis, refreshBa
         }));
       });
       setTarget(undefined); setChosenLine(undefined); setReason("");
-      await Promise.allSettled([query.refetch(), refreshBasis()]);
+      await Promise.allSettled([query.refetch(), refreshBasis(),
+        queryClient.invalidateQueries({ queryKey: ["rental-core", "order", orderId, "funding", "confirmed-rent-cash", scopeKey] })]);
     } catch (error) { setNotice(error instanceof Error ? error.message : t("原归集结果待核，请按原操作继续查询")); }
     finally { setBusy(false); changed(value => value + 1); }
   };
