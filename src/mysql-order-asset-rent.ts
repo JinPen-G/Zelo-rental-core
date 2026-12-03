@@ -133,9 +133,10 @@ export async function readOrderAssetRent<Tx extends RentalCoreFactTransaction>(
       const disposition = fallbacks[0];
       const observedReturn = returnReceipt ?? (disposition ? { batchId: disposition.id, returnedAt: disposition.receivedAt.toISOString(),
         sourceAllocationId: row.id, orderLineId: lineId, quantity: 1 as const } : null);
+      // Carrier signatures use the original rental start; a later fee window only clips the weighted duration.
       const possession = assetPossession({ id: row.id, orderLineId: lineId, itemGroupId: null, assetNo: row.assetNo, quantity: 1,
         status: row.status, current: true, assignedAt: null, exchangeId: exchangeId ?? null, pickupReceipt,
-        returnReceipt: observedReturn }, isCarrier ? { orderStartAt: feeStartAt, events: carrierEvents } : undefined);
+        returnReceipt: observedReturn }, isCarrier ? { orderStartAt: originalFeeStart ?? null, events: carrierEvents } : undefined);
       assets.push({ id: row.id, assetId: row.assetId, assetNo: row.assetNo, quantity: 1, pickupBatchId: pickupReceipt.batchId,
         exchangeIn: pickupReceipt.basis === "exchange" ? pickupReceipt.batchId : null,
         exchangeOut: exchangeId && returnReceipt?.batchId === `exchange:${exchangeId}` ? exchangeId : null,
