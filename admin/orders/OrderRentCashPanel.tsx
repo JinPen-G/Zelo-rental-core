@@ -3,8 +3,9 @@ import { RENTAL_REVENUE_VIEW, RENT_CASH_FINANCE_READ, type RentalOrder } from "@
 import { QueryState } from "@rental-os/platform-admin/core";
 import { useLocale } from "@rental-os/platform-admin/locale";
 import { Button, ListSection, RecordFacts, Table } from "@rental-os/platform-admin/ui";
-import { useRentalOrderContext } from "./page-context";
+import { rentalOrderSessionIdentity, useRentalOrderContext } from "./page-context";
 import { OrderMoney } from "./OrderDetailSummary";
+import { OrderRentCashReconciliation } from "./OrderRentCashReconciliation";
 
 const pending = {
   cash_unverified: "原资金凭证待核对",
@@ -17,7 +18,7 @@ const pending = {
 export function OrderRentCashPanel({ order, scopeKey, refreshOrder }: {
   order: RentalOrder; scopeKey: string; refreshOrder(): Promise<RentalOrder | undefined>;
 }) {
-  const { api, session } = useRentalOrderContext(), { t } = useLocale();
+  const { api, session, getSession, runtime } = useRentalOrderContext(), { t } = useLocale();
   const allowed = session.hasPermission(RENTAL_REVENUE_VIEW) && session.hasPermission("rental-os:order:view")
     && (session.hasPermission("rental-core:asset:view") || session.hasPermission("rental-core:asset:manage"))
     && RENT_CASH_FINANCE_READ.some(code => session.hasPermission(code));
@@ -27,7 +28,9 @@ export function OrderRentCashPanel({ order, scopeKey, refreshOrder }: {
     queryFn: async ({ signal }) => {
       const result = await api.confirmedOriginalRentCash(order.id, { signal });
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-      if (result.orderId !== order.id || result.orderUpdatedAt !== order.updatedAt || result.currency !== order.currency)
+      const current = getSession();
+      if (!current.authenticated || !current.sessionVerified || rentalOrderSessionIdentity(current, runtime.currentSessionEpoch()) !== scopeKey
+        || result.orderId !== order.id || result.orderUpdatedAt !== order.updatedAt || result.currency !== order.currency)
         throw new Error(t("订单范围已变化"));
       return result;
     }
@@ -43,7 +46,7 @@ export function OrderRentCashPanel({ order, scopeKey, refreshOrder }: {
     onClick={() => void refresh().catch(() => undefined)}>{t("刷新记录")}</Button>}>
     <QueryState loading={query.isLoading || query.isFetching} error={query.error} onRetry={refresh}>
       {cash && <>
-        {cash.status === "pending" && <p role="status">{t(pending[cash.reason])}</p>}
+        {cash.status === "pending" && <p role="status">{t(cash.reconciliation?.entries.length ? "已按原流水核对人工归属" : pending[cash.reason])}</p>}
         {cash.totals && <RecordFacts items={[
           { key: "receipt", label: t("订单租金与费用实收"), value: money(cash.totals.collected) },
           { key: "refund", label: t("订单租金与费用实退"), value: money(cash.totals.refunded) },
@@ -60,10 +63,15 @@ export function OrderRentCashPanel({ order, scopeKey, refreshOrder }: {
             { title: t("原资金流水号"), dataIndex: "id" },
             { title: t("实收 / 实退"), render: (_, row) => t(row.action === "refund" ? "实退" : "实收") },
             { title: t("金额"), render: (_, row) => money(row.amount) },
+            ...(cash.reconciliation ? [{ title: t("未归属金额"), render: (_: unknown, row: typeof cash.sources[number]) => {
+              const source = cash.reconciliation?.events.find(event => event.id === row.id);
+              return source ? money(source.remaining) : null;
+            } }] : []),
             { title: t("时间"), dataIndex: "at" }
           ]} />
         </details>}
       </>}
     </QueryState>
+    <OrderRentCashReconciliation key={`${scopeKey}:${order.id}`} orderId={order.id} scopeKey={scopeKey} cash={cash} refresh={refresh} />
   </ListSection>;
 }

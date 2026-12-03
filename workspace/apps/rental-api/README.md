@@ -86,3 +86,5 @@ AI 后置扩展按锁内 Rental 数据版本选择前置：旧 `0.1.0/0.1.1` 保
 工单成本采用 Rental 开发数据 0.1.11，后置 AI 核对 `>=0.1.11 <0.1.12`。固定新装组合含 28 条迁移。正式接口为 `GET /api/rental/v1/work-order-costs/{id}`、`POST …/{id}/commands/{action}` 与 `GET …/{id}/operations/{operationId}?action=…`。服务端同时核验原工单权限和成本权限。[工单页](../../../admin/work-orders/README.md#已验收工单成本)
 
 原租金分摊确认采用 Rental 数据 0.1.13，后置 AI 核对 `>=0.1.13 <0.1.14`。此固定组合含 29 条迁移。原订单 `original-rent-attribution` 读取确认记录，`/confirm` 对照试算版本确认，`/operations/{operationId}` 核本人原收据。[订单费用页](../../../admin/orders/README.md#原始净租金)
+
+现金归属在开发数据 0.1.14 追加原迁移，后置 AI 核对 `>=0.1.14 <0.1.15`，固定新装组合共 30 条迁移。原 `/cash` 读取原流水和人工归属，`/cash/commands` 追加登记或撤销，`/cash/operations/{operationId}` 只读本人原操作。办理由原财务对账权限、资产生命周期 Pro 和当前订单及资产范围共同约束。

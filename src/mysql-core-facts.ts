@@ -51,7 +51,8 @@ import { readOrderInspectionBasisInput } from "./mysql-order-inspection-basis";
 import { readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
 import { RentalOrderRentConfirmationRepository } from "./mysql-order-rent-confirmation";
 import type { ConfirmRentInput } from "./order-rent-confirmation";
-import type { OrderFundingCashSource } from "./confirmed-rent-cash";
+import type { ReadOrderFunding } from "./mysql-order-rent-confirmation";
+import type { RentCashCommand, RentCashReceipt } from "./rent-cash-reconciliation";
 import { readAllocationPickupInput } from "./mysql-order-allocation-pickup";
 import { RentalOperatingLotRepository } from "./mysql-operating-lots";
 import { RentalWorkOrderCostRepository } from "./mysql-work-order-costs";
@@ -358,6 +359,8 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   orderRentBasis?: RentalCoreFactRepository<TTransaction>["orderRentBasis"];
   confirmedOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRent"];
   confirmedOriginalRentCash?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRentCash"];
+  reconcileOriginalRentCash?: RentalCoreFactRepository<TTransaction>["reconcileOriginalRentCash"];
+  verifyRentCashReceipt?: RentalCoreFactRepository<TTransaction>["verifyRentCashReceipt"];
   confirmOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmOriginalRent"];
   verifyRentConfirmationReceipt?: RentalCoreFactRepository<TTransaction>["verifyRentConfirmationReceipt"];
   workOrderCostRevision?: RentalCoreFactRepository<TTransaction>["workOrderCostRevision"];
@@ -669,8 +672,14 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   }
   confirmedOriginalRent(tenantId: string, id: string) { return this.rentConfirmation(tenantId).confirmed(tenantId, id); }
   confirmedOriginalRentCash(tenantId: string, id: string,
-    funding: (tenantId: string, workspaceId: string, orderId: string, tx: TTransaction) => Promise<OrderFundingCashSource>) {
+    funding: ReadOrderFunding<TTransaction>) {
     return this.rentConfirmation(tenantId).cash(tenantId, id, funding, (tenant, order, tx) => this.findOrder(tenant, order, tx));
+  }
+  reconcileOriginalRentCash(tenantId: string, id: string, input: RentCashCommand, tx: TTransaction, funding: ReadOrderFunding<TTransaction>) {
+    return this.rentConfirmation(tenantId).reconcileCash(tenantId, id, input, tx, funding, (tenant, order, sourceTx) => this.findOrder(tenant, order, sourceTx));
+  }
+  verifyRentCashReceipt(tenantId: string, id: string, receipt?: Extract<RentCashReceipt, { status: "committed" }>) {
+    return this.rentConfirmation(tenantId).verifyCashReceipt(tenantId, id, receipt);
   }
   confirmOriginalRent(tenantId: string, id: string, input: ConfirmRentInput, tx: TTransaction) {
     return this.rentConfirmation(tenantId).confirm(tenantId, id, input, tx);

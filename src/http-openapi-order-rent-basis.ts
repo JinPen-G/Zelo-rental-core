@@ -3,6 +3,7 @@ import { RENTAL_REVENUE_VIEW } from "./order-rent-basis";
 import { ASSET_RENT_METHOD, ASSET_RENT_PENDING } from "./order-asset-rent";
 import { RENTAL_REVENUE_CONFIRM } from "./order-rent-confirmation";
 import { RENT_CASH_FINANCE_READ, RENT_CASH_PENDING } from "./confirmed-rent-cash";
+import { RENT_CASH_ENTRY_LIMIT, RENT_CASH_RECONCILE } from "./rent-cash-reconciliation";
 
 const id: SchemaObject = { type: "string" };
 const amount: SchemaObject = { type: "number", minimum: 0, multipleOf: 0.01 };
@@ -63,24 +64,54 @@ export const ORDER_RENT_CONFIRMATION_SCHEMAS: Record<string, SchemaObject> = {
   ] }
 };
 const cashTotals = object({ collected: amount, refunded: amount, net: { type: "number", multipleOf: 0.01 } });
+const cashAction: SchemaObject = { type: "string", enum: ["initiate", "append", "refund"] };
+const cashAsset = object({ assetId: id, assetNo: { ...id, nullable: true }, collected: amount, refunded: amount, net: amount });
+const cashEvent = { id, action: cashAction, amount, at: instant };
+const entryHeader = { id, sequence: count, actorId: id, operationId: operation, quoteLine: count, eventId: id, amount, reason, recordedAt: instant };
+const allocate: SchemaObject = { type: "string", enum: ["allocate"] }, reverse: SchemaObject = { type: "string", enum: ["reverse"] };
+const evidence: SchemaObject = { type: "string", minLength: 1, maxLength: 191 };
+const sheet = object({
+  canAllocate: { type: "boolean" }, canReverse: { type: "boolean" },
+  entries: { type: "array", maxItems: RENT_CASH_ENTRY_LIMIT, items: { oneOf: [
+    object({ ...entryHeader, kind: allocate, evidence, action: cashAction, eventAt: instant, eventAmount: amount }),
+    object({ ...entryHeader, kind: reverse, allocationId: id })
+  ] } },
+  events: { type: "array", maxItems: 200, items: object({ ...cashEvent, remaining: amount }) },
+  lines: { type: "array", maxItems: 200, items: object({ quoteLine: count, amount, collected: amount, refunded: amount,
+    assets: { type: "array", maxItems: 400, items: cashAsset } }) }
+});
+const cashCommandHeader = { operationId: operation, orderUpdatedAt: instant,
+  expectedSequence: { type: "integer", minimum: 0, maximum: RENT_CASH_ENTRY_LIMIT } as SchemaObject, reason };
+ORDER_RENT_CONFIRMATION_SCHEMAS.RentCashCommand = { oneOf: [
+  object({ ...cashCommandHeader, kind: allocate, eventId: id, quoteLine: count, amount: { ...amount, minimum: 0.01 }, evidence }),
+  object({ ...cashCommandHeader, kind: reverse, allocationId: id })
+] };
+const cashReceiptHeader = { orderId: id, operationId: operation, kind: { type: "string", enum: ["allocate", "reverse"] } as SchemaObject };
+ORDER_RENT_CONFIRMATION_SCHEMAS.RentCashReceipt = { oneOf: [
+  object({ status: { type: "string", enum: ["unknown"] } }),
+  object({ ...cashReceiptHeader, status: { type: "string", enum: ["committed"] }, entryId: id }),
+  object({ ...cashReceiptHeader, status: { type: "string", enum: ["rejected"] }, message: reason })
+] };
 const cashHeader = {
   orderId: id, currency: id, orderUpdatedAt: instant, observedAt: instant,
-  sources: { type: "array", maxItems: 200, items: object({
-    id, action: { type: "string", enum: ["initiate", "append", "refund"] }, amount, at: instant
-  }) } as SchemaObject
+  sources: { type: "array", maxItems: 200, items: object(cashEvent) } as SchemaObject
 };
 ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmedRentCash = { oneOf: [
-  object({ ...cashHeader, status: { type: "string", enum: ["pending"] },
-    reason: { type: "string", enum: [...RENT_CASH_PENDING] }, totals: { ...cashTotals, nullable: true } }),
+  objectOf({ ...cashHeader, status: { type: "string", enum: ["pending"] },
+    reason: { type: "string", enum: [...RENT_CASH_PENDING] }, totals: { ...cashTotals, nullable: true }, reconciliation: sheet },
+    [...Object.keys(cashHeader), "status", "reason", "totals"], false),
   object({ ...cashHeader, status: { type: "string", enum: ["attributed"] }, quoteId: id, quoteLine: count, totals: cashTotals,
-    assets: { type: "array", maxItems: 400, items: object({
-      assetId: id, assetNo: { ...id, nullable: true }, collected: amount, refunded: amount, net: amount
-    }) } })
+    assets: { type: "array", maxItems: 400, items: cashAsset } })
 ] };
 const confirmation = "/api/rental/v1/orders/{id}/original-rent-attribution";
 export const ORDER_RENT_CONFIRMATION_OPERATIONS: ContractOperation[] = [
   { method: "get", path: confirmation + "/cash", tag: "RentalCore", operationId: "confirmedOriginalRentCash",
     summary: "沿原实收、实退与已确认权重核对租金现金归属", permissions: [...RENT_CASH_FINANCE_READ], responseSchema: "ConfirmedRentCash" },
+  { method: "post", path: confirmation + "/cash/commands", tag: "RentalCore", operationId: "reconcileOriginalRentCash",
+    summary: "按原财务流水和确认租金行记录现金归属或追加撤销", permissions: [RENT_CASH_RECONCILE],
+    requestSchema: "RentCashCommand", responseSchema: "RentCashReceipt" },
+  { method: "get", path: confirmation + "/cash/operations/{operationId}", tag: "RentalCore", operationId: "rentCashReconciliationReceipt",
+    summary: "按当前财务、订单和资产授权读取本人原现金归属收据", permissions: [...RENT_CASH_FINANCE_READ], responseSchema: "RentCashReceipt" },
   { method: "get", path: confirmation, tag: "RentalCore", operationId: "confirmedOriginalRent",
     summary: "按当前授权读取已确认的原租金分摊", permissions: [RENTAL_REVENUE_VIEW], responseSchema: "ConfirmedRent" },
   { method: "post", path: confirmation + "/confirm", tag: "RentalCore", operationId: "confirmOriginalRent",
