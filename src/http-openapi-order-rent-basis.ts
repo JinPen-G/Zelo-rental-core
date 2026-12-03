@@ -103,8 +103,24 @@ ORDER_RENT_CONFIRMATION_SCHEMAS.ConfirmedRentCash = { oneOf: [
   object({ ...cashHeader, status: { type: "string", enum: ["attributed"] }, quoteId: id, quoteLine: count, totals: cashTotals,
     assets: { type: "array", maxItems: 400, items: cashAsset } })
 ] };
+const exchangeHeader = { exchangeId: id, orderLineId: id, quoteLine: count };
+const signedAmount: SchemaObject = { type: "number", multipleOf: 0.01 };
+ORDER_RENT_CONFIRMATION_SCHEMAS.OrderExchangeRentAdjustments = object({
+  orderId: id, currency: id, orderUpdatedAt: instant,
+  adjustments: { type: "array", maxItems: 100, items: { oneOf: [
+    object({ ...exchangeHeader, status: { type: "string", enum: ["unresolved"] },
+      reason: { type: "string", enum: ["original_basis_unverified", "applied_charge_unverified", "mixed_review_unallocated"] } }),
+    object({ ...exchangeHeader, status: { type: "string", enum: ["awaiting_review", "not_posted"] } }),
+    object({ ...exchangeHeader, status: { type: "string", enum: ["posted"] },
+      rentalDelta: signedAmount, serviceDelta: signedAmount, totalDelta: signedAmount,
+      chargeCode: { ...id, nullable: true }, reviewId: { ...id, nullable: true }, appliedAt: instant, recordedAt: instant })
+  ] } }
+});
 const confirmation = "/api/rental/v1/orders/{id}/original-rent-attribution";
 export const ORDER_RENT_CONFIRMATION_OPERATIONS: ContractOperation[] = [
+  { method: "get", path: confirmation + "/exchange-adjustments", tag: "RentalCore", operationId: "originalExchangeRentAdjustments",
+    summary: "沿已确认原租金行核对原换货已生效费用、已入账核减及待核依据",
+    permissions: [RENTAL_REVENUE_VIEW], responseSchema: "OrderExchangeRentAdjustments" },
   { method: "get", path: confirmation + "/cash", tag: "RentalCore", operationId: "confirmedOriginalRentCash",
     summary: "沿原实收、实退与已确认权重核对租金现金归属", permissions: [...RENT_CASH_FINANCE_READ], responseSchema: "ConfirmedRentCash" },
   { method: "post", path: confirmation + "/cash/commands", tag: "RentalCore", operationId: "reconcileOriginalRentCash",

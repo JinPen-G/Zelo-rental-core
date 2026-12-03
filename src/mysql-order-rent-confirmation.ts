@@ -2,7 +2,8 @@ import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavai
 import type { Prisma } from "@prisma/client";
 import type { RentalOrder } from "./contracts";
 import { randomUUID } from "node:crypto";
-import { sumMoney } from "./money";
+import { hasOriginalRentalCurrency, sumMoney } from "./money";
+import { exchangeRentAdjustment, type OrderExchangeRentAdjustments } from "./exchange-rent-adjustment";
 import { join, sqltag as sql } from "@prisma/client/runtime/library";
 import type { RentalCoreFactContacts, RentalCoreFactStorage, RentalCoreFactTransaction } from "./core-fact-storage";
 import { requireRentalIndustryEntitlement, RENTAL_INDUSTRY_FEATURES } from "./industry-entitlements";
@@ -105,6 +106,36 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     }, { isolationLevel: "RepeatableRead" });
   }
 
+
+  async exchangeAdjustments(tenantId: string, orderId: string, readOrder: ReadOrder<Tx>): Promise<OrderExchangeRentAdjustments> {
+    const scope = orderRentScope(this.contacts, tenantId, orderId), { workspaceId } = scope;
+    return this.store.$transaction(async tx => {
+      const frozen = await this.confirmed(tenantId, orderId, tx);
+      const order = await readOrder(tenantId, orderId, tx);
+      if (!order || order.id !== orderId || order.tenantId !== tenantId) throw new NotFoundException("订单不存在或当前不可读");
+      const currency = order.currency;
+      if (!currency || !hasOriginalRentalCurrency(currency, currency)) throw new ConflictException("原换货费用的订单币种不可核对");
+      const lines = new Map(frozen.map(row => [row.orderLineId, row]));
+      if (lines.size !== frozen.length || frozen.some(row => row.currency !== currency || row.quoteId !== order.quoteId))
+        throw new ConflictException("原换货费用和确认租金行无法核对");
+      const rows = lines.size ? await tx.$queryRaw<{ id: string; orderLineId: string; appliedAt: Date | null; diff: unknown }[]>(sql`
+        SELECT id, JSON_UNQUOTE(JSON_EXTRACT(request,'$.orderLineId')) AS orderLineId, appliedAt,
+          CASE WHEN OCTET_LENGTH(CAST(diff AS CHAR))<=262144 THEN diff ELSE NULL END AS diff
+        FROM rental_order_changes
+        WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND orderId=${orderId}
+        AND type='post_pickup_exchange' AND status='applied' ORDER BY sequence LIMIT 101`) : [];
+      if (rows.length > 100 || new Set(rows.map(row => row.id)).size !== rows.length)
+        throw new ConflictException("原换货费用已超过完整读取范围");
+      const adjustments = rows.flatMap(row => {
+        const line = lines.get(row.orderLineId);
+        if (!line) return [];
+        return [{ quoteLine: line.quoteLine, ...exchangeRentAdjustment(order, { id: row.id, orderLineId: row.orderLineId,
+          appliedAt: row.appliedAt?.toISOString() ?? "", diff: decodePossessionJson(row.diff) }) }];
+      });
+      scope.assertCurrent();
+      return { orderId, orderUpdatedAt: order.updatedAt, currency, adjustments };
+    }, { isolationLevel: "RepeatableRead" });
+  }
 
   private async cashEntries(tx: Tx, tenantId: string, workspaceId: string, orderId: string, entryId?: string) {
     const rows = await tx.$queryRaw<{ sequence: number | bigint; entryId: string; quoteLine: number | bigint; body: unknown }[]>(sql`

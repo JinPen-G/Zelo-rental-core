@@ -91,7 +91,8 @@ export function OrderRentConfirmationPanel({ orderId, scopeKey, basis, refreshBa
       });
       setTarget(undefined); setChosenLine(undefined); setReason("");
       await Promise.allSettled([query.refetch(), refreshBasis(),
-        queryClient.invalidateQueries({ queryKey: ["rental-core", "order", orderId, "funding", "confirmed-rent-cash", scopeKey] })]);
+        queryClient.invalidateQueries({ queryKey: ["rental-core", "order", orderId, "funding", "confirmed-rent-cash", scopeKey] }),
+        queryClient.invalidateQueries({ queryKey: ["rental-core", "order", orderId, "exchange-rent-adjustments", scopeKey] })]);
     } catch (error) { setNotice(error instanceof Error ? error.message : t("原归集结果待核，请按原操作继续查询")); }
     finally { setBusy(false); changed(value => value + 1); }
   };

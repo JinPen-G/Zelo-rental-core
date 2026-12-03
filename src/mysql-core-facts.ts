@@ -359,6 +359,7 @@ export interface RentalCoreFactStore<TTransaction extends RentalCoreFactTransact
   orderRentBasis?: RentalCoreFactRepository<TTransaction>["orderRentBasis"];
   confirmedOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRent"];
   confirmedOriginalRentCash?: RentalCoreFactRepository<TTransaction>["confirmedOriginalRentCash"];
+  originalExchangeRentAdjustments?: RentalCoreFactRepository<TTransaction>["originalExchangeRentAdjustments"];
   reconcileOriginalRentCash?: RentalCoreFactRepository<TTransaction>["reconcileOriginalRentCash"];
   verifyRentCashReceipt?: RentalCoreFactRepository<TTransaction>["verifyRentCashReceipt"];
   confirmOriginalRent?: RentalCoreFactRepository<TTransaction>["confirmOriginalRent"];
@@ -674,6 +675,9 @@ export class RentalCoreFactRepository<TTransaction extends RentalCoreFactTransac
   confirmedOriginalRentCash(tenantId: string, id: string,
     funding: ReadOrderFunding<TTransaction>) {
     return this.rentConfirmation(tenantId).cash(tenantId, id, funding, (tenant, order, tx) => this.findOrder(tenant, order, tx));
+  }
+  originalExchangeRentAdjustments(tenantId: string, id: string) {
+    return this.rentConfirmation(tenantId).exchangeAdjustments(tenantId, id, (tenant, order, tx) => this.findOrder(tenant, order, tx));
   }
   reconcileOriginalRentCash(tenantId: string, id: string, input: RentCashCommand, tx: TTransaction, funding: ReadOrderFunding<TTransaction>) {
     return this.rentConfirmation(tenantId).reconcileCash(tenantId, id, input, tx, funding, (tenant, order, sourceTx) => this.findOrder(tenant, order, sourceTx));
