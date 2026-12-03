@@ -3,7 +3,7 @@ import { RENTAL_REVENUE_VIEW } from "./order-rent-basis";
 import { ASSET_RENT_METHOD, ASSET_RENT_PENDING } from "./order-asset-rent";
 import { RENTAL_REVENUE_CONFIRM } from "./order-rent-confirmation";
 import { RENT_CASH_FINANCE_READ, RENT_CASH_PENDING } from "./confirmed-rent-cash";
-import { RENT_CASH_ENTRY_LIMIT, RENT_CASH_RECONCILE } from "./rent-cash-reconciliation";
+import { RENT_CASH_ENTRY_LIMIT, RENT_CASH_TARGET_LIMIT, RENT_CASH_RECONCILE } from "./rent-cash-reconciliation";
 import { EXCHANGE_ATTRIBUTION_PENDING, EXCHANGE_RENT_METHOD } from "./exchange-rent-attribution";
 import { EXTENSION_RENT_METHOD, EXTENSION_RENT_PENDING } from "./extension-rent-attribution";
 
@@ -67,25 +67,30 @@ export const ORDER_RENT_CONFIRMATION_SCHEMAS: Record<string, SchemaObject> = {
 };
 const cashTotals = object({ collected: amount, refunded: amount, net: { type: "number", multipleOf: 0.01 } });
 const cashAction: SchemaObject = { type: "string", enum: ["initiate", "append", "refund"] };
-const cashAsset = object({ assetId: id, assetNo: { ...id, nullable: true }, collected: amount, refunded: amount, net: amount });
+const cashSigned: SchemaObject = { type: "number", multipleOf: 0.01 };
+const cashAsset = object({ assetId: id, assetNo: { ...id, nullable: true }, collected: amount, refunded: amount, net: cashSigned });
 const cashEvent = { id, action: cashAction, amount, at: instant };
-const entryHeader = { id, sequence: count, actorId: id, operationId: operation, quoteLine: count, eventId: id, amount, reason, recordedAt: instant };
+const cashTarget = object({ kind: { type: "string", enum: ["exchange", "extension"] }, id });
+const optionalTarget = (fields: Record<string, SchemaObject>) => objectOf(fields, Object.keys(fields).filter(key => key !== "target"), false);
+const entryHeader = { id, sequence: { ...count, maximum: RENT_CASH_ENTRY_LIMIT }, actorId: id, operationId: operation,
+  quoteLine: count, target: cashTarget, eventId: id, amount, reason, recordedAt: instant };
 const allocate: SchemaObject = { type: "string", enum: ["allocate"] }, reverse: SchemaObject = { type: "string", enum: ["reverse"] };
 const evidence: SchemaObject = { type: "string", minLength: 1, maxLength: 191 };
 const sheet = object({
   canAllocate: { type: "boolean" }, canReverse: { type: "boolean" },
   entries: { type: "array", maxItems: RENT_CASH_ENTRY_LIMIT, items: { oneOf: [
-    object({ ...entryHeader, kind: allocate, evidence, action: cashAction, eventAt: instant, eventAmount: amount }),
-    object({ ...entryHeader, kind: reverse, allocationId: id })
+    optionalTarget({ ...entryHeader, kind: allocate, evidence, action: cashAction, eventAt: instant, eventAmount: amount }),
+    optionalTarget({ ...entryHeader, kind: reverse, allocationId: id })
   ] } },
   events: { type: "array", maxItems: 200, items: object({ ...cashEvent, remaining: amount }) },
-  lines: { type: "array", maxItems: 200, items: object({ quoteLine: count, amount, collected: amount, refunded: amount,
+  lines: { type: "array", maxItems: RENT_CASH_TARGET_LIMIT, items: optionalTarget({ quoteLine: count, target: cashTarget,
+    amount: cashSigned, collected: amount, refunded: amount, collectable: amount, refundable: amount,
     assets: { type: "array", maxItems: 400, items: cashAsset } }) }
 });
 const cashCommandHeader = { operationId: operation, orderUpdatedAt: instant,
   expectedSequence: { type: "integer", minimum: 0, maximum: RENT_CASH_ENTRY_LIMIT } as SchemaObject, reason };
 ORDER_RENT_CONFIRMATION_SCHEMAS.RentCashCommand = { oneOf: [
-  object({ ...cashCommandHeader, kind: allocate, eventId: id, quoteLine: count, amount: { ...amount, minimum: 0.01 }, evidence }),
+  optionalTarget({ ...cashCommandHeader, kind: allocate, eventId: id, quoteLine: count, target: cashTarget, amount: { ...amount, minimum: 0.01 }, evidence }),
   object({ ...cashCommandHeader, kind: reverse, allocationId: id })
 ] };
 const cashReceiptHeader = { orderId: id, operationId: operation, kind: { type: "string", enum: ["allocate", "reverse"] } as SchemaObject };

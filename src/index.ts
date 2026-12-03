@@ -15,7 +15,7 @@ export * from "./receipt-costs";
 export { RENTAL_REVENUE_VIEW, type OrderRentBasis, type RentBasisGroup, type RentBasisLine } from "./order-rent-basis";
 export { RENTAL_REVENUE_CONFIRM, type ConfirmedRent, type ConfirmRentInput, type RentConfirmationReceipt } from "./order-rent-confirmation";
 export { RENT_CASH_FINANCE_READ, type ConfirmedRentCash } from "./confirmed-rent-cash";
-export { RENT_CASH_RECONCILE, type RentCashCommand, type RentCashReceipt, type RentCashReconciliation } from "./rent-cash-reconciliation";
+export { RENT_CASH_RECONCILE, rentCashTargetKey, type RentCashTarget, type RentCashCommand, type RentCashReceipt, type RentCashReconciliation } from "./rent-cash-reconciliation";
 export type { OrderExchangeRentAdjustments } from "./exchange-rent-adjustment";
 export * from "./exchange-rent-attribution";
 export * from "./extension-rent-attribution";

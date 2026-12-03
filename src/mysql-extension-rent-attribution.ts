@@ -18,6 +18,20 @@ import { EXTENSION_RENT_METHOD, extensionRentAttributionSchema, type ConfirmExte
 import { observeExtensionRent } from "./extension-rent-attribution-source";
 
 type ReadOrder<Tx> = (tenantId: string, orderId: string, tx: Tx) => Promise<RentalOrder | undefined>;
+export async function loadConfirmedExtensionRent<Tx extends RentalCoreFactTransaction>(tx: Tx, tenantId: string, workspaceId: string, orderId: string, extensionId?: string) {
+  const rows = await tx.$queryRaw<{ extensionId: string; body: unknown }[]>(sql`SELECT extensionId,
+    CASE WHEN OCTET_LENGTH(CAST(body AS CHAR))<=1048576 THEN body ELSE NULL END AS body
+    FROM rental_extension_rent_attributions WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND orderId=${orderId}
+      ${extensionId === undefined ? sql`` : sql`AND extensionId=${extensionId}`} ORDER BY extensionId LIMIT 101`);
+  if (rows.length > 100) throw new ServiceUnavailableException("原续租归属超过完整读取范围");
+  return rows.map(row => {
+    const parsed = extensionRentAttributionSchema.safeParse(decodePossessionJson(row.body));
+    if (!parsed.success || parsed.data.orderId !== orderId || parsed.data.source.extensionId !== row.extensionId)
+      throw new ServiceUnavailableException("原续租归属记录无法核对");
+    return parsed.data;
+  });
+}
+
 export class RentalExtensionRentAttributionRepository<Tx extends RentalCoreFactTransaction> {
   constructor(private readonly store: RentalCoreFactStorage<Tx>, private readonly contacts: RentalCoreFactContacts<Tx>,
     private readonly orderWhere: () => Prisma.RentalOrderWhereInput,
@@ -46,19 +60,6 @@ export class RentalExtensionRentAttributionRepository<Tx extends RentalCoreFactT
       select: { id: true }, take: unique.length });
     const found = new Set(rows.map(row => row.id));
     return unique.every(id => found.has(id));
-  }
-  private async load(tx: Tx, tenantId: string, workspaceId: string, orderId: string, extensionId?: string) {
-    const rows = await tx.$queryRaw<{ extensionId: string; body: unknown }[]>(sql`SELECT extensionId,
-      CASE WHEN OCTET_LENGTH(CAST(body AS CHAR))<=1048576 THEN body ELSE NULL END AS body
-      FROM rental_extension_rent_attributions WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND orderId=${orderId}
-        ${extensionId === undefined ? sql`` : sql`AND extensionId=${extensionId}`} ORDER BY extensionId LIMIT 101`);
-    if (rows.length > 100) throw new ServiceUnavailableException("原续租归属超过完整读取范围");
-    return rows.map(row => {
-      const parsed = extensionRentAttributionSchema.safeParse(decodePossessionJson(row.body));
-      if (!parsed.success || parsed.data.orderId !== orderId || parsed.data.source.extensionId !== row.extensionId)
-        throw new ServiceUnavailableException("原续租归属记录无法核对");
-      return parsed.data;
-    });
   }
   private async original(tx: Tx, tenantId: string, workspaceId: string, orderId: string) {
     const order = await this.readOrder(tenantId, orderId, tx);
@@ -127,7 +128,7 @@ export class RentalExtensionRentAttributionRepository<Tx extends RentalCoreFactT
     return this.store.$transaction(async tx => {
       await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
       await this.parent(tx, tenantId, workspaceId, orderId);
-      const result = await this.load(tx, tenantId, workspaceId, orderId), order = await this.readOrder(tenantId, orderId, tx);
+      const result = await loadConfirmedExtensionRent(tx, tenantId, workspaceId, orderId), order = await this.readOrder(tenantId, orderId, tx);
       for (const row of result) {
         if (!order || row.quoteId !== order.quoteId || row.currency !== order.currency) throw new ServiceUnavailableException("原续租归属与原订单依据无法核对");
         if (!await this.visible(tx, tenantId, workspaceId, row.lines.flatMap(line => line.assets.map(asset => asset.assetId)))) throw scope.forbidden();
@@ -186,7 +187,7 @@ export class RentalExtensionRentAttributionRepository<Tx extends RentalCoreFactT
     if (!scope.has(RENTAL_REVENUE_CONFIRM)) throw scope.forbidden();
     await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
     await this.lockOrder(tenantId, orderId, tx);
-    if ((await this.load(tx, tenantId, workspaceId, orderId, extensionId)).length) throw new ConflictException("此续租原费用已确认归属，请查看原记录");
+    if ((await loadConfirmedExtensionRent(tx, tenantId, workspaceId, orderId, extensionId)).length) throw new ConflictException("此续租原费用已确认归属，请查看原记录");
     const preview = await this.preview(tenantId, orderId, extensionId, tx);
     if (preview.status !== "preview" || preview.previewToken !== input.previewToken) throw new ConflictException("原续租费用、资产区间或订单依据已变化，请重新准备");
     if (!await this.visible(tx, tenantId, workspaceId, preview.lines.flatMap(line => line.assets.map(asset => asset.assetId)), true)) throw scope.forbidden();
@@ -213,7 +214,7 @@ export class RentalExtensionRentAttributionRepository<Tx extends RentalCoreFactT
         if (original.length !== 1 || original[0].id !== receipt.extensionId) throw new NotFoundException("原续租当前不可读");
       }
       if (receipt?.status === "committed") {
-        const [record] = await this.load(tx, tenantId, workspaceId, orderId, receipt.extensionId);
+        const [record] = await loadConfirmedExtensionRent(tx, tenantId, workspaceId, orderId, receipt.extensionId);
         if (!record || record.actorId !== scope.actorId || record.operationId !== receipt.operationId || record.previewToken !== receipt.previewToken) return false;
         const order = await this.readOrder(tenantId, orderId, tx);
         if (!order || order.quoteId !== record.quoteId || order.currency !== record.currency) return false;
