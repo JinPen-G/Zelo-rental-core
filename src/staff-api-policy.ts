@@ -127,6 +127,8 @@ function isStaffBusinessRouteAllowed(method: string, path: string) {
       if (/\/funding-events$/u.test(path)) return verb === "GET";
       return verb === "POST";
     }
+    if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/extension-attributions(?:\/sources|\/operations\/[^/]+|\/[^/]+\/preview)?$/u.test(path)) return verb === "GET";
+    if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/extension-attributions\/[^/]+\/confirm$/u.test(path)) return verb === "POST";
     if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions(?:\/operations\/[^/]+|\/[^/]+\/preview)?$/u.test(path)) return verb === "GET";
     if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions\/[^/]+\/confirm$/u.test(path)) return verb === "POST";
     if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/(?:confirm|cash\/commands)$/u.test(path)) return verb === "POST";
@@ -162,6 +164,8 @@ function staffRoutePermissions(method: string, path: string, body?: unknown) {
     return ["rental-os:order:view"];
   }
   if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-basis$/u.test(path)) return [RENTAL_REVENUE_VIEW];
+  if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/extension-attributions(?:\/sources|\/operations\/[^/]+|\/[^/]+\/preview)?$/u.test(path)) return [RENTAL_REVENUE_VIEW];
+  if (method.toUpperCase() === "POST" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/extension-attributions\/[^/]+\/confirm$/u.test(path)) return [RENTAL_REVENUE_CONFIRM];
   if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions(?:\/operations\/[^/]+|\/[^/]+\/preview)?$/u.test(path)) return [RENTAL_REVENUE_VIEW];
   if (method.toUpperCase() === "POST" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/exchange-attributions\/[^/]+\/confirm$/u.test(path)) return [RENTAL_REVENUE_CONFIRM];
   if (method.toUpperCase() === "GET" && /^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution(?:\/operations\/[^/]+|\/exchange-adjustments)?$/u.test(path)) return [RENTAL_REVENUE_VIEW];

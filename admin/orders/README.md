@@ -74,3 +74,13 @@
 复用[订单列表呈现](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/rental-order-list-presentation.test.cjs>)、[订单命令边界](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/rental-order-command-review.test.cjs>)、[日期时间消费者](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/admin-datetime-range.test.cjs>)、[服务原引用](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/rental-service-execution.test.cjs>)和[企业消费者](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/tests/enterprise-consumers.test.cjs>)的现有断言，类型检查消费正式包出口。列表语言呈现与原型同名文本的回退语义由[公共语言入口](<https://github.com/JinPen-G/Nativark/blob/1999dd8bb0cb84f07a6ef16935853aa895835ba0/packages/platform-admin/src/app/locale.tsx>)提供。
 
 宿主验收分别核对浏览器、真实 HTTP／数据库、对象存储及完整标准 Core 装配。
+
+## 续租费用与逐件归属
+
+[续租归属面板](OrderExtensionRentAttributionPanel.tsx)在原订单「费用与资金」核对已生效续租。独立续租只采用原新增租期和冻结逐行金额；原版本整单重算采用完整计租期间，减去原报价及本次真正消费的前序追加、批准核减。批准核减来源用原收据里的引用核对，后来的审批不倒写此前依据。待补款、取消、过期、待审和驳回各自显示原状态。
+
+租金、服务、履约费用分项勾稽到原费用账。整单重算的 fullChargeLines 只含完整租金行和本次新增服务；原服务及履约汇总、营销/券/会员评估沿原冻结来源读取，不能误把该数组当完整费用账或再扣一次优惠。缺少逐行净额、已闭合实际交接或完整资产权限时保持待归集。用量/套餐无法证明时长分摊时不提供确认。承运使用原签收起点核验，客户交寄终止计租，仓库实收单独保留。
+
+正式入口为 `/api/rental/v1/orders/{id}/original-rent-attribution/extension-attributions`：`GET /sources` 读费用来源，`GET` 读确认记录，`GET /{extensionId}/preview` 准备，`POST /{extensionId}/confirm` 提交预览摘要、原操作号、原因及明确确认，`GET /operations/{operationId}` 只读本人原结果。一份续租只能确认一次；有权用户按原订单锁重新核价依据及当前资产范围，冻结原金额、区间、权重与尾差。同键不同内容拒绝，未知结果保留原键，页面不自动重发。
+
+普通读取与确认需资产生命周期 Pro、订单查看、收益查看以及原资产权限；确认另需收益确认权。Pro 未开通默认拒绝；关闭 Pro 后本人原收据仍按当前原对象权限独立核对。原 Core 停用恢复集合未扩展。该动作只确认经营租金归属，不延长订单、收费或退款；后续现金归属、关期及总额汇总仍沿各自原权威接续。

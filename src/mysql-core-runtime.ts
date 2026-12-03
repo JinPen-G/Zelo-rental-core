@@ -2039,6 +2039,32 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     return this.factStore.confirmedOriginalRentCash(tenantId, id,
       (tenant, workspace, order, tx) => funding.readOrderExplanationFacts(tenant, workspace, order, tx));
   }
+  originalExtensionRentSources(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.originalExtensionRentSources) throw new ServiceUnavailableException("原续租费用暂不可读");
+    return this.factStore.originalExtensionRentSources(tenantId, id);
+  }
+  confirmedExtensionRentAttributions(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.confirmedExtensionRentAttributions) throw new ServiceUnavailableException("原续租归属暂不可读");
+    return this.factStore.confirmedExtensionRentAttributions(tenantId, id);
+  }
+  previewExtensionRentAttribution(tenantId: string, id: string, extensionId: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.previewExtensionRentAttribution) throw new ServiceUnavailableException("原续租归属暂不可准备");
+    return this.factStore.previewExtensionRentAttribution(tenantId, id, extensionId);
+  }
+  confirmExtensionRentAttribution(tenantId: string, id: string, extensionId: string,
+    input: import("./extension-rent-attribution").ConfirmExtensionRentInput, tx: TTransaction) {
+    this.workspaceOf(tenantId);
+    if (!tx || !this.factStore.confirmExtensionRentAttribution) throw new ServiceUnavailableException("原续租归属事务未装配");
+    return this.factStore.confirmExtensionRentAttribution(tenantId, id, extensionId, input, tx);
+  }
+  verifyExtensionRentReceipt(tenantId: string, id: string, receipt?: Exclude<import("./extension-rent-attribution").ExtensionRentReceipt, { status: "unknown" }>) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.verifyExtensionRentReceipt) throw new ServiceUnavailableException("原续租归属收据暂不可读");
+    return this.factStore.verifyExtensionRentReceipt(tenantId, id, receipt);
+  }
   originalExchangeRentAdjustments(tenantId: string, id: string) {
     this.workspaceOf(tenantId);
     if (!this.factStore.originalExchangeRentAdjustments) throw new ServiceUnavailableException("原换货租金调整暂不可读");
