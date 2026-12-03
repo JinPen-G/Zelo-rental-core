@@ -1351,6 +1351,10 @@ export class RentalCoreController {
   confirmedOriginalRentCash(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.service.confirmedOriginalRentCash(req.user.tenantId, id);
   }
+  @Get("orders/:id/original-rent-attribution/exchange-adjustments")
+  originalExchangeRentAdjustments(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.originalExchangeRentAdjustments(req.user.tenantId, id);
+  }
   @Post("orders/:id/original-rent-attribution/cash/commands")
   reconcileOriginalRentCash(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Body() body: unknown) {
     return new RentalRentCashReconciliationApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, body);

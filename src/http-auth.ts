@@ -938,7 +938,7 @@ function requiredPermissions(method: string, path: string) {
   }
   if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-basis$/u.test(path))
     return method === "GET" ? [RENTAL_REVENUE_VIEW] : [UNMATCHED_ROUTE_PERMISSION];
-  if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution(?:\/operations\/[^/]+)?$/u.test(path))
+  if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution(?:\/operations\/[^/]+|\/exchange-adjustments)?$/u.test(path))
     return method === "GET" ? [RENTAL_REVENUE_VIEW] : [UNMATCHED_ROUTE_PERMISSION];
   if (/^\/rental\/v1\/orders\/[^/]+\/original-rent-attribution\/confirm$/u.test(path))
     return method === "POST" ? [RENTAL_REVENUE_CONFIRM] : [UNMATCHED_ROUTE_PERMISSION];

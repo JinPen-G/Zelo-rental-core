@@ -2039,6 +2039,11 @@ export class RentalCoreService<TTransaction extends RentalCoreRuntimeTransaction
     return this.factStore.confirmedOriginalRentCash(tenantId, id,
       (tenant, workspace, order, tx) => funding.readOrderExplanationFacts(tenant, workspace, order, tx));
   }
+  originalExchangeRentAdjustments(tenantId: string, id: string) {
+    this.workspaceOf(tenantId);
+    if (!this.factStore.originalExchangeRentAdjustments) throw new ServiceUnavailableException("原换货租金调整暂不可读");
+    return this.factStore.originalExchangeRentAdjustments(tenantId, id);
+  }
   reconcileOriginalRentCash(tenantId: string, id: string, input: import("./rent-cash-reconciliation").RentCashCommand, tx: TTransaction) {
     this.workspaceOf(tenantId);
     const funding = this.funding;
