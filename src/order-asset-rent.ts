@@ -29,6 +29,26 @@ export const pendingAssetRent = (quoteLine: number, reason: Pending): AssetRentP
 
 function ordered(a: string, b: string) { return a < b ? -1 : a > b ? 1 : 0; }
 
+export function apportionAssetRent(amount: number, weights: readonly { assetId: string; weightMillis: number }[]) {
+  const cents = Math.round(amount * 100);
+  if (!Number.isSafeInteger(cents) || cents < 0 || cents / 100 !== amount || !weights.length
+    || new Set(weights.map(row => row.assetId)).size !== weights.length
+    || weights.some(row => !Number.isSafeInteger(row.weightMillis) || row.weightMillis <= 0)) return null;
+  const total = BigInt(cents), totalWeight = weights.reduce((sum, row) => sum + BigInt(row.weightMillis), 0n);
+  const portions = weights.map(row => {
+    const weighted = total * BigInt(row.weightMillis);
+    return { assetId: row.assetId, cents: weighted / totalWeight, remainder: weighted % totalWeight, roundingCent: 0 as 0 | 1 };
+  });
+  let tail = total - portions.reduce((sum, portion) => sum + portion.cents, 0n);
+  for (const portion of [...portions].sort((a, b) => a.remainder === b.remainder
+    ? ordered(a.assetId, b.assetId) : a.remainder > b.remainder ? -1 : 1)) {
+    if (tail > 0n) {
+      portion.cents++; portion.roundingCent = 1; tail--;
+    }
+  }
+  return new Map(portions.map(row => [row.assetId, { amount: Number(row.cents) / 100, roundingCent: row.roundingCent }]));
+}
+
 /** Reconcile the entire serialized roster before allocating a single cent. */
 export function previewAssetRent(line: RentBasisLine, fee: { startAt: string; endAt: string },
   allocations: readonly AssetRentAllocation[], changes: ReadonlyMap<string, string>): AssetRentPreview {
@@ -84,22 +104,9 @@ export function previewAssetRent(line: RentBasisLine, fee: { startAt: string; en
     }
     if (weightMillis) shares.push({ assetId, assetNo: rows[0].assetNo, weightMillis, amount: 0, roundingCent: 0, slices });
   }
-  const totalWeight = shares.reduce((total, share) => total + BigInt(share.weightMillis), 0n);
-  const cents = Math.round(line.net * 100);
-  if (totalWeight <= 0n || !Number.isSafeInteger(cents) || cents < 0) return pending("allocation_unverified");
-  const total = BigInt(cents);
-  const portions = shares.map(share => {
-    const weighted = total * BigInt(share.weightMillis);
-    return { share, cents: weighted / totalWeight, remainder: weighted % totalWeight };
-  });
-  let tail = total - portions.reduce((sum, portion) => sum + portion.cents, 0n);
-  for (const portion of [...portions].sort((a, b) => a.remainder === b.remainder
-    ? ordered(a.share.assetId, b.share.assetId) : a.remainder > b.remainder ? -1 : 1)) {
-    if (tail > 0n) {
-      portion.cents++; portion.share.roundingCent = 1; tail--;
-    }
-    portion.share.amount = Number(portion.cents) / 100;
-  }
+  const portions = apportionAssetRent(line.net, shares);
+  if (!portions) return pending("allocation_unverified");
+  for (const share of shares) Object.assign(share, portions.get(share.assetId));
   return { quoteLine: line.quoteLine, status: "preview", method: ASSET_RENT_METHOD, amount: line.net,
     feeStartAt: fee.startAt, feeEndAt: fee.endAt, assets: shares };
 }

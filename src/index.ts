@@ -14,6 +14,7 @@ export * from "./acquisition-cost-basis";
 export * from "./receipt-costs";
 export { RENTAL_REVENUE_VIEW, type OrderRentBasis, type RentBasisGroup, type RentBasisLine } from "./order-rent-basis";
 export { RENTAL_REVENUE_CONFIRM, type ConfirmedRent, type ConfirmRentInput, type RentConfirmationReceipt } from "./order-rent-confirmation";
+export { RENT_CASH_FINANCE_READ, type ConfirmedRentCash } from "./confirmed-rent-cash";
 export * from "./work-order-costs";
 export type { OperatingLotCostRow, OperatingLotCosts } from "./operating-lot-costs";
 export * from "./acquisition-evidence";

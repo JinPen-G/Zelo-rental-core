@@ -8,6 +8,7 @@ import type {
   ApplyRentalOrderChangeRequest,
   CorrectRentalInspectionUsageRequest,
   ConfirmedRent,
+  ConfirmedRentCash,
   CreateRentalCarrierShipmentEventRequest,
   CreateRentalInspectionRequest,
   InitiateRentalFundingRequest,
@@ -110,6 +111,8 @@ orderPage: (params: RentalOrderListQuery = {}, options?: ReadOptions) => request
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-basis`, readOptions(options)),
     confirmedOriginalRent: (id: string, options?: ReadOptions) => request<ConfirmedRent[]>(
       `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution`, readOptions(options)),
+    confirmedOriginalRentCash: (id: string, options?: ReadOptions) => request<ConfirmedRentCash>(
+      `/rental/v1/orders/${encodeURIComponent(id)}/original-rent-attribution/cash`, readOptions(options)),
     carrierShipmentEvents: (id: string, options?: ReadOptions) => request<RentalCarrierShipmentEvent[]>(`/rental/v1/orders/${id}/carrier-shipment/events`, readOptions(options)),
     createCarrierShipmentEvent: (id: string, data: CreateRentalCarrierShipmentEventRequest, idempotencyKey: string) => request<RentalCarrierShipmentEvent>(
     `/rental/v1/orders/${id}/carrier-shipment/events`, { method: "post", data, headers: { "Idempotency-Key": idempotencyKey } }

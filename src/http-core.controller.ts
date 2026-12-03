@@ -1346,6 +1346,10 @@ export class RentalCoreController {
   confirmedOriginalRent(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.service.confirmedOriginalRent(req.user.tenantId, id);
   }
+  @Get("orders/:id/original-rent-attribution/cash")
+  confirmedOriginalRentCash(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.confirmedOriginalRentCash(req.user.tenantId, id);
+  }
   @Post("orders/:id/original-rent-attribution/confirm")
   confirmOriginalRent(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Body() body: unknown) {
     return new RentalOrderRentConfirmationApplication(this.service, this.idempotent).execute(req.user.tenantId, req.user.id, id, body);

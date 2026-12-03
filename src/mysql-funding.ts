@@ -228,7 +228,7 @@ export class RentalFundingService<TTransaction extends RentalFundingTransaction 
    * by slicing. One non-locking repeatable-read snapshot bounds all child reads.
    * This is recorded accounting evidence, not a live provider/bank balance or an
    * allowed-actions/settlement grant. Corporate allocations are not cash receipts. */
-  async readOrderExplanationFacts(tenantId: string, workspaceId: string, orderId: string) {
+  async readOrderExplanationFacts(tenantId: string, workspaceId: string, orderId: string, existingTx?: TTransaction) {
     const id = z.string().min(1).max(191).regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u);
     [tenantId, workspaceId, orderId].forEach(value => id.parse(value));
     const identity = this.contacts.getRequestIdentity(), binding = requestFingerprint(identity ?? null);
@@ -247,7 +247,7 @@ export class RentalFundingService<TTransaction extends RentalFundingTransaction 
       return n;
     };
     const time = (value: Date) => z.string().datetime({ offset: true }).parse(value?.toISOString());
-    const result = await this.prisma.$transaction(async tx => {
+    const read = async (tx: TTransaction) => {
       const where = { id: orderId, tenantId, workspaceId, ...this.contacts.requestRentalOrderVisibilityWhere() };
       const order = await tx.rentalOrder.findFirst({ where, select: { id: true, tenantId: true, workspaceId: true, updatedAt: true,
         currency: true, legacyDepositUnverified: true, legacyDepositUnverifiedAmount: true } });
@@ -315,7 +315,9 @@ export class RentalFundingService<TTransaction extends RentalFundingTransaction 
         corporateAllocations: 'not_cash_not_loaded' as const, settlementBalance: 'not_computed' as const, execution: 'not_attempted' as const };
       if (Buffer.byteLength(JSON.stringify(output), 'utf8') > 65536) throw new ConflictException('资金解释超过字节上限');
       return output;
-    }, { isolationLevel: "RepeatableRead", maxWait: 2500, timeout: 5000 });
+    };
+    const result = existingTx ? await read(existingTx) : await this.prisma.$transaction(read,
+      { isolationLevel: "RepeatableRead", maxWait: 2500, timeout: 5000 });
     if (requestFingerprint(this.contacts.getRequestIdentity() ?? null) !== binding) throw new ForbiddenException('资金解释读取期间身份变化');
     return result;
   }
