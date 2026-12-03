@@ -11,9 +11,10 @@ import { decodePossessionJson } from "./mysql-asset-possession";
 import { orderRentScope, readOriginalOrderRentBasis } from "./mysql-order-rent-basis";
 import { confirmedRentSchema, RENTAL_REVENUE_CONFIRM, type ConfirmedRent, type ConfirmRentInput } from "./order-rent-confirmation";
 import { confirmedRentCash, RENT_CASH_FINANCE_READ, type OrderFundingCashSource } from "./confirmed-rent-cash";
+import { readRentCashBases } from "./mysql-rent-cash-basis";
 
 import { reconcileRentCash, RENT_CASH_ENTRY_LIMIT, RENT_CASH_RECONCILE, rentCashEntrySchema,
-  type RentCashCommand, type RentCashEntry, type RentCashReceipt } from "./rent-cash-reconciliation";
+  rentCashTargetKey, type RentCashBasis, type RentCashCommand, type RentCashEntry, type RentCashReceipt } from "./rent-cash-reconciliation";
 
 export type ReadOrderFunding<Tx> = (tenantId: string, workspaceId: string, orderId: string, tx: Tx) => Promise<OrderFundingCashSource>;
 type ReadOrder<Tx> = (tenantId: string, orderId: string, tx: Tx) => Promise<RentalOrder | undefined>;
@@ -44,7 +45,7 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     });
   }
 
-  private async assetsVisible(tx: Tx, tenantId: string, workspaceId: string, record: ConfirmedRent, lock = false) {
+  private async assetsVisible(tx: Tx, tenantId: string, workspaceId: string, record: Pick<ConfirmedRent, "assets">, lock = false) {
     const ids = record.assets.map(asset => asset.assetId).sort();
     if (lock) {
       const rows = await tx.$queryRaw<{ id: string }[]>(sql`
@@ -99,8 +100,8 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     return this.store.$transaction(async tx => {
       await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
       await this.assertOrder(tx, tenantId, workspaceId, orderId);
-      const { visible, complete } = await this.visibleRecords(tx, tenantId, workspaceId, orderId);
-      const cash = await this.cashSnapshot(tx, tenantId, workspaceId, orderId, visible, readFunding, readOrder, complete);
+      const { originals, bases, complete } = await this.cashBases(tx, tenantId, workspaceId, orderId);
+      const cash = await this.cashSnapshot(tx, tenantId, workspaceId, orderId, originals, bases, readFunding, readOrder, complete);
       scope.assertCurrent();
       return cash;
     }, { isolationLevel: "RepeatableRead" });
@@ -152,12 +153,30 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     });
   }
 
+  private async cashBases(tx: Tx, tenantId: string, workspaceId: string, orderId: string, lock = false) {
+    const originals = await this.load(tx, tenantId, workspaceId, orderId);
+    const bases = await readRentCashBases(tx, tenantId, workspaceId, orderId, originals);
+    const ids = [...new Set(bases.flatMap(row => row.assets.map(asset => asset.assetId)))].sort();
+    if (lock) for (let offset = 0; offset < ids.length; offset += 400) {
+      const batch = ids.slice(offset, offset + 400);
+      const rows = await tx.$queryRaw<{ id: string }[]>(sql`SELECT id FROM rental_assets
+        WHERE tenantId=${tenantId} AND workspaceId=${workspaceId} AND id IN (${join(batch)}) ORDER BY id FOR SHARE`);
+      if (rows.length !== batch.length || rows.some(row => !batch.includes(row.id))) throw new ForbiddenException("租金现金资产范围已变化");
+    }
+    const visible = await this.visibleIds(tx, tenantId, workspaceId, ids);
+    const originalVisible = originals.filter(row => row.assets.every(asset => visible.has(asset.assetId)));
+    const lines = new Set(originalVisible.map(row => row.quoteLine));
+    const available = bases.filter(row => lines.has(row.quoteLine) && row.assets.every(asset => visible.has(asset.assetId)));
+    return { originals: originalVisible, bases: available, complete: available.length === bases.length };
+  }
+
   private async cashSnapshot(tx: Tx, tenantId: string, workspaceId: string, orderId: string, frozen: ConfirmedRent[],
-    readFunding: ReadOrderFunding<Tx>, readOrder: ReadOrder<Tx>, complete = true) {
+    bases: RentCashBasis[], readFunding: ReadOrderFunding<Tx>, readOrder: ReadOrder<Tx>, complete = true) {
     const order = await readOrder(tenantId, orderId, tx);
     if (!order || order.id !== orderId || order.tenantId !== tenantId) throw new NotFoundException("订单不存在或当前不可读");
     const funding = await readFunding(tenantId, workspaceId, orderId, tx);
-    if (funding.tenantId !== tenantId || funding.workspaceId !== workspaceId || funding.orderId !== orderId
+    if (frozen.some(row => row.quoteId !== order.quoteId || row.currency !== order.currency)
+      || funding.tenantId !== tenantId || funding.workspaceId !== workspaceId || funding.orderId !== orderId
       || funding.currency !== order.currency || funding.sourceOrderUpdatedAt !== order.updatedAt)
       throw new ConflictException("原资金和归集的订单修订无法核对");
     const cash = confirmedRentCash(order, frozen, funding);
@@ -165,14 +184,14 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     const direct = cash.totals && sumMoney(cash.sources.filter(row => row.action !== "refund").map(row => row.amount)) === cash.totals.collected
       && sumMoney(cash.sources.filter(row => row.action === "refund").map(row => row.amount)) === cash.totals.refunded
       && cash.totals.refunded <= cash.totals.collected && sumMoney([cash.totals.collected, -cash.totals.refunded]) === cash.totals.net;
-    if (entries.length && entries.some(row => !frozen.some(line => line.quoteLine === row.quoteLine)))
+    if (entries.length && entries.some(row => !bases.some(line => rentCashTargetKey(line) === rentCashTargetKey(row))))
       throw new ForbiddenException("原现金归属包含当前不可读取的资产");
     if (!direct || !frozen.length) {
       if (entries.length) throw new ConflictException("原资金依据暂无法核对，请刷新后核对原履历");
       return cash;
     }
-    if (!entries.length && (cash.status === "attributed" || !complete)) return cash;
-    const reconciliation = reconcileRentCash(frozen, cash.sources, entries);
+    if (!entries.length && (cash.status === "attributed" && bases.every(row => !row.target) || !complete)) return cash;
+    const reconciliation = reconcileRentCash(bases, cash.sources, entries);
     if (!reconciliation) throw new ConflictException("原现金归属金额与履历无法核对");
     return { orderId: cash.orderId, orderUpdatedAt: cash.orderUpdatedAt, observedAt: cash.observedAt, currency: cash.currency,
       sources: cash.sources, totals: cash.totals, status: "pending" as const,
@@ -188,18 +207,9 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
     await requireRentalIndustryEntitlement(this.contacts.industryEntitlement, tx, { tenantId, workspaceId }, RENTAL_INDUSTRY_FEATURES.assetLifecycle);
     await this.lockOrder(tenantId, orderId, tx);
     await this.assertOrder(tx, tenantId, workspaceId, orderId);
-    const frozen = await this.load(tx, tenantId, workspaceId, orderId);
-    const ids = [...new Set(frozen.flatMap(line => line.assets.map(asset => asset.assetId)))].sort();
-    for (let offset = 0; offset < ids.length; offset += 400) {
-      const batch = ids.slice(offset, offset + 400);
-      const locked = await tx.$queryRaw<{ id: string }[]>(sql`
-        SELECT id FROM rental_assets WHERE tenantId=${tenantId} AND workspaceId=${workspaceId}
-          AND id IN (${join(batch)}) ORDER BY id FOR SHARE`);
-      if (locked.length !== batch.length || locked.some(row => !batch.includes(row.id))) throw scope.forbidden();
-    }
-    const visible = await this.visibleIds(tx, tenantId, workspaceId, ids);
-    if (ids.some(id => !visible.has(id))) throw scope.forbidden();
-    const cash = await this.cashSnapshot(tx, tenantId, workspaceId, orderId, frozen, readFunding, readOrder);
+    const { originals, bases, complete } = await this.cashBases(tx, tenantId, workspaceId, orderId, true);
+    if (!complete) throw scope.forbidden();
+    const cash = await this.cashSnapshot(tx, tenantId, workspaceId, orderId, originals, bases, readFunding, readOrder);
     const sheet = cash.reconciliation;
     if (!sheet || cash.orderUpdatedAt !== input.orderUpdatedAt || sheet.entries.length !== input.expectedSequence)
       throw new ConflictException("资金归属依据已变化，请刷新原订单");
@@ -213,14 +223,16 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
       const event = cash.sources.find(row => row.id === input.eventId);
       if (!event) throw new ConflictException("当前缺少可核对的原资金流水");
       entry = { ...common, kind: input.kind, quoteLine: input.quoteLine, eventId: event.id,
+        ...(input.target ? { target: input.target } : {}),
         eventAt: event.at, eventAmount: event.amount, action: event.action, amount: input.amount, evidence: input.evidence };
     } else {
       const prior = sheet.entries.find(row => row.id === input.allocationId && row.kind === "allocate");
       if (!prior) throw new ConflictException("当前缺少可撤销的原归属");
       entry = { ...common, kind: input.kind, allocationId: prior.id, quoteLine: prior.quoteLine,
+        ...(prior.target ? { target: prior.target } : {}),
         eventId: prior.eventId, amount: prior.amount };
     }
-    if (!reconcileRentCash(frozen, cash.sources, [...sheet.entries, entry]))
+    if (!reconcileRentCash(bases, cash.sources, [...sheet.entries, entry]))
       throw new ConflictException("归属超出原流水、租金行或已归属实收，或原归属已经撤销");
     await this.assertOrder(tx, tenantId, workspaceId, orderId);
     scope.assertCurrent();
@@ -243,6 +255,12 @@ export class RentalOrderRentConfirmationRepository<Tx extends RentalCoreFactTran
         const [frozen] = await this.load(tx, tenantId, workspaceId, orderId, entry.quoteLine);
         if (!frozen) return false;
         if (!await this.assetsVisible(tx, tenantId, workspaceId, frozen)) throw scope.forbidden();
+        if (entry.target) {
+          const bases = await readRentCashBases(tx, tenantId, workspaceId, orderId, [frozen], entry.target);
+          const selected = bases.find(row => rentCashTargetKey(row) === rentCashTargetKey(entry));
+          if (!selected) return false;
+          if (!await this.assetsVisible(tx, tenantId, workspaceId, selected)) throw scope.forbidden();
+        }
       }
       scope.assertCurrent();
       return true;

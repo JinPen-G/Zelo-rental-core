@@ -1,6 +1,6 @@
 
 import { useRef, useState } from "react";
-import { RENT_CASH_RECONCILE, type ConfirmedRentCash, type RentCashCommand, type RentCashReceipt } from "@rental-os/rental-core";
+import { RENT_CASH_RECONCILE, rentCashTargetKey, type RentCashTarget, type ConfirmedRentCash, type RentCashCommand, type RentCashReceipt } from "@rental-os/rental-core";
 import { useLocale } from "@rental-os/platform-admin/locale";
 import { Alert, Button, Input, Modal, Select, Table } from "@rental-os/platform-admin/ui";
 import { rentalOrderSessionIdentity, rentalOrderSessionScope, useRentalOrderContext } from "./page-context";
@@ -20,7 +20,7 @@ export function OrderRentCashReconciliation({ orderId, scopeKey, cash, refresh }
   const latest = useRef(cash);
   latest.current = cash;
   const [dialog, setDialog] = useState<{ target: Target; basis: ConfirmedRentCash }>();
-  const [eventId, setEventId] = useState<string>(), [quoteLine, setQuoteLine] = useState<number>();
+  const [eventId, setEventId] = useState<string>(), [targetKey, setTargetKey] = useState<string>();
   const [amount, setAmount] = useState(""), [evidence, setEvidence] = useState(""), [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
   const [, rerender] = useState(0);
@@ -37,13 +37,13 @@ export function OrderRentCashReconciliation({ orderId, scopeKey, cash, refresh }
   const options = sheet?.events.filter(row => row.remaining > 0) ?? [];
   const reversed = new Set(sheet?.entries.flatMap(row => row.kind === "reverse" ? [row.allocationId] : []));
   const source = options.find(row => row.id === eventId);
-  const line = sheet?.lines.find(row => row.quoteLine === quoteLine);
+  const line = sheet?.lines.find(row => rentCashTargetKey(row) === targetKey);
   const value = /^\d{1,10}(?:\.\d{1,2})?$/u.test(amount.trim()) ? Number(amount) : 0;
-  const limit = source && line ? Math.min(source.remaining, source.action === "refund"
-    ? (Math.round(line.collected * 100) - Math.round(line.refunded * 100)) / 100
-    : (Math.round(line.amount * 100) - Math.round(line.collected * 100)) / 100) : 0;
+  const limit = source && line ? Math.min(source.remaining, source.action === "refund" ? line.refundable : line.collectable) : 0;
   const valid = Boolean(dialog && dialog.basis === cash && reason.trim() && (dialog.target.kind === "reverse"
-    || (eventId && quoteLine && value > 0 && value <= limit && evidence.trim())));
+    || (eventId && line && value > 0 && value <= limit && evidence.trim())));
+  const targetLabel = (row: { quoteLine: number; target?: RentCashTarget }) =>
+    `${t(row.target?.kind === "exchange" ? "换货租金" : row.target?.kind === "extension" ? "续租租金" : "原报价租金")}${row.target ? ` ${row.target.id}` : ""} · ${t("报价行")} ${row.quoteLine}`;
 
   const assertCurrent = () => {
     const current = context.getSession();
@@ -80,7 +80,8 @@ export function OrderRentCashReconciliation({ orderId, scopeKey, cash, refresh }
           operationId: ref.operationId, reason: reason.trim() };
         const data: RentCashCommand = target.kind === "reverse"
           ? { ...common, kind: "reverse", allocationId: target.allocationId }
-          : { ...common, kind: "allocate", eventId: eventId!, quoteLine: quoteLine!, amount: value, evidence: evidence.trim() };
+          : { ...common, kind: "allocate", eventId: eventId!, quoteLine: line!.quoteLine,
+              ...(line!.target ? { target: line!.target } : {}), amount: value, evidence: evidence.trim() };
         references.retain(storage, key, ref);
         rerender(v => v + 1);
         complete(ref, await context.requestOriginal<RentCashReceipt>(`${path}/commands`, { method: "post", data }));
@@ -92,7 +93,7 @@ export function OrderRentCashReconciliation({ orderId, scopeKey, cash, refresh }
   };
   const open = (target: Target) => {
     if (!cash || !available || pending?.pending || pending?.blocked) return;
-    setEventId(undefined); setQuoteLine(undefined); setAmount(""); setEvidence(""); setReason("");
+    setEventId(undefined); setTargetKey(undefined); setAmount(""); setEvidence(""); setReason("");
     setDialog({ target, basis: cash });
   };
   const money = (value: number) => <OrderMoney value={value} currency={cash?.currency} />;
@@ -105,9 +106,10 @@ export function OrderRentCashReconciliation({ orderId, scopeKey, cash, refresh }
       {canWrite && sheet.canAllocate && options.length > 0 && <Button
         disabled={!available || busy || Boolean(pending?.pending || pending?.blocked)}
         onClick={() => open({ kind: "allocate" })}>{t("登记现金归属")}</Button>}
-      <Table rowKey="quoteLine" dataSource={sheet.lines} pagination={{ pageSize: 10 }} scroll={{ x: 520 }} columns={[
-        { title: t("报价行"), dataIndex: "quoteLine" },
-        { title: t("原始净租金"), render: (_, row) => money(row.amount) },
+      <p>{t("现金归属只采用已确认租金；服务费、保证金和未归属余额单独保留。")}</p>
+      <Table rowKey={rentCashTargetKey} dataSource={sheet.lines} pagination={{ pageSize: 10 }} scroll={{ x: 720 }} columns={[
+        { title: t("租金来源"), render: (_, row) => targetLabel(row) },
+        { title: t("确认租金金额"), render: (_, row) => money(row.amount) },
         { title: t("实收归属"), render: (_, row) => money(row.collected) },
         { title: t("实退归属"), render: (_, row) => money(row.refunded) }
       ]} expandable={{ rowExpandable: row => row.assets.length > 0, expandedRowRender: row =>
@@ -121,7 +123,7 @@ export function OrderRentCashReconciliation({ orderId, scopeKey, cash, refresh }
         <Table rowKey="id" dataSource={[...sheet.entries].reverse()} pagination={{ pageSize: 10 }} scroll={{ x: 900 }} columns={[
           { title: t("归属记录号"), dataIndex: "id" },
           { title: t("原资金流水号"), dataIndex: "eventId" },
-          { title: t("报价行"), dataIndex: "quoteLine" },
+          { title: t("租金来源"), render: (_, row) => targetLabel(row) },
           { title: t("金额"), render: (_, row) => money(row.amount) },
           { title: t("凭证依据"), render: (_, row) => row.kind === "allocate" ? row.evidence : row.allocationId },
           { title: t("确认原因"), dataIndex: "reason" },
@@ -142,8 +144,10 @@ export function OrderRentCashReconciliation({ orderId, scopeKey, cash, refresh }
         <p><Select aria-label={t("原资金流水号")} placeholder={t("原资金流水号")} value={eventId} onChange={setEventId}
           disabled={busy} options={options.map(row => ({ value: row.id,
             label: `${row.id} · ${t(row.action === "refund" ? "实退" : "实收")} · ${row.remaining.toFixed(2)} ${cash?.currency}` }))} /></p>
-        <p><Select aria-label={t("选择报价行")} placeholder={t("选择报价行")} value={quoteLine} onChange={setQuoteLine}
-          disabled={busy} options={sheet?.lines.map(row => ({ value: row.quoteLine, label: `${t("报价行")} ${row.quoteLine}` }))} /></p>
+        <p><Select aria-label={t("选择租金来源")} placeholder={t("选择租金来源")} value={targetKey} onChange={setTargetKey}
+          disabled={busy} options={sheet?.lines.map(row => ({ value: rentCashTargetKey(row), label: targetLabel(row),
+            disabled: Boolean(source && (source.action === "refund" ? row.refundable : row.collectable) <= 0) }))} /></p>
+        {line && line.amount < 0 && <p>{t("租金核减仅可关联原实退，实际退款仍由原资金流程办理。")}</p>}
         {source && line && <p>{t("本次可归属金额")} {money(limit)}</p>}
         <label>{t("金额")}<Input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} maxLength={13} disabled={busy} /></label>
         <label>{t("凭证依据")}<Input value={evidence} onChange={event => setEvidence(event.target.value)} maxLength={191} disabled={busy} /></label>
